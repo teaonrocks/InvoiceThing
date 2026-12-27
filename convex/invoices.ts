@@ -287,10 +287,17 @@ export const getByUser = query({
 			.order("desc")
 			.collect();
 
+		const clientIds = [...new Set(invoices.map((invoice) => invoice.clientId))];
+		const clients = new Map(
+			await Promise.all(
+				clientIds.map(async (id) => [id, await ctx.db.get(id)] as const),
+			),
+		);
+
 		// Get client info and claim summary for each invoice
 		const invoicesWithClients = await Promise.all(
 			invoices.map(async (invoice) => {
-				const client = await ctx.db.get(invoice.clientId);
+				const client = clients.get(invoice.clientId) ?? null;
 				const claims = await ctx.db
 					.query("claims")
 					.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
