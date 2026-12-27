@@ -10,7 +10,10 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { Camera, LayoutDashboard, Plus, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppData } from "@/context/app-data-provider";
-import { QuickReceiptSheet } from "@/components/quick-receipt-sheet";
+import type { QuickReceiptSheet } from "@/components/quick-receipt-sheet";
+import { Spinner } from "@/components/ui/spinner";
+import { ToastAction } from "@/components/ui/toast";
+import { toast } from "@/hooks/use-toast";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +41,9 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 	const { invoices } = useAppData();
 	const location = useLocation();
 	const [receiptOpen, setReceiptOpen] = useState(false);
+	const [ReceiptSheet, setReceiptSheet] = useState<
+		typeof QuickReceiptSheet | null
+	>(null);
 	const [defaultInvoiceId, setDefaultInvoiceId] = useState<
 		Id<"invoices"> | undefined
 	>();
@@ -55,6 +61,26 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 	const openReceiptSheet = useCallback((invoiceId?: Id<"invoices">) => {
 		setDefaultInvoiceId(invoiceId);
 		setReceiptOpen(true);
+		import("@/components/quick-receipt-sheet").then(
+			(mod) => setReceiptSheet(() => mod.QuickReceiptSheet),
+			(error) => {
+				console.error("Error loading the receipt form:", error);
+				setReceiptOpen(false);
+				toast({
+					title: "Couldn't open the receipt form",
+					description: "Check your connection, then reload the page.",
+					variant: "destructive",
+					action: (
+						<ToastAction
+							altText="Reload the page"
+							onClick={() => window.location.reload()}
+						>
+							Reload
+						</ToastAction>
+					),
+				});
+			},
+		);
 	}, []);
 
 	const pathname = location.pathname;
@@ -106,12 +132,24 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 					</nav>
 				)}
 
-				<QuickReceiptSheet
-					open={receiptOpen}
-					onOpenChange={setReceiptOpen}
-					invoices={invoiceOptions}
-					defaultInvoiceId={defaultInvoiceId}
-				/>
+				{ReceiptSheet ? (
+					<ReceiptSheet
+						open={receiptOpen}
+						onOpenChange={setReceiptOpen}
+						invoices={invoiceOptions}
+						defaultInvoiceId={defaultInvoiceId}
+					/>
+				) : receiptOpen ? (
+					<div
+						role="status"
+						className="pointer-events-none fixed inset-x-0 bottom-28 z-50 flex justify-center"
+					>
+						<span className="glass flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium">
+							<Spinner aria-hidden="true" />
+							Opening receipt form…
+						</span>
+					</div>
+				) : null}
 			</div>
 		</MobileReceiptContext.Provider>
 	);
