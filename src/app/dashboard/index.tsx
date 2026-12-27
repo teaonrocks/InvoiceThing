@@ -63,26 +63,15 @@ function computeStatsFromInvoices(
 	};
 }
 
-function isDashboardStats(stats: unknown): stats is DashboardStats {
-	return (
-		typeof stats === "object" &&
-		stats !== null &&
-		typeof (stats as DashboardStats).totalOutstanding === "number" &&
-		typeof (stats as DashboardStats).totalOverdue === "number" &&
-		typeof (stats as DashboardStats).averageInvoiceValue === "number"
-	);
-}
-
 function DashboardPage() {
 	// Get data from context - this persists across navigation and uses Convex cache
-	const { invoices, stats } = useAppData();
+	const { invoices } = useAppData();
 	const invoiceList = invoices ?? [];
 
-	const displayStats = useMemo(() => {
-		if (invoices === undefined) return null;
-		if (isDashboardStats(stats)) return stats;
-		return computeStatsFromInvoices(invoiceList);
-	}, [stats, invoices, invoiceList]);
+	const displayStats = useMemo(
+		() => (invoices ? computeStatsFromInvoices(invoices) : null),
+		[invoices],
+	);
 
 	return (
 		<div className="mx-auto w-full min-w-0 max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
