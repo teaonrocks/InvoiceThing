@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,8 @@ export type MobileInvoiceCardRow = {
 	claimsMissingReceipt?: number;
 };
 
+const PAGE_SIZE = 20;
+
 type MobileInvoiceCardListProps = {
 	invoices: MobileInvoiceCardRow[];
 	onStatusChange: (invoiceId: Id<"invoices">, status: InvoiceStatus) => void;
@@ -38,6 +41,7 @@ export function MobileInvoiceCardList({
 	filter,
 	onFilterChange,
 }: MobileInvoiceCardListProps) {
+	const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 	const normalizedFilter = filter?.trim().toLowerCase() ?? "";
 	const filtered = normalizedFilter
 		? invoices.filter(
@@ -48,7 +52,7 @@ export function MobileInvoiceCardList({
 		: invoices;
 
 	return (
-		<div className="md:hidden">
+		<div>
 			{onFilterChange ? (
 				<Input
 					type="search"
@@ -66,7 +70,7 @@ export function MobileInvoiceCardList({
 				</p>
 			) : (
 				<ul className="divide-y">
-					{filtered.map((invoice) => (
+					{filtered.slice(0, visibleCount).map((invoice) => (
 						<li key={invoice._id} className="py-2">
 							<button
 								type="button"
@@ -107,6 +111,16 @@ export function MobileInvoiceCardList({
 					))}
 				</ul>
 			)}
+			{filtered.length > visibleCount ? (
+				<Button
+					type="button"
+					variant="outline"
+					className="mt-4 w-full"
+					onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+				>
+					Show more
+				</Button>
+			) : null}
 		</div>
 	);
 }
