@@ -256,7 +256,7 @@ function InvoicesPage() {
 			return normalizedPreview;
 		}
 
-		if (!previewInvoiceId) {
+		if (!previewInvoiceId || previewInvoice === null) {
 			return null;
 		}
 
@@ -275,6 +275,7 @@ function InvoicesPage() {
 		return null;
 	}, [
 		normalizedPreview,
+		previewInvoice,
 		previewInvoiceId,
 		previewCache,
 		invoiceList,
@@ -1057,7 +1058,13 @@ function InvoicesPage() {
 								</>
 							) : (
 								<div className="flex h-40 items-center justify-center">
-									<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+									{previewInvoice === null ? (
+										<p className="text-muted-foreground">
+											This invoice isn't available.
+										</p>
+									) : (
+										<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+									)}
 								</div>
 							)}
 						</TooltipProvider>

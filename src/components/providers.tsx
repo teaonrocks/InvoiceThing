@@ -1,10 +1,9 @@
-import { ClerkProvider, useAuth } from "@clerk/clerk-react";
-import { ConvexProviderWithClerk } from "convex/react-clerk";
+import { ClerkProvider } from "@clerk/clerk-react";
 import { ConvexReactClient } from "convex/react";
 import { ReactNode } from "react";
+import { ConvexClerkProvider } from "@/components/convex-clerk-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppDataProvider } from "@/context/app-data-provider";
-import { useStoreUser } from "@/hooks/use-store-user";
 
 // Get Convex URL from environment variables
 // Vite uses VITE_ prefix, but we support multiple naming conventions
@@ -72,12 +71,6 @@ const afterSignUpUrl =
 	import.meta.env.VITE_CLERK_AFTER_SIGN_UP_URL ||
 	"/dashboard";
 
-// Component to sync user with Convex - must be inside ConvexProviderWithClerk
-function UserSync() {
-	useStoreUser();
-	return null;
-}
-
 export function Providers({ children }: { children: ReactNode }) {
 	return (
 		<ClerkProvider
@@ -87,8 +80,7 @@ export function Providers({ children }: { children: ReactNode }) {
 			signUpUrl={signUpUrl}
 			fallbackRedirectUrl={afterSignInUrl}
 		>
-			<ConvexProviderWithClerk client={convex} useAuth={useAuth}>
-				<UserSync />
+			<ConvexClerkProvider client={convex}>
 				<AppDataProvider>
 					<ThemeProvider
 						attribute="class"
@@ -100,7 +92,7 @@ export function Providers({ children }: { children: ReactNode }) {
 						{children}
 					</ThemeProvider>
 				</AppDataProvider>
-			</ConvexProviderWithClerk>
+			</ConvexClerkProvider>
 		</ClerkProvider>
 	);
 }
