@@ -4,7 +4,7 @@ import {
 	HeadContent,
 	Scripts,
 	Link,
-	useLocation,
+	useMatches,
 } from "@tanstack/react-router";
 import appCss from "./globals.css?url";
 import "./globals.css";
@@ -166,9 +166,10 @@ function usesAppSidebar(pathname: string) {
 }
 
 function AppShell() {
-	const { pathname } = useLocation();
-
-	const isProtected = usesAppSidebar(pathname);
+	// Use the page on screen, because the location changes before it does.
+	const isProtected = useMatches({
+		select: (matches) => usesAppSidebar(matches.at(-1)?.pathname ?? ""),
+	});
 
 	return (
 		<AuthGate isProtected={isProtected}>
