@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as access from "../access.js";
 import type * as clients from "../clients.js";
 import type * as files from "../files.js";
 import type * as invoices from "../invoices.js";
@@ -31,6 +32,7 @@ import type {
  * ```
  */
 declare const fullApi: ApiFromModules<{
+  access: typeof access;
   clients: typeof clients;
   files: typeof files;
   invoices: typeof invoices;

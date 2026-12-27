@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { getOwnedClient, requireClient, requireUser } from "./access";
 
 function normalizeField(value: string | undefined | null) {
 	const trimmed = value?.trim();
@@ -33,6 +34,7 @@ export const create = mutation({
 		contactPerson: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const normalizedAddress = normalizeClientAddress(args);
 		const clientId = await ctx.db.insert("clients", {
 			userId: args.userId,
@@ -51,6 +53,7 @@ export const create = mutation({
 export const getByUser = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		return await ctx.db
 			.query("clients")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -62,7 +65,7 @@ export const getByUser = query({
 export const get = query({
 	args: { clientId: v.id("clients") },
 	handler: async (ctx, args) => {
-		return await ctx.db.get(args.clientId);
+		return await getOwnedClient(ctx, args.clientId);
 	},
 });
 
@@ -79,6 +82,7 @@ export const update = mutation({
 		contactPerson: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
+		await requireClient(ctx, args.clientId);
 		const { clientId, ...updates } = args;
 		const normalizedAddress = normalizeClientAddress(updates);
 		await ctx.db.patch(clientId, {
@@ -93,6 +97,7 @@ export const update = mutation({
 export const remove = mutation({
 	args: { clientId: v.id("clients") },
 	handler: async (ctx, args) => {
+		await requireClient(ctx, args.clientId);
 		await ctx.db.delete(args.clientId);
 	},
 });

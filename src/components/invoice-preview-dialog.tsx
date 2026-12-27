@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { useAppData } from "@/context/app-data-provider";
 import type { Doc, Id } from "@/../convex/_generated/dataModel";
 import {
 	Edit,
@@ -173,6 +174,7 @@ export function InvoicePreviewDialog({
 		Record<string, InvoicePreview>
 	>({});
 
+	const { currentUser } = useAppData();
 	const previewInvoice = useQuery(
 		api.invoices.get,
 		open && invoiceId ? { invoiceId } : "skip",
@@ -180,7 +182,7 @@ export function InvoicePreviewDialog({
 
 	const settings = useQuery(
 		api.settings.get,
-		previewInvoice?.userId ? { userId: previewInvoice.userId } : "skip",
+		currentUser ? { userId: currentUser._id } : "skip",
 	);
 
 	const normalizedPreview = useMemo(() => {

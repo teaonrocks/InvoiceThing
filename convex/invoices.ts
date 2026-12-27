@@ -2,6 +2,12 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
+import {
+	getOwnedInvoice,
+	requireClient,
+	requireInvoice,
+	requireUser,
+} from "./access";
 
 // Utility function to round invoice total
 function roundToIncrement(value: number, increment: number): number {
@@ -132,6 +138,7 @@ export const getLineItemHistoryByClient = query({
 		clientId: v.id("clients"),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const items = await ctx.db
 			.query("clientLineItemHistory")
 			.withIndex("by_user_client", (q) =>
@@ -178,6 +185,9 @@ export const create = mutation({
 		taxRate: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
+		await requireClient(ctx, args.clientId);
+
 		// Get user settings for rounding
 		const settings = await ctx.db
 			.query("settings")
@@ -281,6 +291,7 @@ export const create = mutation({
 export const getByUser = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const invoices = await ctx.db
 			.query("invoices")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -316,7 +327,7 @@ export const getByUser = query({
 export const get = query({
 	args: { invoiceId: v.id("invoices") },
 	handler: async (ctx, args) => {
-		const invoice = await ctx.db.get(args.invoiceId);
+		const invoice = await getOwnedInvoice(ctx, args.invoiceId);
 		if (!invoice) return null;
 
 		const client = await ctx.db.get(invoice.clientId);
@@ -355,6 +366,7 @@ export const updateStatus = mutation({
 		),
 	},
 	handler: async (ctx, args) => {
+		await requireInvoice(ctx, args.invoiceId);
 		await ctx.db.patch(args.invoiceId, {
 			status: args.status,
 			updatedAt: Date.now(),
@@ -378,6 +390,7 @@ export const updateStatusBulk = mutation({
 		}
 
 		for (const invoiceId of args.invoiceIds) {
+			await requireInvoice(ctx, invoiceId);
 			await ctx.db.patch(invoiceId, {
 				status: args.status,
 				updatedAt: Date.now(),
@@ -416,6 +429,13 @@ export const update = mutation({
 		taxRate: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
+		const invoice = await requireInvoice(ctx, args.invoiceId);
+		// The current client may have been deleted, so only check a new one.
+		if (args.clientId !== invoice.clientId) {
+			await requireClient(ctx, args.clientId);
+		}
+
 		// Get user settings for rounding
 		const settings = await ctx.db
 			.query("settings")
@@ -537,6 +557,7 @@ export const update = mutation({
 export const remove = mutation({
 	args: { invoiceId: v.id("invoices") },
 	handler: async (ctx, args) => {
+		await requireInvoice(ctx, args.invoiceId);
 		await deleteInvoiceWithRelations(ctx, args.invoiceId);
 	},
 });
@@ -549,6 +570,7 @@ export const removeMany = mutation({
 		}
 
 		for (const invoiceId of args.invoiceIds) {
+			await requireInvoice(ctx, invoiceId);
 			await deleteInvoiceWithRelations(ctx, invoiceId);
 		}
 	},
@@ -587,10 +609,7 @@ export const addClaimToInvoice = mutation({
 		imageStorageId: v.optional(v.id("_storage")),
 	},
 	handler: async (ctx, args) => {
-		const invoice = await ctx.db.get(args.invoiceId);
-		if (!invoice) {
-			throw new Error("Invoice not found");
-		}
+		const invoice = await requireInvoice(ctx, args.invoiceId);
 
 		const existingClaims = await ctx.db
 			.query("claims")
@@ -621,6 +640,7 @@ export const addClaimToInvoice = mutation({
 export const getStats = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const invoices = await ctx.db
 			.query("invoices")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))

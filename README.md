@@ -87,10 +87,11 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
 
 1. In Clerk, go to **JWT Templates**
 2. Create a template named `convex`
-3. Add the claim:
+3. Add these claims. Convex rejects tokens without `aud`:
 
    ```json
    {
+   	"aud": "convex",
    	"userId": "{{user.id}}"
    }
    ```
@@ -259,7 +260,8 @@ Routes are organized using TanStack Router's file-based routing system:
 
 - Double-check Clerk keys in `.env` (use `VITE_CLERK_PUBLISHABLE_KEY`)
 - Ensure the JWT template is named `convex`
-- Confirm the `userId` claim is present
+- Confirm the `aud` claim is `convex`
+- Confirm `CLERK_JWT_ISSUER_DOMAIN` is set on the Convex deployment. If the app stays on the loading screen after sign-in, Convex is not accepting the Clerk token
 
 ### Convex Connection Issues
 

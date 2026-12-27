@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { useUser } from "@clerk/clerk-react";
-import { useMutation } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import { usePostHog } from "@posthog/react";
 
@@ -12,11 +12,12 @@ import { usePostHog } from "@posthog/react";
  */
 export function useStoreUser() {
 	const { user } = useUser();
+	const { isAuthenticated } = useConvexAuth();
 	const storeUser = useMutation(api.users.store);
 	const posthog = usePostHog();
 
 	useEffect(() => {
-		if (!user) return;
+		if (!user || !isAuthenticated) return;
 
 		const syncUser = async () => {
 			try {
@@ -37,5 +38,5 @@ export function useStoreUser() {
 		};
 
 		syncUser();
-	}, [user, storeUser, posthog]);
+	}, [user, isAuthenticated, storeUser, posthog]);
 }

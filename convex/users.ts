@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { getSignedInUser } from "./access";
 
 // Create or update user from Clerk webhook
 export const store = mutation({
@@ -10,6 +11,9 @@ export const store = mutation({
 		imageUrl: v.optional(v.string()),
 	},
 	handler: async (ctx, args) => {
+		const identity = await ctx.auth.getUserIdentity();
+		if (identity?.subject !== args.clerkId) throw new Error("Unauthorised");
+
 		const existingUser = await ctx.db
 			.query("users")
 			.withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
@@ -42,10 +46,8 @@ export const store = mutation({
 export const getCurrentUser = query({
 	args: { clerkId: v.string() },
 	handler: async (ctx, args) => {
-		return await ctx.db
-			.query("users")
-			.withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
-			.unique();
+		const user = await getSignedInUser(ctx);
+		return user?.clerkId === args.clerkId ? user : null;
 	},
 });
 
@@ -53,6 +55,7 @@ export const getCurrentUser = query({
 export const getUser = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
-		return await ctx.db.get(args.userId);
+		const user = await getSignedInUser(ctx);
+		return user?._id === args.userId ? user : null;
 	},
 });

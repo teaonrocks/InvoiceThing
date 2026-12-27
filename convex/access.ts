@@ -1,0 +1,50 @@
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+
+type Ctx = QueryCtx | MutationCtx;
+
+/** The user behind the verified Clerk token, or null when signed out. */
+export async function getSignedInUser(ctx: Ctx): Promise<Doc<"users"> | null> {
+	const identity = await ctx.auth.getUserIdentity();
+	if (!identity) return null;
+
+	return await ctx.db
+		.query("users")
+		.withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject))
+		.unique();
+}
+
+/** Throws unless the caller is signed in as `userId`. */
+export async function requireUser(ctx: Ctx, userId: Id<"users">) {
+	const user = await getSignedInUser(ctx);
+	if (user?._id !== userId) throw new Error("Unauthorised");
+}
+
+/**
+ * Returns the client if the caller owns it. Missing and forbidden records both
+ * return null, so callers cannot tell which IDs exist.
+ */
+export async function getOwnedClient(ctx: Ctx, clientId: Id<"clients">) {
+	const user = await getSignedInUser(ctx);
+	const client = user && (await ctx.db.get(clientId));
+	return client && client.userId === user._id ? client : null;
+}
+
+/** Returns the invoice if the caller owns it, otherwise null. */
+export async function getOwnedInvoice(ctx: Ctx, invoiceId: Id<"invoices">) {
+	const user = await getSignedInUser(ctx);
+	const invoice = user && (await ctx.db.get(invoiceId));
+	return invoice && invoice.userId === user._id ? invoice : null;
+}
+
+export async function requireClient(ctx: Ctx, clientId: Id<"clients">) {
+	const client = await getOwnedClient(ctx, clientId);
+	if (!client) throw new Error("Client not found");
+	return client;
+}
+
+export async function requireInvoice(ctx: Ctx, invoiceId: Id<"invoices">) {
+	const invoice = await getOwnedInvoice(ctx, invoiceId);
+	if (!invoice) throw new Error("Invoice not found");
+	return invoice;
+}

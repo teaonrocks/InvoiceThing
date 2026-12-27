@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
+import { requireUser } from "./access";
 
 // Get user settings (creates default if not exists)
 export const get = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -55,6 +57,7 @@ export const upsert = mutation({
 		clearLogo: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const existing = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -121,6 +124,7 @@ export const upsert = mutation({
 export const getNextInvoiceNumber = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
