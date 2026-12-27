@@ -1,34 +1,44 @@
-import { internalMutation, mutation, query } from "./_generated/server";
+import {
+	action,
+	internalMutation,
+	internalQuery,
+	query,
+} from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
 import { v } from "convex/values";
 import { getFileRecord, getSignedInUser, ownsFile } from "./access";
 
-const CLAIM_WINDOW_MS = 60 * 60 * 1000;
+// Store a file and record who uploaded it. Both happen here, under one login,
+// so the browser never has to say who a file belongs to.
+export const upload = action({
+	args: { bytes: v.bytes(), contentType: v.string() },
+	handler: async (ctx, args): Promise<Id<"_storage">> => {
+		const userId = await ctx.runQuery(internal.files.getUploader);
+		if (!userId) throw new Error("Unauthorised");
 
-// Generate upload URL for file
-export const generateUploadUrl = mutation(async (ctx) => {
-	if (!(await getSignedInUser(ctx))) throw new Error("Unauthorised");
-	return await ctx.storage.generateUploadUrl();
+		const storageId = await ctx.storage.store(
+			new Blob([args.bytes], { type: args.contentType }),
+		);
+		try {
+			await ctx.runMutation(internal.files.recordOwner, { userId, storageId });
+		} catch (error) {
+			await ctx.storage.delete(storageId);
+			throw error;
+		}
+		return storageId;
+	},
 });
 
-// Record who uploaded a file. Call this straight after uploading it.
-export const claimUpload = mutation({
-	args: { storageId: v.id("_storage") },
+export const getUploader = internalQuery({
+	args: {},
+	handler: async (ctx) => (await getSignedInUser(ctx))?._id ?? null,
+});
+
+export const recordOwner = internalMutation({
+	args: { userId: v.id("users"), storageId: v.id("_storage") },
 	handler: async (ctx, args) => {
-		const user = await getSignedInUser(ctx);
-		if (!user) throw new Error("Unauthorised");
-
-		// Only new files can be claimed, because older IDs may have leaked.
-		const upload = await ctx.db.system.get(args.storageId);
-		const isNew =
-			upload && Date.now() - upload._creationTime < CLAIM_WINDOW_MS;
-		if (!isNew || (await getFileRecord(ctx, args.storageId))) {
-			throw new Error("File not found");
-		}
-
-		await ctx.db.insert("files", {
-			userId: user._id,
-			storageId: args.storageId,
-		});
+		await ctx.db.insert("files", args);
 	},
 });
 

@@ -10,8 +10,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "seed:mock": "convex run migrations/seedMockDashboardData:seedMockDashboardData",
-    "backfill:line-item-history": "convex run migrations/backfillClientLineItemHistory:backfillClientLineItemHistory",
-    "backfill:file-owners": "convex run migrations/backfillFileOwners:backfillFileOwners"
+    "backfill:line-item-history": "convex run migrations/backfillClientLineItemHistory:backfillClientLineItemHistory"
   },
   "dependencies": {
     "@clerk/backend": "^2.19.1",

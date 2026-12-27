@@ -72,19 +72,3 @@ Or use the npm script:
 ```bash
 pnpm backfill:line-item-history
 ```
-
-## Backfill file owners
-
-Records who owns the receipts and logos uploaded before ownership was tracked. Until this runs, those files do not load and invoices that use them cannot be saved, so run it straight after deploying.
-
-Safe to re-run. Files used by more than one account are listed under `conflicts` and stay unavailable. Check who should own each one before fixing it by hand.
-
-```bash
-pnpm backfill:file-owners
-```
-
-Add `--prod` to run it on production:
-
-```bash
-pnpm backfill:file-owners --prod
-```

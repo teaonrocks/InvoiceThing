@@ -49,7 +49,7 @@ export async function requireInvoice(ctx: Ctx, invoiceId: Id<"invoices">) {
 	return invoice;
 }
 
-/** Throws unless the caller uploaded every file. Skips missing IDs. */
+/** Throws unless the caller owns every file. Skips missing IDs. */
 export async function requireFiles(
 	ctx: Ctx,
 	storageIds: (Id<"_storage"> | undefined)[],
@@ -63,8 +63,13 @@ export async function requireFiles(
 
 export async function ownsFile(ctx: Ctx, storageId: Id<"_storage">) {
 	const user = await getSignedInUser(ctx);
+	if (!user) return false;
+
 	const file = await getFileRecord(ctx, storageId);
-	return user !== null && file?.userId === user._id;
+	if (file) return file.userId === user._id;
+
+	const userIds = await getAccountsUsingFile(ctx, storageId);
+	return userIds.size === 1 && userIds.has(user._id);
 }
 
 export async function getFileRecord(ctx: Ctx, storageId: Id<"_storage">) {
@@ -72,4 +77,29 @@ export async function getFileRecord(ctx: Ctx, storageId: Id<"_storage">) {
 		.query("files")
 		.withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
 		.unique();
+}
+
+/**
+ * Files uploaded before ownership was recorded belong to the only account that
+ * uses them. If several accounts do, the owner is unknown and nobody gets it.
+ */
+async function getAccountsUsingFile(ctx: Ctx, storageId: Id<"_storage">) {
+	const userIds = new Set<Id<"users">>();
+
+	const settings = await ctx.db
+		.query("settings")
+		.withIndex("by_logo", (q) => q.eq("logoStorageId", storageId))
+		.collect();
+	for (const { userId } of settings) userIds.add(userId);
+
+	const claims = await ctx.db
+		.query("claims")
+		.withIndex("by_image", (q) => q.eq("imageStorageId", storageId))
+		.collect();
+	for (const { invoiceId } of claims) {
+		const invoice = await ctx.db.get(invoiceId);
+		if (invoice) userIds.add(invoice.userId);
+	}
+
+	return userIds;
 }

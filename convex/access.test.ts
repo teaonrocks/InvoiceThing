@@ -1,19 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { makeFunctionReference } from "convex/server";
-import { afterEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { describe, expect, test } from "vitest";
+import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 const modules = import.meta.glob(["./**/*.*s", "!./**/*.test.ts"]);
 
-afterEach(() => {
-	vi.useRealTimers();
-});
-
 type Backend = ReturnType<typeof convexTest<typeof schema.tables>>;
-type Caller = Pick<Backend, "query" | "mutation">;
+type Caller = Pick<Backend, "query" | "mutation" | "action">;
+type FunctionType = "query" | "mutation" | "action";
 
 const invoiceFields = {
 	invoiceNumber: "INV-0001",
@@ -41,7 +38,15 @@ async function createAccount(t: Backend, clerkId: string) {
 	return { as, clerkId, userId, clientId, invoiceId };
 }
 
-function storeFile(t: Backend) {
+function receipt() {
+	return {
+		bytes: new TextEncoder().encode("receipt").buffer,
+		contentType: "image/png",
+	};
+}
+
+/** A file uploaded before ownership was recorded. */
+function storeOldFile(t: Backend) {
 	return t.run((ctx) => ctx.storage.store(new Blob(["receipt"])));
 }
 
@@ -49,8 +54,7 @@ async function setup() {
 	const t = convexTest(schema, modules);
 	const owner = await createAccount(t, "owner");
 	const other = await createAccount(t, "other");
-	const storageId = await storeFile(t);
-	await owner.as.mutation(api.files.claimUpload, { storageId });
+	const storageId = await owner.as.action(api.files.upload, receipt());
 	return { t, owner, other, storageId };
 }
 
@@ -78,9 +82,8 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 		"clients:getByUser": { userId },
 		"clients:remove": { clientId },
 		"clients:update": { clientId, name: "Changed" },
-		"files:claimUpload": { storageId },
-		"files:generateUploadUrl": {},
 		"files:getFileUrl": { storageId },
+		"files:upload": receipt(),
 		"invoices:addClaimToInvoice": {
 			invoiceId,
 			description: "Changed",
@@ -107,18 +110,22 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 }
 
 // Any signed-in user may upload a file.
-const SIGNED_IN_ONLY = ["files:generateUploadUrl"];
+const SIGNED_IN_ONLY = ["files:upload"];
 
 async function findPublicFunctions() {
-	const found: Record<string, "query" | "mutation"> = {};
+	const found: Record<string, FunctionType> = {};
 	for (const [path, load] of Object.entries(modules)) {
 		if (path.includes("_generated")) continue;
 		const module = (await load()) as Record<string, unknown>;
 		for (const [name, value] of Object.entries(module)) {
-			const fn = value as { isPublic?: boolean; isQuery?: boolean } | null;
+			const fn = value as {
+				isPublic?: boolean;
+				isQuery?: boolean;
+				isAction?: boolean;
+			} | null;
 			if (!fn?.isPublic) continue;
 			const id = `${path.replace(/^\.\/|\.ts$/g, "")}:${name}`;
-			found[id] = fn.isQuery ? "query" : "mutation";
+			found[id] = fn.isQuery ? "query" : fn.isAction ? "action" : "mutation";
 		}
 	}
 	return found;
@@ -128,13 +135,17 @@ async function findPublicFunctions() {
 async function attempt(
 	caller: Caller,
 	id: string,
-	type: "query" | "mutation",
+	type: FunctionType,
 	args: object,
 ) {
 	try {
-		return type === "query"
-			? await caller.query(makeFunctionReference<"query">(id), args)
-			: await caller.mutation(makeFunctionReference<"mutation">(id), args);
+		if (type === "query") {
+			return await caller.query(makeFunctionReference<"query">(id), args);
+		}
+		if (type === "action") {
+			return await caller.action(makeFunctionReference<"action">(id), args);
+		}
+		return await caller.mutation(makeFunctionReference<"mutation">(id), args);
 	} catch (error) {
 		expect(String(error)).toMatch(/Unauthorised|not found/);
 		return null;
@@ -293,22 +304,14 @@ test("a file can only be used by the person who uploaded it", async () => {
 	);
 });
 
-test("an old file without an owner cannot be claimed", async () => {
-	const { t, other } = await setup();
-	const storageId = await storeFile(t);
-	vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000, toFake: ["Date"] });
-
-	await expect(
-		other.as.mutation(api.files.claimUpload, { storageId }),
-	).rejects.toThrow("File not found");
-});
-
-test("the backfill assigns existing files and reports shared ones", async () => {
+test("old files belong to the only account that uses them", async () => {
 	const { t, owner, other } = await setup();
-	const [receipt, shared] = [await storeFile(t), await storeFile(t)];
+	const [used, shared, unused, logo] = await Promise.all(
+		Array.from({ length: 4 }, () => storeOldFile(t)),
+	);
 	await t.run(async (ctx) => {
 		for (const [invoiceId, imageStorageId] of [
-			[owner.invoiceId, receipt],
+			[owner.invoiceId, used],
 			[owner.invoiceId, shared],
 			[other.invoiceId, shared],
 		] as const) {
@@ -321,19 +324,42 @@ test("the backfill assigns existing files and reports shared ones", async () => 
 				order: 0,
 			});
 		}
+		await ctx.db.insert("settings", {
+			userId: owner.userId,
+			logoStorageId: logo,
+			invoicePrefix: "INV",
+			invoiceNumberStart: 1,
+			dueDateDays: 14,
+			taxRate: 0,
+			createdAt: 1,
+			updatedAt: 1,
+		});
 	});
-	const backfill = internal.migrations.backfillFileOwners.backfillFileOwners;
 
-	expect(await t.mutation(backfill, {})).toEqual({
-		added: 1,
-		conflicts: [shared],
+	const canOpen = async (account: typeof owner, storageId: Id<"_storage">) =>
+		(await account.as.query(api.files.getFileUrl, { storageId })) !== null;
+	expect(await canOpen(owner, used)).toBe(true);
+	expect(await canOpen(owner, logo)).toBe(true);
+	for (const storageId of [used, logo, shared, unused]) {
+		expect(await canOpen(other, storageId)).toBe(false);
+		await expect(
+			other.as.mutation(api.settings.upsert, {
+				userId: other.userId,
+				logoStorageId: storageId,
+			}),
+		).rejects.toThrow("File not found");
+	}
+	expect(await canOpen(owner, shared)).toBe(false);
+
+	// Saving the invoice again keeps its receipt.
+	await owner.as.mutation(api.invoices.update, {
+		...invoiceFields,
+		userId: owner.userId,
+		clientId: owner.clientId,
+		invoiceId: owner.invoiceId,
+		claims: [
+			{ description: "Taxi", amount: 1, date: 1, imageStorageId: used },
+		],
 	});
-	expect(await t.mutation(backfill, {})).toMatchObject({ added: 0 });
-
-	const getUrl = (account: typeof owner, storageId: Id<"_storage">) =>
-		account.as.query(api.files.getFileUrl, { storageId });
-	expect(await getUrl(owner, receipt)).toEqual(expect.any(String));
-	expect(await getUrl(other, receipt)).toBeNull();
-	expect(await getUrl(owner, shared)).toBeNull();
-	expect(await getUrl(other, shared)).toBeNull();
+	expect(await canOpen(owner, used)).toBe(true);
 });

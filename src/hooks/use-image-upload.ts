@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { compressImageFile } from "@/lib/image";
@@ -21,8 +21,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 		preserveTransparency = false,
 	} = options;
 	const { toast } = useToast();
-	const generateUploadUrl = useMutation(api.files.generateUploadUrl);
-	const claimUpload = useMutation(api.files.claimUpload);
+	const upload = useAction(api.files.upload);
 	const [activeUploads, setActiveUploads] = useState(0);
 
 	const uploadImage = useCallback(
@@ -83,26 +82,10 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 					}
 				}
 
-				const uploadUrl = await generateUploadUrl();
-				const response = await fetch(uploadUrl, {
-					method: "POST",
-					headers: { "Content-Type": uploadFile.type },
-					body: uploadFile,
+				return await upload({
+					bytes: await uploadFile.arrayBuffer(),
+					contentType: uploadFile.type,
 				});
-
-				if (!response.ok) {
-					throw new Error("Upload failed. Please try again.");
-				}
-
-				const json = await response.json();
-				const { storageId } = json;
-
-				if (!storageId || typeof storageId !== "string") {
-					throw new Error("Invalid storage ID received from server.");
-				}
-
-				await claimUpload({ storageId: storageId as Id<"_storage"> });
-				return storageId as Id<"_storage">;
 			} catch (error) {
 				console.error("Error uploading image:", error);
 				toast({
@@ -118,8 +101,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 		[
 			compress,
 			preserveTransparency,
-			generateUploadUrl,
-			claimUpload,
+			upload,
 			maxCompressedBytes,
 			maxOriginalBytes,
 			toast,
