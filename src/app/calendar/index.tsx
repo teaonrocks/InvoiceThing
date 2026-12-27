@@ -1,0 +1,293 @@
+import { useEffect, useState } from "react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { useAuth, useReverification, useUser } from "@clerk/clerk-react";
+import { isReverificationCancelledError } from "@clerk/clerk-react/errors";
+import { usePostHog } from "@posthog/react";
+import { addWeeks, format, isValid, parseISO, startOfWeek } from "date-fns";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { PageHeader, Section } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
+import { useAppData } from "@/context/app-data-provider";
+import { useToast } from "@/hooks/use-toast";
+import {
+	getCalendarEvents,
+	type CalendarEventsResult,
+} from "@/lib/calendar-events";
+import {
+	GOOGLE_CALENDAR_SCOPE,
+	buildInvoicePrefill,
+	findEventClient,
+	type CalendarEvent,
+} from "@/lib/calendar-invoice";
+
+export const Route = createFileRoute("/calendar/")({
+	validateSearch: (search: Record<string, unknown>): { week?: string } =>
+		typeof search.week === "string" && isValid(parseISO(search.week))
+			? { week: search.week }
+			: {},
+	component: CalendarPage,
+});
+
+function toWeekKey(date: Date) {
+	return format(startOfWeek(date, { weekStartsOn: 1 }), "yyyy-MM-dd");
+}
+
+function useCalendarEvents(week: string) {
+	const { getToken } = useAuth();
+	const [attempt, setAttempt] = useState(0);
+	const [loaded, setLoaded] = useState<{
+		key: string;
+		result: CalendarEventsResult | { status: "error" };
+	}>();
+	const key = `${week}:${attempt}`;
+
+	useEffect(() => {
+		let cancelled = false;
+
+		const load = async () => {
+			const start = parseISO(week);
+			const token = await getToken();
+			return getCalendarEvents({
+				data: {
+					timeMin: start.toISOString(),
+					timeMax: addWeeks(start, 1).toISOString(),
+				},
+				headers: { Authorization: `Bearer ${token}` },
+			});
+		};
+
+		load()
+			.catch((error) => {
+				console.error("Error loading calendar events:", error);
+				return { status: "error" as const };
+			})
+			.then((result) => {
+				if (!cancelled) setLoaded({ key, result });
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [getToken, key, week]);
+
+	return {
+		result: loaded?.key === key ? loaded.result : undefined,
+		retry: () => setAttempt((current) => current + 1),
+	};
+}
+
+function CalendarPage() {
+	const { week: weekParam } = Route.useSearch();
+	const week = toWeekKey(weekParam ? parseISO(weekParam) : new Date());
+	const { result, retry } = useCalendarEvents(week);
+
+	return (
+		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
+			<PageHeader title="Calendar">
+				{result?.status === "not_connected" ? null : <WeekNav week={week} />}
+			</PageHeader>
+			{!result ? (
+				<div role="status" className="space-y-3">
+					<span className="sr-only">Loading events</span>
+					{[0, 1, 2].map((row) => (
+						<Skeleton key={row} className="h-20 w-full rounded-3xl" />
+					))}
+				</div>
+			) : result.status === "not_connected" ? (
+				<ConnectCalendar />
+			) : result.status === "error" ? (
+				<div role="alert" className="flex flex-col items-center gap-4 py-12">
+					<EmptyState
+						className="min-h-0"
+						message="Couldn't load your calendar"
+						description="Check your connection and try again."
+					/>
+					<Button variant="outline" onClick={retry}>
+						Try again
+					</Button>
+				</div>
+			) : (
+				<EventList events={result.events} />
+			)}
+		</div>
+	);
+}
+
+function WeekNav({ week }: { week: string }) {
+	const start = parseISO(week);
+
+	return (
+		<nav aria-label="Week" className="flex items-center gap-1">
+			<Button variant="ghost" size="icon" asChild>
+				<Link
+					to="/calendar"
+					search={{ week: toWeekKey(addWeeks(start, -1)) }}
+					aria-label="Previous week"
+				>
+					<ChevronLeft />
+				</Link>
+			</Button>
+			<span aria-live="polite" className="font-number text-sm">
+				Week of {format(start, "MMM d, yyyy")}
+			</span>
+			<Button variant="ghost" size="icon" asChild>
+				<Link
+					to="/calendar"
+					search={{ week: toWeekKey(addWeeks(start, 1)) }}
+					aria-label="Next week"
+				>
+					<ChevronRight />
+				</Link>
+			</Button>
+			<Button variant="outline" size="sm" asChild>
+				<Link to="/calendar" search={{}}>
+					This week
+				</Link>
+			</Button>
+		</nav>
+	);
+}
+
+function ConnectCalendar() {
+	const { user } = useUser();
+	const { toast } = useToast();
+	const posthog = usePostHog();
+	const [isConnecting, setIsConnecting] = useState(false);
+	const googleAccount = user?.externalAccounts.find(
+		(account) => account.provider === "google",
+	);
+	const connectionError = googleAccount?.verification?.error;
+
+	const requestAccess = useReverification(() => {
+		const params = {
+			redirectUrl: window.location.href,
+			additionalScopes: [GOOGLE_CALENDAR_SCOPE],
+			oidcPrompt: "consent",
+		};
+		return googleAccount
+			? googleAccount.reauthorize(params)
+			: user?.createExternalAccount({ strategy: "oauth_google", ...params });
+	});
+
+	const handleConnect = async () => {
+		setIsConnecting(true);
+		try {
+			const account = await requestAccess();
+			const url = account?.verification?.externalVerificationRedirectURL;
+			if (!url) throw new Error("Clerk did not return a Google consent URL");
+			posthog.capture("calendar_connect_started");
+			window.location.assign(url.href);
+		} catch (error) {
+			setIsConnecting(false);
+			if (isReverificationCancelledError(error)) return;
+			console.error("Error connecting Google Calendar:", error);
+			toast({
+				title: "Couldn't connect Google Calendar",
+				description: "Please try again.",
+				variant: "destructive",
+			});
+		}
+	};
+
+	return (
+		<div className="max-w-md space-y-5 py-6">
+			<div className="space-y-2">
+				<h2 className="text-xl font-semibold">Create invoices from events</h2>
+				<p className="text-muted-foreground">
+					Connect Google Calendar to turn an event into a draft invoice. Access
+					is read-only, so your calendar won't be changed.
+				</p>
+			</div>
+			{connectionError ? (
+				<p role="alert" className="text-sm text-destructive">
+					{connectionError.longMessage ?? connectionError.message}
+				</p>
+			) : null}
+			<Button onClick={handleConnect} disabled={isConnecting}>
+				{isConnecting ? <Spinner /> : null}
+				Connect Google Calendar
+			</Button>
+		</div>
+	);
+}
+
+function EventList({ events }: { events: CalendarEvent[] }) {
+	const { clients } = useAppData();
+	const posthog = usePostHog();
+
+	if (events.length === 0) {
+		return (
+			<EmptyState
+				className="py-12"
+				message="No events this week"
+				description="Try another week to find the work you want to invoice."
+			/>
+		);
+	}
+
+	const days = new Map<string, CalendarEvent[]>();
+	for (const event of events) {
+		const day = format(parseISO(event.start), "yyyy-MM-dd");
+		days.set(day, [...(days.get(day) ?? []), event]);
+	}
+
+	return (
+		<div className="ph-no-capture space-y-8">
+			{[...days].map(([day, dayEvents]) => (
+				<Section key={day} title={format(parseISO(day), "EEEE, MMM d")}>
+					<ul className="divide-y rounded-3xl bg-card px-5">
+						{dayEvents.map((event) => {
+							const client = findEventClient(event, clients ?? []);
+							return (
+								<li
+									key={event.id}
+									className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
+								>
+									<div className="min-w-0 space-y-1">
+										<p className="break-words font-semibold">{event.title}</p>
+										<p className="text-sm text-muted-foreground">
+											<span className="font-number">
+												{event.allDay
+													? "All day"
+													: `${format(parseISO(event.start), "h:mm a")} – ${format(parseISO(event.end), "h:mm a")}`}
+											</span>
+											{client ? ` · ${client.name}` : null}
+										</p>
+									</div>
+									<Button
+										variant="outline"
+										size="sm"
+										className="shrink-0 self-start sm:self-auto"
+										asChild
+									>
+										<Link
+											to="/invoices/new"
+											state={{
+												calendarInvoice: buildInvoicePrefill(
+													event,
+													client?._id,
+												),
+											}}
+											aria-label={`Create invoice from ${event.title}`}
+											onClick={() =>
+												posthog.capture("calendar_event_selected", {
+													client_matched: Boolean(client),
+													all_day: event.allDay,
+												})
+											}
+										>
+											Create invoice
+										</Link>
+									</Button>
+								</li>
+							);
+						})}
+					</ul>
+				</Section>
+			))}
+		</div>
+	);
+}

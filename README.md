@@ -10,6 +10,7 @@ A modern, full-featured invoice management system for freelancers and small busi
 - 💼 **Client Management** – Create, edit, and track client records
 - 📄 **Invoice Builder** – Structured invoices with line items and expenses
 - 📊 **Dashboard** – At-a-glance KPIs for revenue and status tracking
+- 📅 **Google Calendar** – Turn a calendar event into a pre-filled invoice
 - 📥 **PDF Export** – Generate professional PDFs (with embedded receipts)
 - ⚙️ **Flexible Settings** – Configure tax, numbering, and due dates
 - 🌓 **Dark Mode** – System-aware theming with persistent preference
@@ -75,7 +76,8 @@ Create `.env` in the project root:
 ```env
 # Clerk Authentication
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
-# Note: Clerk secret key is not needed for client-side usage
+# Server only, needed for Google Calendar
+CLERK_SECRET_KEY=sk_test_...
 
 # Convex Backend
 VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
@@ -97,7 +99,20 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
 
 4. Save the template and ensure it is active
 
-### 6. Run the app locally
+### 6. Set up Google Calendar (optional)
+
+The Calendar page reads events through the user's Google connection in Clerk.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), enable the **Google Calendar API**
+2. Configure the OAuth consent screen and add the scope `https://www.googleapis.com/auth/calendar.events.readonly`. While the app is in testing, add each tester's Google account
+3. Create an OAuth client of type **Web application**
+4. In Clerk, open **SSO connections → Google**, turn on **Use custom credentials**, and paste in the client ID and secret. Clerk's shared development credentials cannot request calendar access
+5. Copy Clerk's **Authorized Redirect URI** into the Google OAuth client
+6. Set `CLERK_SECRET_KEY` in `.env` and in your hosting environment. Keep it server-side, without a `VITE_` prefix
+
+Google must verify the app before it can be used publicly with this scope.
+
+### 7. Run the app locally
 
 #### Terminal 1 – TanStack Start (Vite)
 
@@ -127,6 +142,8 @@ invoicething/
 │   │   │   ├── -columns.tsx        # Helper file (excluded from routes)
 │   │   │   ├── index.tsx           # /clients
 │   │   │   └── $id.tsx             # /clients/$id
+│   │   ├── calendar/               # Calendar routes
+│   │   │   └── index.tsx           # /calendar
 │   │   ├── invoices/               # Invoice routes
 │   │   │   ├── -columns.tsx        # Helper file (excluded from routes)
 │   │   │   ├── index.tsx           # /invoices
