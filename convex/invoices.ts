@@ -287,10 +287,17 @@ export const getByUser = query({
 			.order("desc")
 			.collect();
 
+		const clientIds = [...new Set(invoices.map((invoice) => invoice.clientId))];
+		const clients = new Map(
+			await Promise.all(
+				clientIds.map(async (id) => [id, await ctx.db.get(id)] as const),
+			),
+		);
+
 		// Get client info and claim summary for each invoice
 		const invoicesWithClients = await Promise.all(
 			invoices.map(async (invoice) => {
-				const client = await ctx.db.get(invoice.clientId);
+				const client = clients.get(invoice.clientId) ?? null;
 				const claims = await ctx.db
 					.query("claims")
 					.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
@@ -558,20 +565,22 @@ const deleteInvoiceWithRelations = async (
 	ctx: MutationCtx,
 	invoiceId: Id<"invoices">
 ) => {
-	const lineItems = await ctx.db.query("lineItems").collect();
+	const lineItems = await ctx.db
+		.query("lineItems")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
 
 	for (const lineItem of lineItems) {
-		if (lineItem.invoiceId === invoiceId) {
-			await ctx.db.delete(lineItem._id);
-		}
+		await ctx.db.delete(lineItem._id);
 	}
 
-	const claims = await ctx.db.query("claims").collect();
+	const claims = await ctx.db
+		.query("claims")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
 
 	for (const claim of claims) {
-		if (claim.invoiceId === invoiceId) {
-			await ctx.db.delete(claim._id);
-		}
+		await ctx.db.delete(claim._id);
 	}
 
 	await ctx.db.delete(invoiceId);

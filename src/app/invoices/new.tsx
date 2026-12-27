@@ -9,7 +9,6 @@ import { useUser } from "@clerk/clerk-react";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
-import { useStoreUser } from "@/hooks/use-store-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -60,7 +59,6 @@ function NewInvoicePage() {
 			: undefined;
 	const { toast } = useToast();
 	const posthog = usePostHog();
-	useStoreUser();
 
 	const { currentUser, clients } = useAppData();
 	const settings = useQuery(

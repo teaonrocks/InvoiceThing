@@ -87,11 +87,7 @@ function SidebarNav() {
 										>
 											<Link
 												to={item.href}
-												preload={
-													item.href === "/dashboard"
-														? "intent"
-														: undefined
-												}
+												preload="intent"
 											>
 												<item.icon />
 												<span>{item.label}</span>
@@ -116,6 +112,7 @@ function SidebarNav() {
 					>
 						<Link
 							to="/settings"
+							preload="intent"
 							aria-label="Settings"
 							aria-current={isSettings ? "page" : undefined}
 							title="Settings"
