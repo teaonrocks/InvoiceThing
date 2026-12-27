@@ -66,8 +66,8 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		accessorKey: "name",
 		header: ({ column }) => <ColumnHeader title="Client" column={column} />,
 		cell: ({ row }) => (
-			<div className="flex flex-col">
-				<span className="font-medium">{row.original.name}</span>
+			<div className="flex max-w-52 flex-col">
+				<span className="truncate font-medium">{row.original.name}</span>
 				{row.original.contactPerson ? (
 					<span className="text-xs text-muted-foreground">
 						Contact: {row.original.contactPerson}
@@ -89,7 +89,7 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		accessorKey: "address",
 		header: () => <ColumnHeader title="Address" />,
 		cell: ({ row }) => (
-			<span className="max-w-[260px] truncate text-sm text-muted-foreground">
+			<span className="block max-w-52 truncate text-sm text-muted-foreground">
 				{row.original.address || "—"}
 			</span>
 		),
@@ -98,7 +98,7 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		accessorKey: "createdAt",
 		header: ({ column }) => <ColumnHeader title="Added" column={column} />,
 		cell: ({ row }) => (
-			<span className="text-sm">
+			<span className="font-number">
 				{format(row.original.createdAt, "MMM d, yyyy")}
 			</span>
 		),
@@ -171,9 +171,9 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 											className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 										>
 											{isDeleting ? (
-												<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+												<Loader2 className="h-4 w-4 animate-spin" />
 											) : (
-												<Trash2 className="mr-2 h-4 w-4" />
+												<Trash2 className="h-4 w-4" />
 											)}
 											Delete
 										</AlertDialogAction>

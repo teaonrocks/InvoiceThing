@@ -55,7 +55,7 @@ export function InvoiceLogoPicker({
 
 	if (isUploading) {
 		return (
-			<div className="flex items-center justify-center gap-2 border-2 border-dashed border-border bg-muted/20 px-4 py-8">
+			<div className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-8">
 				<Spinner className="h-5 w-5" />
 				<span className="text-sm text-muted-foreground">Uploading logo…</span>
 			</div>
@@ -68,16 +68,13 @@ export function InvoiceLogoPicker({
 				{error ? (
 					<p className="text-sm text-destructive">{error}</p>
 				) : null}
-				<div className="flex items-center gap-4 border border-border bg-muted/20 p-4">
+				<div className="flex items-center gap-4 rounded-2xl border border-input bg-background p-4">
 					<InvoiceLogoImage src={logoUrl} alt="Invoice logo" align="center" />
 					<div className="min-w-0 flex-1">
 						<div className="flex items-center gap-2">
-							<ImageIcon className="h-4 w-4 shrink-0 text-brand" />
+							<ImageIcon className="h-4 w-4 shrink-0 text-foreground" />
 							<span className="text-sm font-medium">Logo attached</span>
 						</div>
-						<p className="mt-1 text-xs text-muted-foreground">
-							Shown on invoice previews and PDFs.
-						</p>
 					</div>
 				</div>
 				<div className="flex flex-wrap gap-2">
@@ -85,7 +82,7 @@ export function InvoiceLogoPicker({
 						htmlFor={`${idPrefix}-replace`}
 						className={cn(disabled && "pointer-events-none opacity-50")}
 					>
-						<span className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-none border border-border bg-card px-3 text-xs font-medium hover:bg-accent">
+						<span className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-secondary px-4 text-sm font-semibold hover:bg-foreground/15">
 							<Upload className="h-4 w-4" />
 							Replace logo
 						</span>
@@ -103,11 +100,11 @@ export function InvoiceLogoPicker({
 							type="button"
 							variant="ghost"
 							size="sm"
-							className="h-9 rounded-none text-muted-foreground"
+							className="h-9 text-muted-foreground"
 							onClick={onRemove}
 							disabled={disabled}
 						>
-							<X className="mr-1 h-4 w-4" />
+							<X className="h-4 w-4" />
 							Remove
 						</Button>
 					) : null}
@@ -124,11 +121,11 @@ export function InvoiceLogoPicker({
 			<label
 				htmlFor={`${idPrefix}-file`}
 				className={cn(
-					"flex cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-border bg-muted/20 px-4 py-8 transition-colors hover:border-brand hover:bg-muted/40",
+					"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-8 transition-colors hover:border-foreground hover:bg-muted/40",
 					disabled && "pointer-events-none opacity-50",
 				)}
 			>
-				<Upload className="h-5 w-5 text-brand" />
+				<Upload className="h-5 w-5 text-foreground" />
 				<span className="text-sm font-medium">Upload logo</span>
 				<span className="text-xs text-muted-foreground">PNG, JPG, or SVG recommended</span>
 				<input

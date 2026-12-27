@@ -8,10 +8,9 @@ const cardVariants = cva(
   {
     variants: {
       variant: {
-        default: "gap-6 rounded-sm border py-6 shadow-sm",
-        panel: "gap-0 rounded-none border border-border shadow-none p-0",
-        stat: "gap-0 rounded-none border border-border shadow-none p-0",
-        brand: "gap-0 rounded-none border-2 border-border-strong shadow-none p-0",
+        default: "gap-6 rounded-3xl py-6",
+        panel: "gap-0 rounded-3xl p-0",
+        stat: "gap-0 rounded-3xl p-0",
       },
     },
     defaultVariants: {
@@ -44,7 +43,6 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
         "@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-2 px-6 has-data-[slot=card-action]:grid-cols-[1fr_auto] [.border-b]:pb-6",
         "group-data-[variant=panel]/card:gap-1 group-data-[variant=panel]/card:px-6 group-data-[variant=panel]/card:pt-5 group-data-[variant=panel]/card:pb-0",
         "group-data-[variant=stat]/card:px-6 group-data-[variant=stat]/card:pt-5 group-data-[variant=stat]/card:pb-0",
-        "group-data-[variant=brand]/card:px-6 group-data-[variant=brand]/card:pt-5 group-data-[variant=brand]/card:pb-0",
         className
       )}
       {...props}
@@ -56,7 +54,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("font-heading leading-none font-semibold", className)}
+      className={cn("leading-tight font-semibold", className)}
       {...props}
     />
   )
@@ -93,7 +91,6 @@ function CardContent({ className, ...props }: React.ComponentProps<"div">) {
         "px-6",
         "group-data-[variant=panel]/card:px-6 group-data-[variant=panel]/card:pt-4 group-data-[variant=panel]/card:pb-6",
         "group-data-[variant=stat]/card:px-6 group-data-[variant=stat]/card:pt-2 group-data-[variant=stat]/card:pb-5",
-        "group-data-[variant=brand]/card:px-6 group-data-[variant=brand]/card:py-6",
         className
       )}
       {...props}

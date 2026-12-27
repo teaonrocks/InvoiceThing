@@ -308,7 +308,7 @@ export function DownloadInvoicePDF({
 				<>
 					<FileDown className="h-4 w-4" />
 					{!compactLabel && size !== "icon" ? (
-						<span className="ml-2">Download PDF</span>
+						<span>Download PDF</span>
 					) : null}
 				</>
 			)}

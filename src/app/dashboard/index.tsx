@@ -1,10 +1,10 @@
 import { Suspense, lazy, useMemo } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAppData } from "@/context/app-data-provider";
-import { RecentInvoicesTable } from "@/components/recent-invoices-table";
-import { MobileQuickActions } from "@/components/mobile-quick-actions";
-import { useMobileReceipt } from "@/components/mobile-app-shell";
+import { PageHeader, Section } from "@/components/page";
+import { RecentInvoices } from "@/components/recent-invoices";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import { cn } from "@/lib/utils";
 import { createFileRoute } from "@tanstack/react-router";
 
 const DashboardCharts = lazy(() =>
@@ -91,7 +91,6 @@ function isDashboardStats(stats: unknown): stats is DashboardStats {
 }
 
 function DashboardPage() {
-	const { openReceiptSheet } = useMobileReceipt();
 	// Try to get pre-fetched data from loader (for SSR)
 	const loaderData = Route.useLoaderData();
 
@@ -114,139 +113,92 @@ function DashboardPage() {
 	}, [stats, invoices, invoiceList]);
 
 	return (
-		<div className="min-w-0 px-4 py-6 sm:px-8 sm:py-8">
-				<h1 className="mb-4 text-2xl font-bold sm:mb-8 sm:text-3xl">
-					Dashboard
-				</h1>
+		<div className="mx-auto w-full min-w-0 max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
+			<PageHeader title="Dashboard" />
 
-				<MobileQuickActions
-					onUploadReceipt={() => openReceiptSheet()}
-					className="mb-6"
-				/>
-
-				<div className="min-w-0 space-y-6">
-					{displayStats ? (
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-							<Card variant="stat">
-								<CardHeader className="pb-0">
-									<CardTitle className="text-sm font-medium text-muted-foreground">
-										Outstanding
-									</CardTitle>
-								</CardHeader>
-								<CardContent>
-									<div className="font-number text-2xl font-bold">
-										${displayStats.totalOutstanding.toFixed(2)}
-									</div>
-									<p className="mt-1 text-xs text-muted-foreground">
-										{displayStats.sentInvoices === 1
-											? "1 sent invoice"
-											: `${displayStats.sentInvoices} sent invoices`}
-									</p>
-								</CardContent>
-							</Card>
-
-							<Card variant="stat">
-								<CardHeader className="pb-0">
-									<CardTitle className="text-sm font-medium text-muted-foreground">
-										Overdue
-									</CardTitle>
-								</CardHeader>
-								<CardContent>
-									<div className="font-number text-2xl font-bold">
-										${displayStats.totalOverdue.toFixed(2)}
-									</div>
-									<p className="mt-1 text-xs text-muted-foreground">
-										{displayStats.overdueInvoices === 1
-											? "1 overdue invoice"
-											: `${displayStats.overdueInvoices} overdue invoices`}
-									</p>
-								</CardContent>
-							</Card>
-
-							<Card variant="stat">
-								<CardHeader className="pb-0">
-									<CardTitle className="text-sm font-medium text-muted-foreground">
-										Average Invoice Value
-									</CardTitle>
-								</CardHeader>
-								<CardContent>
-									<div className="font-number text-2xl font-bold">
-										${displayStats.averageInvoiceValue.toFixed(2)}
-									</div>
-									<p className="mt-1 text-xs text-muted-foreground">
-										{displayStats.totalInvoices === 1
-											? "Based on 1 invoice"
-											: `Based on ${displayStats.totalInvoices} invoices`}
-									</p>
-								</CardContent>
-							</Card>
-						</div>
-					) : (
-						<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-							{Array.from({ length: 3 }).map((_, i) => (
-								<Card key={i} variant="stat">
-									<CardHeader className="pb-0">
-										<Skeleton className="h-4 w-24" />
-									</CardHeader>
-									<CardContent>
-										<Skeleton className="mb-2 h-8 w-28" />
-										<Skeleton className="h-3 w-32" />
-									</CardContent>
-								</Card>
-							))}
-						</div>
-					)}
-
-					<Suspense
-						fallback={
-							<div className="grid min-w-0 gap-4 lg:grid-cols-3">
-								<Card variant="panel" className="min-w-0 lg:col-span-2">
-									<CardHeader>
-										<CardTitle>Revenue (last 8 weeks)</CardTitle>
-										<p className="text-sm text-muted-foreground">
-											Total and paid revenue by issue date
-										</p>
-									</CardHeader>
-									<CardContent className="h-[240px] md:h-[280px]">
-										<Skeleton className="h-full w-full" />
-									</CardContent>
-								</Card>
-								<Card variant="panel" className="min-w-0">
-									<CardHeader>
-										<CardTitle>Invoice status mix</CardTitle>
-										<p className="text-sm text-muted-foreground">
-											All invoices grouped by status
-										</p>
-									</CardHeader>
-									<CardContent className="flex h-[240px] items-center justify-center md:h-[280px]">
-										<Skeleton className="h-40 w-40 rounded-full" />
-									</CardContent>
-								</Card>
-							</div>
+			<div className="min-w-0 space-y-10">
+				<dl className="grid grid-cols-2 items-end gap-x-6 gap-y-6 md:grid-cols-[2fr_1fr_1fr]">
+					<Stat
+						large
+						label="Outstanding"
+						value={displayStats?.totalOutstanding}
+						detail={
+							displayStats?.sentInvoices === 1
+								? "1 sent invoice"
+								: `${displayStats?.sentInvoices} sent invoices`
 						}
-					>
-						<DashboardCharts
+					/>
+					<Stat
+						label="Overdue"
+						value={displayStats?.totalOverdue}
+						detail={
+							displayStats?.overdueInvoices === 1
+								? "1 overdue invoice"
+								: `${displayStats?.overdueInvoices} overdue invoices`
+						}
+					/>
+					<Stat
+						label="Average invoice"
+						value={displayStats?.averageInvoiceValue}
+						detail={
+							displayStats?.totalInvoices === 1
+								? "Based on 1 invoice"
+								: `Based on ${displayStats?.totalInvoices} invoices`
+						}
+					/>
+				</dl>
+
+				<Suspense fallback={<Skeleton className="h-80 w-full rounded-3xl" />}>
+					<DashboardCharts
+						invoices={invoiceList}
+						isLoading={invoices === undefined}
+					/>
+				</Suspense>
+
+				<Section title="Recent invoices">
+					<div className="px-1">
+						<RecentInvoices
 							invoices={invoiceList}
 							isLoading={invoices === undefined}
 						/>
-					</Suspense>
+					</div>
+				</Section>
+			</div>
+		</div>
+	);
+}
 
-					<Card variant="panel" className="min-w-0">
-						<CardHeader>
-							<CardTitle>Recent invoices</CardTitle>
-							<p className="text-sm text-muted-foreground">
-								Your latest invoices
-							</p>
-						</CardHeader>
-						<CardContent>
-							<RecentInvoicesTable
-								invoices={invoiceList}
-								isLoading={invoices === undefined}
-								variant="dashboard"
-							/>
-						</CardContent>
-					</Card>
-				</div>
+function Stat({
+	label,
+	value,
+	detail,
+	large,
+}: {
+	label: string;
+	value: number | undefined;
+	detail: string;
+	large?: boolean;
+}) {
+	return (
+		<div className={cn("min-w-0", large && "col-span-2 md:col-span-1")}>
+			<dt className="font-semibold text-muted-foreground">{label}</dt>
+			{value === undefined ? (
+				<dd className="mt-2">
+					<Skeleton className={cn("w-32", large ? "h-12" : "h-8")} />
+				</dd>
+			) : (
+				<>
+					<dd
+						className={cn(
+							"font-number mt-1 font-bold tracking-tight",
+							large ? "text-5xl sm:text-6xl" : "text-2xl",
+						)}
+					>
+						{formatInvoiceCurrency(value)}
+					</dd>
+					<dd className="mt-1 text-sm text-muted-foreground">{detail}</dd>
+				</>
+			)}
 		</div>
 	);
 }

@@ -26,7 +26,7 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
+import { StatusRail } from "@/components/invoice-row";
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -40,14 +40,14 @@ export const Route = createFileRoute("/invoices/$id")({
 
 function InvoiceDetailSkeleton() {
 	return (
-		<div className="px-4 py-6 sm:px-8 sm:py-8">
+		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<Skeleton className="h-9 w-36" />
 			<div className="mt-6 flex flex-wrap gap-2">
 				<Skeleton className="h-9 w-24" />
 				<Skeleton className="h-9 w-20" />
 				<Skeleton className="h-9 w-28" />
 			</div>
-			<Skeleton className="mx-auto mt-8 h-[40rem] max-w-4xl w-full rounded-sm border" />
+			<Skeleton className="mx-auto mt-8 h-[40rem] max-w-4xl w-full rounded-3xl" />
 		</div>
 	);
 }
@@ -155,90 +155,91 @@ function InvoiceDetailPage() {
 	}
 
 	return (
-		<div className="px-4 py-6 pb-28 sm:px-8 sm:py-8 md:pb-8">
+		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<Link to="/invoices">
-				<Button variant="ghost" size="sm" className="-ml-2 mb-4">
-					<ArrowLeft className="h-4 w-4 mr-2" />
+				<Button variant="ghost" size="sm" className="-ml-3 mb-4">
+					<ArrowLeft className="h-4 w-4" />
 					Back
 				</Button>
 			</Link>
 
-			{/* Mobile summary header */}
-			<div className="mb-6 border border-border bg-card p-4 md:hidden">
-				<p className="font-dm text-[10px] font-600 tracking-[0.15em] uppercase text-muted-foreground">
-					{invoice.client?.name ?? "Client"}
-				</p>
-				<div className="mt-1 flex items-start justify-between gap-3">
-					<h1 className="font-number text-2xl font-bold">
-						#{invoice.invoiceNumber}
-					</h1>
-					<InvoiceStatusBadge status={invoice.status as InvoiceStatus} />
+			<div className="mb-8 flex flex-wrap items-end justify-between gap-6">
+				<div className="flex min-w-0 gap-4">
+					<StatusRail
+						status={invoice.status as InvoiceStatus}
+						className="w-1.5"
+					/>
+					<div className="min-w-0">
+						<h1 className="text-3xl font-bold tracking-tight break-words">
+							{invoice.client?.name ?? "Client"}
+						</h1>
+						<p className="font-number mt-1 text-xl font-semibold">
+							{formatInvoiceCurrency(invoice.total)}
+						</p>
+						<p className="font-number mt-1 text-muted-foreground">
+							#{invoice.invoiceNumber} · Due{" "}
+							{format(invoice.dueDate, "MMM d, yyyy")}
+							{claimsSummary.total > 0
+								? ` · ${claimsSummary.total} expense${claimsSummary.total === 1 ? "" : "s"}`
+								: ""}
+							{claimsSummary.missing > 0
+								? ` · ${claimsSummary.missing} missing receipt${claimsSummary.missing === 1 ? "" : "s"}`
+								: ""}
+						</p>
+					</div>
 				</div>
-				<p className="font-number mt-2 text-xl font-semibold">
-					{formatInvoiceCurrency(invoice.total)}
-				</p>
-				<p className="mt-1 text-xs text-muted-foreground">
-					Due {format(invoice.dueDate, "MMM d, yyyy")}
-					{claimsSummary.total > 0
-						? ` · ${claimsSummary.total} expense${claimsSummary.total === 1 ? "" : "s"}`
-						: ""}
-					{claimsSummary.missing > 0
-						? ` · ${claimsSummary.missing} missing receipt`
-						: ""}
-				</p>
-			</div>
 
-			{/* Desktop actions */}
-			<div className="mb-8 hidden flex-wrap items-center justify-end gap-2 md:flex">
-				<InvoiceStatusSelect
-					value={invoice.status as InvoiceStatus}
-					onValueChange={handleStatusChange}
-					triggerClassName="h-9"
-				/>
-				<Button variant="outline" size="sm" asChild>
-					<Link to="/invoices/$id/edit" params={{ id: invoice._id }}>
-						<Edit className="h-4 w-4 mr-2" />
-						Edit
-					</Link>
-				</Button>
-				<DownloadInvoicePDF
-					invoice={invoice}
-					paymentInstructions={settings?.paymentInstructions}
-				/>
-				<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-					<AlertDialogTrigger asChild>
-						<Button
-							variant="outline"
-							size="sm"
-							className="text-destructive hover:text-destructive"
-						>
-							<Trash2 className="h-4 w-4 mr-2" />
-							Delete
-						</Button>
-					</AlertDialogTrigger>
-					<AlertDialogContent>
-						<AlertDialogHeader>
-							<AlertDialogTitle>
-								Delete invoice #{invoice.invoiceNumber}?
-							</AlertDialogTitle>
-							<AlertDialogDescription>
-								This action is permanent and cannot be undone.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel disabled={isDeleting}>
-								Cancel
-							</AlertDialogCancel>
-							<AlertDialogAction
-								onClick={() => void handleDelete()}
-								disabled={isDeleting}
-								className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+				{/* Desktop actions */}
+				<div className="hidden flex-wrap items-center gap-2 md:flex">
+					<InvoiceStatusSelect
+						value={invoice.status as InvoiceStatus}
+						onValueChange={handleStatusChange}
+					/>
+					<Button variant="outline" size="sm" asChild>
+						<Link to="/invoices/$id/edit" params={{ id: invoice._id }}>
+							<Edit className="h-4 w-4" />
+							Edit
+						</Link>
+					</Button>
+					<DownloadInvoicePDF
+						invoice={invoice}
+						paymentInstructions={settings?.paymentInstructions}
+					/>
+					<AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+						<AlertDialogTrigger asChild>
+							<Button
+								variant="outline"
+								size="sm"
+								className="text-destructive hover:text-destructive"
 							>
+								<Trash2 className="h-4 w-4" />
 								Delete
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
+							</Button>
+						</AlertDialogTrigger>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>
+									Delete invoice #{invoice.invoiceNumber}?
+								</AlertDialogTitle>
+								<AlertDialogDescription>
+									This action is permanent and cannot be undone.
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel disabled={isDeleting}>
+									Cancel
+								</AlertDialogCancel>
+								<AlertDialogAction
+									onClick={() => void handleDelete()}
+									disabled={isDeleting}
+									className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+								>
+									Delete
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
+				</div>
 			</div>
 
 			<div className="mx-auto w-full max-w-4xl">
@@ -247,29 +248,28 @@ function InvoiceDetailPage() {
 
 			{/* Mobile sticky action bar */}
 			<div
-				className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 px-3 py-3 backdrop-blur-sm md:hidden"
-				style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+				className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 rounded-full p-2 md:hidden"
 			>
-				<div className="flex flex-wrap gap-2">
+				<div className="flex gap-2">
 					<InvoiceStatusSelect
 						value={invoice.status as InvoiceStatus}
 						onValueChange={handleStatusChange}
-						triggerClassName="h-10 min-w-0 flex-1 rounded-none"
+						triggerClassName="min-w-0 flex-1 data-[size=default]:h-10"
 					/>
 					<Button
 						type="button"
-						variant="brand"
 						size="sm"
-						className="h-10 flex-1 rounded-none"
+						className="h-10 flex-1"
 						onClick={() => openReceiptSheet(invoice._id)}
 					>
-						<Camera className="h-4 w-4 mr-1.5" />
+						<Camera className="h-4 w-4" />
 						Receipt
 					</Button>
 					<Button
 						variant="outline"
 						size="sm"
-						className="h-10 rounded-none px-3"
+						className="size-10 px-0"
+						aria-label="Edit invoice"
 						asChild
 					>
 						<Link to="/invoices/$id/edit" params={{ id: invoice._id }}>
@@ -281,7 +281,7 @@ function InvoiceDetailPage() {
 						paymentInstructions={settings?.paymentInstructions}
 						variant="outline"
 						size="icon"
-						className="h-10 w-10 shrink-0 rounded-none"
+						className="h-10 w-10 shrink-0"
 						compactLabel
 					/>
 				</div>

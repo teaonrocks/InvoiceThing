@@ -1,4 +1,4 @@
-# InvoiceThing
+# Pare Invoice
 
 A modern, full-featured invoice management system for freelancers and small businesses. Built with TanStack Start, Convex, Clerk, and a polished UI powered by Tailwind CSS v4 and Shadcn/UI.
 

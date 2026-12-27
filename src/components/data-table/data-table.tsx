@@ -128,7 +128,8 @@ export function DataTable<TData, TValue>({
 							onChange={(event) =>
 								table.getColumn(filterKey)?.setFilterValue(event.target.value)
 							}
-							className="w-full max-w-full sm:max-w-sm"
+							aria-label={filterPlaceholder}
+							className="max-w-full rounded-full border-transparent bg-card px-4 sm:max-w-sm"
 						/>
 					) : null}
 				</div>
@@ -168,8 +169,8 @@ export function DataTable<TData, TValue>({
 									data-state={row.getIsSelected() && "selected"}
 									onClick={(event) => handleRowClick(row.original, event)}
 									className={cn(
-										onRowClick && "cursor-pointer transition hover:bg-muted/50",
-										row.getIsSelected() && "bg-muted/40"
+										onRowClick && "cursor-pointer",
+										row.getIsSelected() && "bg-card"
 									)}
 								>
 									{row.getVisibleCells().map((cell) => (
@@ -206,29 +207,31 @@ export function DataTable<TData, TValue>({
 						{table.getFilteredRowModel().rows.length} total row(s).
 					</div>
 				)}
-				<div className="flex items-center gap-2">
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => table.previousPage()}
-						disabled={!table.getCanPreviousPage()}
-					>
-						<ChevronLeft className="mr-1 h-4 w-4" />
-						Previous
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => table.nextPage()}
-						disabled={!table.getCanNextPage()}
-					>
-						Next
-						<ChevronRight className="ml-1 h-4 w-4" />
-					</Button>
-					<span className="text-sm text-muted-foreground">
+				<div className="flex items-center gap-3">
+					<span className="font-number text-sm text-muted-foreground">
 						Page {table.getState().pagination.pageIndex + 1} of{" "}
-						{table.getPageCount()}
+						{Math.max(1, table.getPageCount())}
 					</span>
+					<div className="flex rounded-full bg-secondary">
+						<Button
+							variant="ghost"
+							size="icon"
+							onClick={() => table.previousPage()}
+							disabled={!table.getCanPreviousPage()}
+							aria-label="Previous page"
+						>
+							<ChevronLeft />
+						</Button>
+						<Button
+							variant="ghost"
+							size="icon"
+							onClick={() => table.nextPage()}
+							disabled={!table.getCanNextPage()}
+							aria-label="Next page"
+						>
+							<ChevronRight />
+						</Button>
+					</div>
 				</div>
 			</div>
 			{renderFooter ? renderFooter(table) : null}

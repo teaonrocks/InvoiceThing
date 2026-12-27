@@ -23,16 +23,11 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import {
-	Card,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/page";
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
@@ -40,7 +35,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { clientColumns } from "./-columns";
 import { useAppData } from "@/context/app-data-provider";
@@ -247,20 +242,19 @@ function ClientsPage() {
 
 	return (
 		<>
-			<div className="px-4 py-4 sm:px-8 sm:py-8">
-				<div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<h1 className="text-3xl font-bold sm:text-4xl">Clients</h1>
+			<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
+				<PageHeader title="Clients">
 					<Dialog open={open} onOpenChange={setOpen}>
 						<DialogTrigger asChild>
-							<Button>Add Client</Button>
+							<Button>
+								<Plus />
+								Add client
+							</Button>
 						</DialogTrigger>
-						<DialogContent className="sm:max-w-[520px]">
+						<DialogContent className="sm:max-w-[520px]" aria-describedby={undefined}>
 							<form onSubmit={handleSubmit} className="space-y-6">
 								<DialogHeader>
 									<DialogTitle>Add New Client</DialogTitle>
-									<DialogDescription>
-										Create a new client profile to use across invoices.
-									</DialogDescription>
 								</DialogHeader>
 								<div className="grid gap-4">
 									<div className="grid gap-2">
@@ -336,27 +330,24 @@ function ClientsPage() {
 							</form>
 						</DialogContent>
 					</Dialog>
-				</div>
+				</PageHeader>
 
 				{!clients && (
 					<div className="space-y-4">
 						<div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-							<Skeleton className="h-10 w-full max-w-sm rounded-sm border border-border bg-card" />
-							<Skeleton className="h-10 w-32 rounded-sm border border-border bg-card" />
+							<Skeleton className="h-10 w-full max-w-sm " />
+							<Skeleton className="h-10 w-32 " />
 						</div>
 						<TableSkeleton columns={5} rows={5} />
 					</div>
 				)}
 
 				{clients && clients.length === 0 && (
-					<Card>
-						<CardHeader>
-							<CardTitle>No clients yet</CardTitle>
-							<CardDescription>
-								Add your first client to start generating invoices.
-							</CardDescription>
-						</CardHeader>
-					</Card>
+					<EmptyState
+						className="min-h-64"
+						message="No clients yet"
+						description="Add your first client to start generating invoices."
+					/>
 				)}
 
 				{clients && clients.length > 0 && (
@@ -382,9 +373,9 @@ function ClientsPage() {
 												disabled={isDeleting}
 											>
 												{isDeleting ? (
-													<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+													<Loader2 className="h-4 w-4 animate-spin" />
 												) : (
-													<Trash2 className="mr-2 h-4 w-4" />
+													<Trash2 className="h-4 w-4" />
 												)}
 												Delete
 											</Button>
@@ -408,9 +399,9 @@ function ClientsPage() {
 													className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 												>
 													{isDeleting ? (
-														<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+														<Loader2 className="h-4 w-4 animate-spin" />
 													) : (
-														<Trash2 className="mr-2 h-4 w-4" />
+														<Trash2 className="h-4 w-4" />
 													)}
 													Delete
 												</AlertDialogAction>
@@ -436,16 +427,13 @@ function ClientsPage() {
 				}}
 			>
 				{isPreviewOpen ? (
-					<DialogContent className="max-w-2xl space-y-6">
+					<DialogContent className="max-w-2xl space-y-6" aria-describedby={undefined}>
 						{clientForPreview ? (
 							<>
 								<DialogHeader>
 									<DialogTitle className="text-2xl">
 										{clientForPreview.name}
 									</DialogTitle>
-									<DialogDescription>
-										Snapshot of client information and recent activity.
-									</DialogDescription>
 								</DialogHeader>
 								<div className="space-y-6">
 									<div className="grid gap-6 md:grid-cols-2">
@@ -486,7 +474,7 @@ function ClientsPage() {
 										<p className="mb-2 text-sm font-medium text-muted-foreground">
 											Address
 										</p>
-										<p className="whitespace-pre-line rounded-md border bg-muted/30 p-3 text-sm">
+										<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
 											{previewAddress ?? "No address on file"}
 										</p>
 									</div>

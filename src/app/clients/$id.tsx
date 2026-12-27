@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
@@ -8,7 +8,8 @@ import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/page";
 import {
 	Dialog,
 	DialogContent,
@@ -17,7 +18,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, Trash2, Save } from "lucide-react";
+import { ArrowLeft, Loader2, Pencil, Trash2 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useToast } from "@/hooks/use-toast";
 import { formatAddressParts } from "@/lib/utils";
@@ -159,185 +160,169 @@ function ClientDetailPage() {
 	})
 
 	return (
-		<div className="container max-w-3xl mx-auto py-4 px-4 sm:py-8 sm:px-6">
-			<div className="mb-6">
+		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
+			<div className="mb-4">
 				<Link to="/clients">
-					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4 mr-2" />
+					<Button variant="ghost" size="sm" className="-ml-3">
+						<ArrowLeft className="h-4 w-4" />
 						Back to Clients
 					</Button>
 				</Link>
 			</div>
 
-			<Card>
-				<CardHeader>
-					<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-						<CardTitle className="text-2xl">
-							{isEditing ? "Edit Client" : client.name}
-						</CardTitle>
-						{!isEditing && (
-							<div className="flex gap-2 flex-wrap">
-								<Button onClick={() => setIsEditing(true)} size="sm">
-									<Save className="h-4 w-4 mr-2" />
-									Edit
-								</Button>
-								<Button
-									variant="destructive"
-									size="sm"
-									onClick={() => setShowDeleteDialog(true)}
-								>
-									<Trash2 className="h-4 w-4 mr-2" />
-									Delete
-								</Button>
-							</div>
-						)}
+			<PageHeader title={isEditing ? "Edit client" : client.name}>
+				{!isEditing && (
+					<div className="flex flex-wrap gap-2">
+						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => setIsEditing(true)}
+						>
+							<Pencil />
+							Edit
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							className="text-destructive"
+							onClick={() => setShowDeleteDialog(true)}
+						>
+							<Trash2 />
+							Delete
+						</Button>
 					</div>
-				</CardHeader>
-				<CardContent>
-					{isEditing ? (
-						<form onSubmit={handleSubmit} className="space-y-4">
-							<div className="space-y-2">
-								<Label htmlFor="name">Name *</Label>
+				)}
+			</PageHeader>
+
+			<Card variant="panel" className="p-5 sm:p-6">
+				{isEditing ? (
+					<form onSubmit={handleSubmit} className="space-y-4">
+						<div className="space-y-2">
+							<Label htmlFor="name">Name *</Label>
+							<Input
+								id="name"
+								value={name}
+								onChange={(e) => setName(e.target.value)}
+								placeholder="Client name"
+								required
+							/>
+						</div>
+
+						<div className="space-y-2">
+							<Label htmlFor="email">Email</Label>
+							<Input
+								id="email"
+								type="email"
+								value={email}
+								onChange={(e) => setEmail(e.target.value)}
+								placeholder="client@example.com"
+							/>
+						</div>
+
+						<div className="grid gap-4 sm:grid-cols-2">
+							<div className="grid gap-2 sm:col-span-2">
+								<Label htmlFor="streetName">Street name</Label>
 								<Input
-									id="name"
-									value={name}
-									onChange={(e) => setName(e.target.value)}
-									placeholder="Client name"
-									required
+									id="streetName"
+									value={streetName}
+									onChange={(e) => setStreetName(e.target.value)}
+									placeholder="123 Main Street"
 								/>
 							</div>
-
-							<div className="space-y-2">
-								<Label htmlFor="email">Email</Label>
+							<div className="grid gap-2">
+								<Label htmlFor="buildingName">Building name</Label>
 								<Input
-									id="email"
-									type="email"
-									value={email}
-									onChange={(e) => setEmail(e.target.value)}
-									placeholder="client@example.com"
+									id="buildingName"
+									value={buildingName}
+									onChange={(e) => setBuildingName(e.target.value)}
+									placeholder="Sunrise Plaza"
 								/>
 							</div>
-
-							<div className="grid gap-4 sm:grid-cols-2">
-								<div className="grid gap-2 sm:col-span-2">
-									<Label htmlFor="streetName">Street name</Label>
-									<Input
-										id="streetName"
-										value={streetName}
-										onChange={(e) => setStreetName(e.target.value)}
-										placeholder="123 Main Street"
-									/>
-								</div>
-								<div className="grid gap-2">
-									<Label htmlFor="buildingName">Building name</Label>
-									<Input
-										id="buildingName"
-										value={buildingName}
-										onChange={(e) => setBuildingName(e.target.value)}
-										placeholder="Sunrise Plaza"
-									/>
-								</div>
-								<div className="grid gap-2">
-									<Label htmlFor="unitNumber">Unit number</Label>
-									<Input
-										id="unitNumber"
-										value={unitNumber}
-										onChange={(e) => setUnitNumber(e.target.value)}
-										placeholder="12-34"
-									/>
-								</div>
-								<div className="grid gap-2">
-									<Label htmlFor="postalCode">Postal code</Label>
-									<Input
-										id="postalCode"
-										value={postalCode}
-										onChange={(e) => setPostalCode(e.target.value)}
-										placeholder="123456"
-									/>
-								</div>
-							</div>
-
-							<div className="space-y-2">
-								<Label htmlFor="contactPerson">Contact Person</Label>
+							<div className="grid gap-2">
+								<Label htmlFor="unitNumber">Unit number</Label>
 								<Input
-									id="contactPerson"
-									value={contactPerson}
-									onChange={(e) => setContactPerson(e.target.value)}
-									placeholder="John Doe"
+									id="unitNumber"
+									value={unitNumber}
+									onChange={(e) => setUnitNumber(e.target.value)}
+									placeholder="12-34"
 								/>
 							</div>
-
-							<div className="flex justify-end gap-3 pt-4">
-								<Button
-									type="button"
-									variant="outline"
-									onClick={() => {
-										setIsEditing(false)
-										// Reset to original values
-										if (client) {
-											setName(client.name)
-											setEmail(client.email || "")
-											setStreetName(client.streetName || "");
-											setBuildingName(client.buildingName || "");
-											setUnitNumber(client.unitNumber || "");
-											setPostalCode(client.postalCode || "");
-											setContactPerson(client.contactPerson || "");
-										}
-									}}
-									disabled={isSubmitting}
-								>
-									Cancel
-								</Button>
-								<Button type="submit" disabled={isSubmitting}>
-									{isSubmitting ? (
-										<>
-											<Loader2 className="h-4 w-4 mr-2 animate-spin" />
-											Saving...
-										</>
-									) : (
-										"Save Changes"
-									)}
-								</Button>
-							</div>
-						</form>
-					) : (
-						<div className="space-y-4">
-							<div>
-								<Label className="text-muted-foreground">Email</Label>
-								<p className="text-lg">{client.email || "No email provided"}</p>
-							</div>
-
-							{formattedAddress && (
-								<div>
-									<Label className="text-muted-foreground">Address</Label>
-									<p className="text-lg whitespace-pre-wrap">
-										{formattedAddress}
-									</p>
-								</div>
-							)}
-
-							{client.contactPerson && (
-								<div>
-									<Label className="text-muted-foreground">
-										Contact Person
-									</Label>
-									<p className="text-lg">{client.contactPerson}</p>
-								</div>
-							)}
-
-							<div className="border-t pt-4 mt-6">
-								<Label className="text-muted-foreground">Created</Label>
-								<p className="text-sm">
-									{new Date(client.createdAt).toLocaleDateString("en-US", {
-										year: "numeric",
-										month: "long",
-										day: "numeric",
-									})}
-								</p>
+							<div className="grid gap-2">
+								<Label htmlFor="postalCode">Postal code</Label>
+								<Input
+									id="postalCode"
+									value={postalCode}
+									onChange={(e) => setPostalCode(e.target.value)}
+									placeholder="123456"
+								/>
 							</div>
 						</div>
-					)}
-				</CardContent>
+
+						<div className="space-y-2">
+							<Label htmlFor="contactPerson">Contact Person</Label>
+							<Input
+								id="contactPerson"
+								value={contactPerson}
+								onChange={(e) => setContactPerson(e.target.value)}
+								placeholder="John Doe"
+							/>
+						</div>
+
+						<div className="flex justify-end gap-3 pt-4">
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => {
+									setIsEditing(false)
+									// Reset to original values
+									if (client) {
+										setName(client.name)
+										setEmail(client.email || "")
+										setStreetName(client.streetName || "");
+										setBuildingName(client.buildingName || "");
+										setUnitNumber(client.unitNumber || "");
+										setPostalCode(client.postalCode || "");
+										setContactPerson(client.contactPerson || "");
+									}
+								}}
+								disabled={isSubmitting}
+							>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={isSubmitting}>
+								{isSubmitting ? (
+									<>
+										<Loader2 className="h-4 w-4 animate-spin" />
+										Saving...
+									</>
+								) : (
+									"Save Changes"
+								)}
+							</Button>
+						</div>
+					</form>
+				) : (
+					<dl className="-my-4 divide-y">
+						<ClientField label="Email">
+							{client.email || "No email provided"}
+						</ClientField>
+						{formattedAddress && (
+							<ClientField label="Address">{formattedAddress}</ClientField>
+						)}
+						{client.contactPerson && (
+							<ClientField label="Contact person">
+								{client.contactPerson}
+							</ClientField>
+						)}
+						<ClientField label="Created">
+							{new Date(client.createdAt).toLocaleDateString("en-US", {
+								year: "numeric",
+								month: "long",
+								day: "numeric",
+							})}
+						</ClientField>
+					</dl>
+				)}
 			</Card>
 
 			{/* Delete Confirmation Dialog */}
@@ -365,7 +350,7 @@ function ClientDetailPage() {
 						>
 							{isDeleting ? (
 								<>
-									<Loader2 className="h-4 w-4 mr-2 animate-spin" />
+									<Loader2 className="h-4 w-4 animate-spin" />
 									Deleting...
 								</>
 							) : (
@@ -377,4 +362,19 @@ function ClientDetailPage() {
 			</Dialog>
 		</div>
 	)
+}
+
+function ClientField({
+	label,
+	children,
+}: {
+	label: string;
+	children: ReactNode;
+}) {
+	return (
+		<div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-4">
+			<dt className="text-muted-foreground">{label}</dt>
+			<dd className="min-w-0 whitespace-pre-wrap break-words">{children}</dd>
+		</div>
+	);
 }

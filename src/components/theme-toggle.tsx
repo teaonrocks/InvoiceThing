@@ -1,40 +1,37 @@
-"use client";
-
-import * as React from "react";
-import { Moon, Sun } from "lucide-react";
+import { useId } from "react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 
-import { Button } from "@/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+const THEMES = [
+	{ value: "system", label: "System", icon: Monitor },
+	{ value: "light", label: "Light", icon: Sun },
+	{ value: "dark", label: "Dark", icon: Moon },
+] as const;
 
 export function ThemeToggle() {
-	const { setTheme } = useTheme();
+	const name = useId();
+	const { theme = "system", setTheme } = useTheme();
 
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
-				<Button variant="outline" size="icon">
-					<Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
-					<Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
-					<span className="sr-only">Toggle theme</span>
-				</Button>
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="end">
-				<DropdownMenuItem onClick={() => setTheme("light")}>
-					Light
-				</DropdownMenuItem>
-				<DropdownMenuItem onClick={() => setTheme("dark")}>
-					Dark
-				</DropdownMenuItem>
-				<DropdownMenuItem onClick={() => setTheme("system")}>
-					System
-				</DropdownMenuItem>
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<fieldset className="flex w-full rounded-full bg-foreground/8 p-1 sm:w-fit">
+			<legend className="sr-only">Theme</legend>
+			{THEMES.map(({ value, label, icon: Icon }) => (
+				<label
+					key={value}
+					className="relative flex h-9 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background"
+				>
+					<input
+						type="radio"
+						name={name}
+						value={value}
+						checked={theme === value}
+						onChange={() => setTheme(value)}
+						className="sr-only"
+					/>
+					<Icon className="size-4" aria-hidden="true" />
+					{label}
+				</label>
+			))}
+		</fieldset>
 	);
 }

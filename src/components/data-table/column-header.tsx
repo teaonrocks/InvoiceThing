@@ -3,9 +3,8 @@ import { ArrowUpDown } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-/** Matches dashboard table header label styling */
 export const columnHeaderLabelClassName =
-	"text-muted-foreground text-xs font-medium tracking-wide uppercase";
+	"text-muted-foreground text-sm font-medium";
 
 type ColumnHeaderProps<TData, TValue> = {
 	title: string;
@@ -18,11 +17,9 @@ export function ColumnHeader<TData, TValue>({
 	column,
 	className,
 }: ColumnHeaderProps<TData, TValue>) {
-	const label = title.toUpperCase();
-
 	if (!column) {
 		return (
-			<span className={cn(columnHeaderLabelClassName, className)}>{label}</span>
+			<span className={cn(columnHeaderLabelClassName, className)}>{title}</span>
 		);
 	}
 
@@ -31,12 +28,12 @@ export function ColumnHeader<TData, TValue>({
 			type="button"
 			className={cn(
 				columnHeaderLabelClassName,
-				"inline-flex items-center gap-1.5 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+				"inline-flex items-center gap-1.5 transition-colors hover:text-foreground focus-visible:outline-none rounded-sm focus-visible:ring-2 focus-visible:ring-ring",
 				className,
 			)}
 			onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
 		>
-			{label}
+			{title}
 			<ArrowUpDown
 				className={cn(
 					"h-3.5 w-3.5 shrink-0 opacity-40",

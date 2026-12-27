@@ -7,7 +7,8 @@ import {
 	type ReactNode,
 } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Camera, FileText, LayoutDashboard, Receipt } from "lucide-react";
+import { Camera, LayoutDashboard, Plus, Receipt } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useAppData } from "@/context/app-data-provider";
 import { QuickReceiptSheet } from "@/components/quick-receipt-sheet";
 import type { Id } from "@/../convex/_generated/dataModel";
@@ -58,50 +59,52 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 
 	const pathname = location.pathname;
 	const isDashboard = pathname === "/dashboard" || pathname === "/dashboard/";
-	const isInvoices =
-		pathname === "/invoices" || pathname.startsWith("/invoices/");
+	const isInvoices = pathname === "/invoices" || pathname === "/invoices/";
+	// Invoice detail and editor pages show their own action bar instead.
+	const hasActionBar = pathname.startsWith("/invoices/") && !isInvoices;
 
 	return (
 		<MobileReceiptContext.Provider value={{ openReceiptSheet }}>
 			<div className="flex min-h-0 flex-1 flex-col">
-				<div className="min-h-0 min-w-0 flex-1 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+				<div className="min-h-0 min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">
 					{children}
 				</div>
 
-				<nav
-					className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card md:hidden"
-					style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
-				>
-					<div className="grid h-16 grid-cols-4">
-						<MobileNavLink
-							to="/dashboard"
-							label="Home"
-							icon={LayoutDashboard}
-							active={isDashboard}
-						/>
-						<MobileNavLink
-							to="/invoices"
-							label="Invoices"
-							icon={Receipt}
-							active={isInvoices && pathname === "/invoices"}
-						/>
-						<button
-							type="button"
-							className="flex flex-col items-center justify-center gap-0.5 font-dm text-[10px] text-muted-foreground transition-colors hover:text-foreground"
-							onClick={() => openReceiptSheet()}
-							aria-label="Upload receipt"
-						>
-							<Camera className="h-5 w-5" strokeWidth={1.5} />
-							Receipt
-						</button>
-						<MobileNavLink
-							to="/invoices/new"
-							label="New"
-							icon={FileText}
-							active={pathname === "/invoices/new"}
-						/>
-					</div>
-				</nav>
+				{hasActionBar ? null : (
+					<nav
+						aria-label="Main"
+						className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-between px-5 pb-[max(1rem,env(safe-area-inset-bottom))] *:pointer-events-auto md:hidden"
+					>
+						<div className="glass flex rounded-full p-1">
+							<MobileNavLink
+								to="/dashboard"
+								label="Home"
+								icon={LayoutDashboard}
+								active={isDashboard}
+							/>
+							<MobileNavLink
+								to="/invoices"
+								label="Invoices"
+								icon={Receipt}
+								active={isInvoices}
+							/>
+							<button
+								type="button"
+								className={mobileNavItemClass}
+								onClick={() => openReceiptSheet()}
+								aria-label="Upload receipt"
+							>
+								<Camera className="size-5" />
+								Receipt
+							</button>
+						</div>
+						<Button size="icon" className="size-14 shadow-xl" asChild>
+							<Link to="/invoices/new" aria-label="New invoice">
+								<Plus className="!size-6" />
+							</Link>
+						</Button>
+					</nav>
+				)}
 
 				<QuickReceiptSheet
 					open={receiptOpen}
@@ -113,6 +116,9 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 		</MobileReceiptContext.Provider>
 	);
 }
+
+const mobileNavItemClass =
+	"flex h-12 w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function MobileNavLink({
 	to,
@@ -128,14 +134,13 @@ function MobileNavLink({
 	return (
 		<Link
 			to={to}
+			aria-current={active ? "page" : undefined}
 			className={cn(
-				"flex flex-col items-center justify-center gap-0.5 font-dm text-[10px] transition-colors",
-				active
-					? "text-brand"
-					: "text-muted-foreground hover:text-foreground",
+				mobileNavItemClass,
+				active && "bg-primary text-primary-foreground",
 			)}
 		>
-			<Icon className="h-5 w-5" strokeWidth={active ? 2 : 1.5} />
+			<Icon className="size-5" />
 			{label}
 		</Link>
 	);

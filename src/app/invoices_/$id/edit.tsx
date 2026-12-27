@@ -371,7 +371,7 @@ function EditInvoicePage() {
 			backLink={
 				<Link to="/invoices/$id" params={{ id }}>
 					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4 mr-2" />
+						<ArrowLeft className="h-4 w-4" />
 						Back to Invoice
 					</Button>
 				</Link>

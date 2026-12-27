@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ClerkUserButton } from "@/components/clerk-user-button";
 import {
@@ -6,7 +7,8 @@ import {
 	FileText,
 	Settings,
 } from "lucide-react";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { Logo } from "@/components/logo";
+import { Button } from "@/components/ui/button";
 import { MobileAppShell } from "@/components/mobile-app-shell";
 import {
 	Sidebar,
@@ -21,15 +23,14 @@ import {
 	SidebarMenuItem,
 	SidebarProvider,
 	SidebarRail,
-	SidebarSeparator,
 	SidebarTrigger,
+	useSidebar,
 } from "@/components/ui/sidebar";
 
 const navItems = [
 	{ label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
 	{ label: "Clients", href: "/clients", icon: Users },
 	{ label: "Invoices", href: "/invoices", icon: FileText },
-	{ label: "Settings", href: "/settings", icon: Settings },
 ] as const;
 
 export function AppSidebar({ children }: { children: React.ReactNode }) {
@@ -37,11 +38,9 @@ export function AppSidebar({ children }: { children: React.ReactNode }) {
 		<SidebarProvider>
 			<SidebarNav />
 			<SidebarInset>
-				<header className="flex h-14 items-center gap-2 border-b px-4 md:hidden">
+				<header className="flex h-14 items-center gap-1 px-3 md:hidden">
 					<SidebarTrigger />
-					<span className="font-instrument flex-1 text-lg">
-						Invoice<span className="text-brand">Thing</span>
-					</span>
+					<Logo className="flex-1" />
 					<ClerkUserButton />
 				</header>
 				<MobileAppShell>{children}</MobileAppShell>
@@ -53,24 +52,20 @@ export function AppSidebar({ children }: { children: React.ReactNode }) {
 function SidebarNav() {
 	const location = useLocation();
 	const pathname = location.pathname;
+	const isSettings = pathname.startsWith("/settings");
+	const { setOpenMobile } = useSidebar();
+
+	useEffect(() => {
+		setOpenMobile(false);
+	}, [pathname, setOpenMobile]);
 
 	return (
 		<Sidebar collapsible="icon">
-			<SidebarHeader className="p-4 group-data-[collapsible=icon]:p-2">
-				<Link
-					to="/dashboard"
-					className="flex items-center gap-2 group-data-[collapsible=icon]:justify-center"
-				>
-					<div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-none bg-brand text-xs font-bold text-brand-foreground">
-						IT
-					</div>
-					<span className="font-instrument truncate text-lg group-data-[collapsible=icon]:hidden">
-						Invoice<span className="text-brand">Thing</span>
-					</span>
+			<SidebarHeader className="px-5 pb-3 pt-5 group-data-[collapsible=icon]:px-2.5">
+				<Link to="/dashboard" aria-label="Pare Invoice dashboard">
+					<Logo className="group-data-[collapsible=icon]:w-7 group-data-[collapsible=icon]:overflow-hidden" />
 				</Link>
 			</SidebarHeader>
-
-			<SidebarSeparator />
 
 			<SidebarContent>
 				<SidebarGroup>
@@ -87,7 +82,6 @@ function SidebarNav() {
 											asChild
 											isActive={isActive}
 											tooltip={item.label}
-											className="rounded-none font-dm"
 										>
 											<Link
 												to={item.href}
@@ -97,10 +91,7 @@ function SidebarNav() {
 														: undefined
 												}
 											>
-												<item.icon
-													className={isActive ? "shrink-0 text-brand" : "shrink-0"}
-													strokeWidth={isActive ? 2 : 1.5}
-												/>
+												<item.icon />
 												<span>{item.label}</span>
 											</Link>
 										</SidebarMenuButton>
@@ -112,14 +103,24 @@ function SidebarNav() {
 				</SidebarGroup>
 			</SidebarContent>
 
-			<SidebarSeparator />
-
 			<SidebarFooter className="shrink-0 p-3 group-data-[collapsible=icon]:p-2">
-				<div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:justify-center">
+				<div className="flex items-center justify-between gap-2 group-data-[collapsible=icon]:flex-col-reverse">
 					<ClerkUserButton />
-					<div className="group-data-[collapsible=icon]:hidden">
-						<ThemeToggle />
-					</div>
+					<Button
+						variant={isSettings ? "default" : "ghost"}
+						size="icon"
+						className="group-data-[collapsible=icon]:size-8"
+						asChild
+					>
+						<Link
+							to="/settings"
+							aria-label="Settings"
+							aria-current={isSettings ? "page" : undefined}
+							title="Settings"
+						>
+							<Settings />
+						</Link>
+					</Button>
 				</div>
 			</SidebarFooter>
 

@@ -26,13 +26,7 @@ import {
 	resolveInvoiceFontKey,
 	type InvoiceFontKey,
 } from "@/lib/invoice-branding";
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+import { PageHeader, Section } from "@/components/page";
 import {
 	Select,
 	SelectContent,
@@ -40,9 +34,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { useToast } from "@/hooks/use-toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Loader2, Save, Settings as SettingsIcon } from "lucide-react";
+import { Loader2, Save } from "lucide-react";
 import { useAppData } from "@/context/app-data-provider";
 import { roundToIncrement } from "@/lib/invoice-rounding";
 
@@ -52,16 +47,13 @@ export const Route = createFileRoute("/settings/")({
 
 function SettingsPageSkeleton() {
 	return (
-		<div className="max-w-3xl mx-auto px-4 py-4 sm:px-8 sm:py-8">
-			<div className="flex items-center gap-3 mb-6 sm:mb-8">
-				<Skeleton className="h-8 w-8 rounded-sm" />
-				<Skeleton className="h-9 w-36 sm:h-10 sm:w-44" />
-			</div>
+		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
+			<PageHeader title="Settings" />
 			<div className="space-y-6">
 				{[0, 1, 2].map((card) => (
 					<div
 						key={card}
-						className="rounded-sm border border-border bg-card p-6 space-y-4"
+						className="space-y-4 rounded-3xl bg-card p-6"
 					>
 						<Skeleton className="h-6 w-40" />
 						<Skeleton className="h-4 w-full max-w-md" />
@@ -69,7 +61,7 @@ function SettingsPageSkeleton() {
 							<Skeleton className="h-10 w-full" />
 							<Skeleton className="h-10 w-full" />
 						</div>
-						{card === 1 ? (
+						{card === 2 ? (
 							<>
 								<Skeleton className="h-24 w-full" />
 								<div className="flex flex-wrap gap-2">
@@ -79,7 +71,7 @@ function SettingsPageSkeleton() {
 								</div>
 								<Skeleton className="h-12 w-full" />
 							</>
-						) : card === 2 ? (
+						) : card === 0 ? (
 							<Skeleton className="h-40 w-full" />
 						) : (
 							<Skeleton className="h-10 w-full max-w-xs" />
@@ -262,64 +254,35 @@ function SettingsPage() {
 	}
 
 	return (
-		<div className="max-w-3xl mx-auto px-4 py-4 sm:px-8 sm:py-8">
-				<div className="flex items-center gap-3 mb-6 sm:mb-8">
-					<SettingsIcon className="h-6 w-6 sm:h-8 sm:w-8" />
-					<h1 className="text-3xl sm:text-4xl font-bold">Settings</h1>
-				</div>
+		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
+			<PageHeader title="Settings" />
 
-				<form onSubmit={handleSubmit} className="space-y-6">
-					{/* Invoice Settings */}
-					<Card>
-						<CardHeader>
-							<CardTitle>Invoice Settings</CardTitle>
-							<CardDescription>
-								Configure default settings for invoice generation
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="space-y-4">
-							<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-								<div className="space-y-2">
-									<Label htmlFor="prefix">Invoice Prefix</Label>
-									<Input
-										id="prefix"
-										value={invoicePrefix}
-										onChange={(e) =>
-											setInvoicePrefix(e.target.value.toUpperCase())
-										}
-										placeholder="INV"
-										maxLength={10}
-									/>
-									<p className="text-xs text-muted-foreground">
-										Example:{" "}
-										<span className="font-number">
-											{invoicePrefix}-0001
-										</span>
-									</p>
-								</div>
-
-								<div className="space-y-2">
-									<Label htmlFor="startNumber">Starting Invoice Number</Label>
-									<Input
-										id="startNumber"
-										type="number"
-										min="1"
-										className="font-number"
-										value={invoiceNumberStart}
-										onChange={(e) =>
-											setInvoiceNumberStart(parseInt(e.target.value) || 1)
-										}
-									/>
-									<p className="text-xs text-muted-foreground">
-										First invoice will be:{" "}
-										<span className="font-number">
-											{invoicePrefix}-
-											{String(invoiceNumberStart).padStart(4, "0")}
-										</span>
-									</p>
-								</div>
+				<form onSubmit={handleSubmit} className="space-y-10">
+					{/* Payment Information */}
+					<Section title="Payment Information">
+						<div className="space-y-4 rounded-3xl bg-card p-5 sm:p-6">
+							<div className="space-y-2">
+								<Label htmlFor="paymentInstructions">
+									Payment Instructions
+								</Label>
+								<Textarea
+									id="paymentInstructions"
+									value={paymentInstructions}
+									onChange={(e) => setPaymentInstructions(e.target.value)}
+									placeholder="Example:&#10;&#10;Bank Transfer:&#10;Bank: ABC Bank&#10;Account Name: Your Business Name&#10;Account Number: 1234567890&#10;&#10;PayPal: yourname@example.com&#10;&#10;Venmo: @yourname"
+									rows={8}
+									className="font-number text-sm"
+								/>
+								<p className="text-xs text-muted-foreground">
+									Shown on every invoice. Leave blank to hide it.
+								</p>
 							</div>
+						</div>
+					</Section>
 
+					{/* Invoice Defaults */}
+					<Section title="Invoice Defaults">
+						<div className="space-y-4 rounded-3xl bg-card p-5 sm:p-6">
 							<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 								<div className="space-y-2">
 									<Label htmlFor="dueDateDays">Default Due Date (Days)</Label>
@@ -334,11 +297,6 @@ function SettingsPage() {
 											setDueDateDays(parseInt(e.target.value) || 14)
 										}
 									/>
-									<p className="text-xs text-muted-foreground">
-										Due date will be{" "}
-										<span className="font-number">{dueDateDays}</span> days from
-										issue date
-									</p>
 								</div>
 
 								<div className="space-y-2">
@@ -355,24 +313,15 @@ function SettingsPage() {
 											setTaxRate(parseFloat(e.target.value) || 0)
 										}
 									/>
-									<p className="text-xs text-muted-foreground">
-										Set to 0 for no tax, or enter tax rate (e.g., 10 for 10%)
-									</p>
 								</div>
 							</div>
 
 							{/* Rounding Settings */}
 							<div className="border-t pt-4 space-y-4">
 								<div className="flex items-center justify-between">
-									<div className="space-y-0.5">
-										<Label htmlFor="enableRounding">
-											Enable Invoice Rounding
-										</Label>
-										<p className="text-xs text-muted-foreground">
-											Round invoice totals to nearest increment for cleaner
-											amounts
-										</p>
-									</div>
+									<Label htmlFor="enableRounding">
+										Enable Invoice Rounding
+									</Label>
 									<Switch
 										id="enableRounding"
 										checked={enableRounding}
@@ -430,18 +379,12 @@ function SettingsPage() {
 									</div>
 								)}
 							</div>
-						</CardContent>
-					</Card>
+						</div>
+					</Section>
 
 					{/* Invoice Branding */}
-					<Card>
-						<CardHeader>
-							<CardTitle>Invoice Branding</CardTitle>
-							<CardDescription>
-								Add your logo, colors, and font to personalize invoices
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="space-y-6">
+					<Section title="Invoice Branding">
+						<div className="space-y-6 rounded-3xl bg-card p-5 sm:p-6">
 							<div className="space-y-2">
 								<Label>Logo</Label>
 								<InvoiceLogoPicker
@@ -460,7 +403,7 @@ function SettingsPage() {
 										<button
 											key={preset.name}
 											type="button"
-											className="flex items-center gap-2 rounded-none border border-border px-3 py-2 text-xs transition-colors hover:border-brand"
+											className="flex h-9 items-center gap-2 rounded-full border border-input bg-background px-3 text-sm transition-colors hover:border-foreground"
 											onClick={() => {
 												setAccentColor(preset.accent);
 												setSecondaryColor(preset.secondary);
@@ -485,7 +428,7 @@ function SettingsPage() {
 											type="color"
 											value={accentColor}
 											onChange={(e) => setAccentColor(e.target.value)}
-											className="h-10 w-14 shrink-0 cursor-pointer rounded-none p-1"
+											className="h-10 w-14 shrink-0 cursor-pointer p-1"
 										/>
 										<Input
 											id="accentColor"
@@ -509,7 +452,7 @@ function SettingsPage() {
 											type="color"
 											value={secondaryColor}
 											onChange={(e) => setSecondaryColor(e.target.value)}
-											className="h-10 w-14 shrink-0 cursor-pointer rounded-none p-1"
+											className="h-10 w-14 shrink-0 cursor-pointer p-1"
 										/>
 										<Input
 											id="secondaryColor"
@@ -555,7 +498,7 @@ function SettingsPage() {
 									</SelectContent>
 								</Select>
 								<p
-									className="rounded-sm border border-border px-4 py-3 text-lg"
+									className="rounded-2xl border px-4 py-3 text-lg"
 									style={{
 										fontFamily: getInvoiceFont(invoiceFontFamily).cssFamily,
 										color: getInvoiceTextColors(
@@ -574,49 +517,71 @@ function SettingsPage() {
 									Preview: Invoice #{invoicePrefix}-0001
 								</p>
 							</div>
-						</CardContent>
-					</Card>
+						</div>
+					</Section>
 
-					{/* Payment Information */}
-					<Card>
-						<CardHeader>
-							<CardTitle>Payment Information</CardTitle>
-							<CardDescription>
-								Add payment instructions to show on your invoices
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="space-y-4">
-							<div className="space-y-2">
-								<Label htmlFor="paymentInstructions">
-									Payment Instructions
-								</Label>
-								<Textarea
-									id="paymentInstructions"
-									value={paymentInstructions}
-									onChange={(e) => setPaymentInstructions(e.target.value)}
-									placeholder="Example:&#10;&#10;Bank Transfer:&#10;Bank: ABC Bank&#10;Account Name: Your Business Name&#10;Account Number: 1234567890&#10;&#10;PayPal: yourname@example.com&#10;&#10;Venmo: @yourname"
-									rows={8}
-									className="font-number text-sm"
-								/>
-								<p className="text-xs text-muted-foreground">
-									This information will appear on your invoices to help clients
-									pay you. Leave blank to hide this section.
-								</p>
+					{/* Invoice Numbering */}
+					<Section title="Invoice Numbering">
+						<div className="rounded-3xl bg-card p-5 sm:p-6">
+							<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+								<div className="space-y-2">
+									<Label htmlFor="prefix">Invoice Prefix</Label>
+									<Input
+										id="prefix"
+										value={invoicePrefix}
+										onChange={(e) =>
+											setInvoicePrefix(e.target.value.toUpperCase())
+										}
+										placeholder="INV"
+										maxLength={10}
+									/>
+								</div>
+
+								<div className="space-y-2">
+									<Label htmlFor="startNumber">Starting Invoice Number</Label>
+									<Input
+										id="startNumber"
+										type="number"
+										min="1"
+										className="font-number"
+										value={invoiceNumberStart}
+										onChange={(e) =>
+											setInvoiceNumberStart(parseInt(e.target.value) || 1)
+										}
+									/>
+									<p className="text-xs text-muted-foreground">
+										Only used for your first invoice:{" "}
+										<span className="font-number">
+											{invoicePrefix}-
+											{String(invoiceNumberStart).padStart(4, "0")}
+										</span>
+									</p>
+								</div>
 							</div>
-						</CardContent>
-					</Card>
+						</div>
+					</Section>
+
+					<Section title="Appearance">
+						<div className="rounded-3xl bg-card p-5 sm:p-6">
+							<ThemeToggle />
+						</div>
+					</Section>
 
 					{/* Save Button */}
-					<div className="flex justify-end">
-						<Button type="submit" disabled={isSubmitting}>
+					<div className="pointer-events-none sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-end *:pointer-events-auto md:bottom-6">
+						<Button
+							type="submit"
+							disabled={isSubmitting}
+							className="shadow-xl disabled:opacity-100"
+						>
 							{isSubmitting ? (
 								<>
-									<Loader2 className="h-4 w-4 mr-2 animate-spin" />
+									<Loader2 className="h-4 w-4 animate-spin" />
 									Saving...
 								</>
 							) : (
 								<>
-									<Save className="h-4 w-4 mr-2" />
+									<Save className="h-4 w-4" />
 									Save Settings
 								</>
 							)}

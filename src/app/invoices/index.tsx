@@ -13,6 +13,7 @@ import {
 	Image as ReceiptIcon,
 	ImageOff as ReceiptOffIcon,
 	Loader2,
+	Plus,
 	Trash2,
 } from "lucide-react";
 
@@ -26,6 +27,8 @@ import {
 	mapPreviewToDownloadInvoice,
 } from "@/components/download-invoice-pdf";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/page";
 import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 import { INVOICE_STATUS_OPTIONS } from "@/components/invoice-status-select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,17 +55,10 @@ import {
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import {
-	Card,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -572,33 +568,32 @@ function InvoicesPage() {
 
 	return (
 		<>
-			<div className="px-4 py-4 sm:px-8 sm:py-8">
-				<div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<h1 className="text-3xl font-bold sm:text-4xl">Invoices</h1>
-					<Button asChild className="w-full sm:w-auto">
-						<Link to="/invoices/new">Create Invoice</Link>
+			<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
+				<PageHeader title="Invoices">
+					<Button className="hidden md:inline-flex" asChild>
+						<Link to="/invoices/new">
+							<Plus />
+							New invoice
+						</Link>
 					</Button>
-				</div>
+				</PageHeader>
 
 				{!invoices && (
 					<div className="space-y-4">
 						<div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-							<Skeleton className="h-10 w-full max-w-sm rounded-sm border border-border bg-card" />
-							<Skeleton className="h-10 w-32 rounded-sm border border-border bg-card" />
+							<Skeleton className="h-10 w-full max-w-sm " />
+							<Skeleton className="h-10 w-32 " />
 						</div>
 						<TableSkeleton columns={7} rows={5} />
 					</div>
 				)}
 
 				{invoiceList.length === 0 && invoices && (
-					<Card>
-						<CardHeader>
-							<CardTitle>No invoices yet</CardTitle>
-							<CardDescription>
-								Create your first invoice to get started.
-							</CardDescription>
-						</CardHeader>
-					</Card>
+					<EmptyState
+						className="min-h-64"
+						message="No invoices yet"
+						description="Create your first invoice to get started."
+					/>
 				)}
 
 				{invoiceList.length > 0 && (
@@ -641,9 +636,9 @@ function InvoicesPage() {
 													disabled={isBusy}
 												>
 													{isBulkUpdating ? (
-														<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+														<Loader2 className="h-4 w-4 animate-spin" />
 													) : (
-														<FileText className="mr-2 h-4 w-4" />
+														<FileText className="h-4 w-4" />
 													)}
 													Set status
 												</Button>
@@ -668,9 +663,9 @@ function InvoicesPage() {
 											disabled={isBusy}
 										>
 											{isDownloading ? (
-												<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+												<Loader2 className="h-4 w-4 animate-spin" />
 											) : (
-												<Download className="mr-2 h-4 w-4" />
+												<Download className="h-4 w-4" />
 											)}
 											Download
 										</Button>
@@ -683,9 +678,9 @@ function InvoicesPage() {
 													disabled={isBusy}
 												>
 													{isDeleting ? (
-														<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+														<Loader2 className="h-4 w-4 animate-spin" />
 													) : (
-														<Trash2 className="mr-2 h-4 w-4" />
+														<Trash2 className="h-4 w-4" />
 													)}
 													Delete
 												</Button>
@@ -710,9 +705,9 @@ function InvoicesPage() {
 														className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 													>
 														{isDeleting ? (
-															<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+															<Loader2 className="h-4 w-4 animate-spin" />
 														) : (
-															<Trash2 className="mr-2 h-4 w-4" />
+															<Trash2 className="h-4 w-4" />
 														)}
 														Delete
 													</AlertDialogAction>
@@ -739,7 +734,7 @@ function InvoicesPage() {
 				}}
 			>
 				{isPreviewOpen ? (
-					<DialogContent className="max-w-3xl space-y-6">
+					<DialogContent className="max-w-3xl space-y-6" aria-describedby={undefined}>
 						<TooltipProvider delayDuration={150}>
 							{invoiceForPreview ? (
 								<>
@@ -753,10 +748,6 @@ function InvoicesPage() {
 												<InvoiceStatusBadge status={invoiceForPreview.status} />
 											) : null}
 										</DialogTitle>
-										<DialogDescription>
-											Quick preview of invoice details before opening the full
-											page.
-										</DialogDescription>
 									</DialogHeader>
 									<div className="flex max-h-[60vh] flex-col gap-6 overflow-y-auto pr-1">
 										<div className="grid gap-6 md:grid-cols-2">
@@ -828,7 +819,7 @@ function InvoicesPage() {
 											<p className="mb-2 text-sm font-medium text-muted-foreground">
 												Line items
 											</p>
-											<div className="overflow-hidden rounded-md border">
+											<div className="overflow-hidden">
 												<Table>
 													<TableHeader>
 														<TableRow className="hover:bg-transparent">
@@ -899,7 +890,7 @@ function InvoicesPage() {
 												<p className="mb-2 mt-6 text-sm font-medium text-muted-foreground">
 													Reimbursable expenses
 												</p>
-												<div className="overflow-hidden rounded-md border">
+												<div className="overflow-hidden">
 													<Table>
 														<TableHeader>
 															<TableRow className="hover:bg-transparent">
@@ -994,7 +985,7 @@ function InvoicesPage() {
 												<p className="mb-2 text-sm font-medium text-muted-foreground">
 													Notes
 												</p>
-												<p className="whitespace-pre-line rounded-md border bg-muted/30 p-3 text-sm">
+												<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
 													{invoiceForPreview.notes}
 												</p>
 											</div>

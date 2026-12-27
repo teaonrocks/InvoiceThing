@@ -37,7 +37,7 @@ export function ReceiptImagePicker({
 		return (
 			<div
 				className={cn(
-					"flex items-center justify-center gap-2 border-2 border-dashed border-border bg-muted/20 px-4 py-6",
+					"flex items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-6",
 					compact && "min-h-[88px] py-4",
 				)}
 			>
@@ -50,8 +50,8 @@ export function ReceiptImagePicker({
 	if (hasImage) {
 		return (
 			<div className="space-y-2">
-				<div className="flex items-center gap-2 border border-border bg-muted/20 px-3 py-3">
-					<ImageIcon className="h-5 w-5 shrink-0 text-brand" />
+				<div className="flex items-center gap-2 rounded-2xl border border-input bg-background px-3 py-3">
+					<ImageIcon className="h-5 w-5 shrink-0 text-foreground" />
 					<span className="text-sm font-medium">Receipt attached</span>
 				</div>
 				{isMobile ? (
@@ -87,7 +87,7 @@ export function ReceiptImagePicker({
 						type="button"
 						variant="ghost"
 						size="sm"
-						className="h-8 w-full rounded-none px-0 text-muted-foreground sm:w-auto"
+						className="h-8 w-full px-0 text-muted-foreground sm:w-auto"
 						onClick={onRemove}
 						disabled={disabled}
 					>
@@ -108,7 +108,7 @@ export function ReceiptImagePicker({
 					capture="environment"
 					disabled={disabled}
 					onChange={handleChange}
-					variant="brand"
+					variant="default"
 				/>
 				<ReceiptPickerButton
 					id={`${idPrefix}-gallery`}
@@ -125,12 +125,12 @@ export function ReceiptImagePicker({
 		<label
 			htmlFor={`${idPrefix}-file`}
 			className={cn(
-				"flex cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-border bg-muted/20 px-4 py-4 transition-colors hover:border-brand hover:bg-muted/40",
+				"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-4 transition-colors hover:border-foreground hover:bg-muted/40",
 				disabled && "pointer-events-none opacity-50",
 				compact && "min-h-[88px] sm:min-h-0 sm:flex-row sm:justify-start sm:border sm:border-solid sm:bg-transparent sm:px-3 sm:py-2",
 			)}
 		>
-			<Upload className="h-5 w-5 text-brand" />
+			<Upload className="h-5 w-5 text-foreground" />
 			<span className="text-sm font-medium">Upload receipt photo</span>
 			<input
 				id={`${idPrefix}-file`}
@@ -160,7 +160,7 @@ function ReceiptPickerButton({
 	capture?: string;
 	disabled?: boolean;
 	onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
-	variant?: "outline" | "brand";
+	variant?: "outline" | "default";
 	className?: string;
 }) {
 	return (
@@ -174,10 +174,10 @@ function ReceiptPickerButton({
 		>
 			<span
 				className={cn(
-					"flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-none border font-dm text-xs font-medium transition-colors",
-					variant === "brand"
-						? "border-brand bg-brand text-brand-foreground hover:bg-brand/90"
-						: "border-border bg-card hover:bg-accent hover:text-accent-foreground",
+					"flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-semibold transition-colors",
+					variant === "default"
+						? "bg-primary text-primary-foreground hover:bg-primary/90"
+						: "bg-secondary hover:bg-foreground/15",
 				)}
 			>
 				<Icon className="h-4 w-4 shrink-0" />

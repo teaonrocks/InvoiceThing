@@ -22,7 +22,6 @@ import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
@@ -245,7 +244,7 @@ export function InvoicePreviewDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			{open ? (
-				<DialogContent className="max-w-3xl space-y-6">
+				<DialogContent className="max-w-3xl space-y-6" aria-describedby={undefined}>
 					<TooltipProvider delayDuration={150}>
 						{invoiceForPreview ? (
 							<>
@@ -259,10 +258,6 @@ export function InvoicePreviewDialog({
 											<InvoiceStatusBadge status={invoiceForPreview.status} />
 										) : null}
 									</DialogTitle>
-									<DialogDescription>
-										Quick preview of invoice details before opening the full
-										page.
-									</DialogDescription>
 								</DialogHeader>
 								<div className="flex max-h-[60vh] flex-col gap-6 overflow-y-auto pr-1">
 									<div className="grid gap-6 md:grid-cols-2">
@@ -334,7 +329,7 @@ export function InvoicePreviewDialog({
 										<p className="mb-2 text-sm font-medium text-muted-foreground">
 											Line items
 										</p>
-										<div className="overflow-hidden rounded-md border">
+										<div className="overflow-hidden">
 											<Table>
 												<TableHeader>
 													<TableRow className="hover:bg-transparent">
@@ -405,7 +400,7 @@ export function InvoicePreviewDialog({
 											<p className="mb-2 mt-6 text-sm font-medium text-muted-foreground">
 												Reimbursable expenses
 											</p>
-											<div className="overflow-hidden rounded-md border">
+											<div className="overflow-hidden">
 												<Table>
 													<TableHeader>
 														<TableRow className="hover:bg-transparent">
@@ -504,7 +499,7 @@ export function InvoicePreviewDialog({
 											<p className="mb-2 text-sm font-medium text-muted-foreground">
 												Notes
 											</p>
-											<p className="whitespace-pre-line rounded-md border bg-muted/30 p-3 text-sm">
+											<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
 												{invoiceForPreview.notes}
 											</p>
 										</div>

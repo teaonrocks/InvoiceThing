@@ -17,7 +17,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import { tableShellClassName } from "@/components/ui/table";
+import { Section } from "@/components/page";
 import { Spinner } from "@/components/ui/spinner";
 import {
 	Plus,
@@ -41,9 +41,6 @@ import { formatInvoiceCurrency } from "@/lib/invoice-format";
 
 export { formatInvoiceCurrency };
 
-export const invoiceFormSectionLabelClass =
-	"text-xs font-medium tracking-wide uppercase text-muted-foreground";
-
 export const INVOICE_EDITOR_FORM_ID = "invoice-editor-form";
 
 export function InvoiceFormPage({
@@ -58,17 +55,14 @@ export function InvoiceFormPage({
 	children: ReactNode;
 }) {
 	return (
-		<div className="px-4 py-6 pb-28 sm:px-6 sm:py-8 sm:pb-8 lg:px-8">
-			<div className="-ml-2 mb-2">{backLink}</div>
+		<div className="px-5 py-4 sm:px-8 sm:py-8">
+			<div className="-ml-3 mb-2">{backLink}</div>
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<h1 className="font-heading text-xl font-semibold leading-tight sm:text-2xl">
+				<h1 className="text-3xl font-bold tracking-tight">
 					{title}
 				</h1>
 				{actions}
 			</div>
-			<p className="mt-1 text-sm text-muted-foreground">
-				Edit on the left — preview updates as you type.
-			</p>
 			{children}
 		</div>
 	);
@@ -100,17 +94,16 @@ export function InvoiceEditorLayout({
 								type="button"
 								variant="outline"
 								size="sm"
-								className="rounded-none font-dm text-xs tracking-wide uppercase"
 							>
 								Preview invoice
 							</Button>
 						</SheetTrigger>
 						<SheetContent
 							side="bottom"
-							className="max-h-[85vh] overflow-y-auto rounded-none"
+							className="max-h-[85vh] overflow-y-auto"
 						>
 							<SheetHeader>
-								<SheetTitle className="font-instrument text-left">
+								<SheetTitle className="text-left">
 									Preview
 								</SheetTitle>
 							</SheetHeader>
@@ -122,11 +115,7 @@ export function InvoiceEditorLayout({
 
 			<div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-6 xl:gap-8">
 				<div
-					className={cn(
-						"min-w-0 space-y-8",
-						isMobile && "pb-24",
-						!isMobile && "lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1",
-					)}
+					className="min-w-0 space-y-8"
 				>
 					{controls}
 				</div>
@@ -140,33 +129,6 @@ export function InvoiceEditorLayout({
 				</div>
 			</div>
 		</form>
-	);
-}
-
-export function InvoiceFormSection({
-	title,
-	description,
-	action,
-	children,
-}: {
-	title: string;
-	description?: string;
-	action?: ReactNode;
-	children: ReactNode;
-}) {
-	return (
-		<section className="space-y-4">
-			<div className="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 className={invoiceFormSectionLabelClass}>{title}</h2>
-					{description ? (
-						<p className="mt-1 text-sm text-muted-foreground">{description}</p>
-					) : null}
-				</div>
-				{action}
-			</div>
-			{children}
-		</section>
 	);
 }
 
@@ -211,8 +173,8 @@ export function InvoiceDetailsFields({
 	onDueDateChange: (date: Date | undefined) => void;
 }) {
 	return (
-		<InvoiceFormSection title="Invoice details">
-			<div className="space-y-4 rounded-none border border-border bg-card p-4 sm:p-5">
+		<Section title="Invoice details">
+			<div className="space-y-4 rounded-3xl bg-card p-5">
 				<div className="space-y-2">
 					<Label htmlFor="client">Client *</Label>
 					<ClientSelector
@@ -241,13 +203,13 @@ export function InvoiceDetailsFields({
 							<PopoverTrigger asChild>
 								<Button
 									id="issueDate"
-									variant="outline"
+									variant="field"
 									className={cn(
-										"font-number w-full justify-start text-left font-normal",
+										"font-number w-full justify-start text-left",
 										!issueDate && "text-muted-foreground",
 									)}
 								>
-									<CalendarIcon className="mr-2 h-4 w-4" />
+									<CalendarIcon className="h-4 w-4" />
 									{issueDate ? (
 										format(issueDate, "MMM d, yyyy")
 									) : (
@@ -271,13 +233,13 @@ export function InvoiceDetailsFields({
 							<PopoverTrigger asChild>
 								<Button
 									id="dueDate"
-									variant="outline"
+									variant="field"
 									className={cn(
-										"font-number w-full justify-start text-left font-normal",
+										"font-number w-full justify-start text-left",
 										!dueDate && "text-muted-foreground",
 									)}
 								>
-									<CalendarIcon className="mr-2 h-4 w-4" />
+									<CalendarIcon className="h-4 w-4" />
 									{dueDate ? (
 										format(dueDate, "MMM d, yyyy")
 									) : (
@@ -297,7 +259,7 @@ export function InvoiceDetailsFields({
 					</div>
 				</div>
 			</div>
-		</InvoiceFormSection>
+		</Section>
 	);
 }
 
@@ -334,7 +296,7 @@ export function InvoiceFormActions({
 				>
 					{isSubmitting ? (
 						<>
-							<Spinner className="h-4 w-4 mr-2" />
+							<Spinner className="h-4 w-4" />
 							{submitLabel}…
 						</>
 					) : (
@@ -346,25 +308,25 @@ export function InvoiceFormActions({
 	}
 
 	return (
-		<div className="fixed inset-x-0 bottom-16 z-20 border-t border-border bg-card/95 px-4 py-3 backdrop-blur-sm md:hidden">
+		<div className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-full p-2 md:hidden">
 			<div className="flex gap-2">
 				<Button
 					type="button"
 					variant="outline"
 					onClick={onCancel}
 					disabled={isSubmitting}
-					className="h-11 flex-1 rounded-none"
+					className="flex-1"
 				>
 					{cancelLabel}
 				</Button>
 				<Button
 					type="submit"
 					disabled={isSubmitting}
-					className="h-11 flex-1 rounded-none"
+					className="flex-1"
 				>
 					{isSubmitting ? (
 						<>
-							<Spinner className="h-4 w-4 mr-2" />
+							<Spinner className="h-4 w-4" />
 							{submitLabel}…
 						</>
 					) : (
@@ -396,26 +358,26 @@ export function InvoiceLineItemsEditor({
 	clientSelected: boolean;
 }) {
 	return (
-		<InvoiceFormSection
+		<Section
 			title="Line items"
 			action={
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>
-					<Plus className="h-4 w-4 mr-2" />
+					<Plus className="h-4 w-4" />
 					Add item
 				</Button>
 			}
 		>
-			<div className={cn(tableShellClassName, "divide-y divide-border")}>
+			<div className="divide-y rounded-3xl bg-card px-5">
 				{lineItems.map((item, index) => (
 					<div
 						key={item.id}
-						className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_5rem_auto] sm:items-end sm:gap-3"
+						className="grid grid-cols-3 gap-4 py-5"
 					>
-						<div className="space-y-2 sm:col-span-1">
+						<div className="col-span-3 space-y-2">
 							<Label htmlFor={`desc-${item.id}`}>
 								Description {index === 0 && "*"}
 							</Label>
-							<div className="flex items-center gap-2 sm:block">
+							<div className="flex items-center gap-2">
 								<LineItemSelector
 									id={`desc-${item.id}`}
 									value={item.description}
@@ -433,7 +395,7 @@ export function InvoiceLineItemsEditor({
 									type="button"
 									variant="ghost"
 									size="icon"
-									className="shrink-0 sm:hidden"
+									className="-mr-2 shrink-0"
 									onClick={() => onRemove(item.id)}
 									disabled={lineItems.length === 1}
 									aria-label="Remove line item"
@@ -483,22 +445,10 @@ export function InvoiceLineItemsEditor({
 								{formatInvoiceCurrency(item.quantity * item.rate)}
 							</div>
 						</div>
-						<div className="hidden sm:flex sm:justify-center">
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon"
-								onClick={() => onRemove(item.id)}
-								disabled={lineItems.length === 1}
-								aria-label="Remove line item"
-							>
-								<Trash2 className="h-4 w-4 text-destructive" />
-							</Button>
-						</div>
 					</div>
 				))}
 			</div>
-		</InvoiceFormSection>
+		</Section>
 	);
 }
 
@@ -524,12 +474,11 @@ export function InvoiceClaimsEditor({
 	onImageRemove: (claimId: string) => void;
 }) {
 	return (
-		<InvoiceFormSection
+		<Section
 			title="Reimbursable expenses"
-			description="Add expenses that should be reimbursed (travel, materials, etc.)"
 			action={
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>
-					<Plus className="h-4 w-4 mr-2" />
+					<Plus className="h-4 w-4" />
 					Add expense
 				</Button>
 			}
@@ -543,12 +492,12 @@ export function InvoiceClaimsEditor({
 					{claims.map((claim) => (
 						<div
 							key={claim.id}
-							className="rounded-none border border-border bg-card p-4 sm:p-5 space-y-4"
+							className="space-y-4 rounded-3xl bg-card p-5"
 						>
-							<div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_6rem_5rem_auto] sm:items-end sm:gap-3">
-								<div className="space-y-2">
+							<div className="grid grid-cols-2 gap-4">
+								<div className="col-span-2 space-y-2">
 									<Label htmlFor={`claim-desc-${claim.id}`}>Description</Label>
-									<div className="flex items-center gap-2 sm:block">
+									<div className="flex items-center gap-2">
 										<Input
 											id={`claim-desc-${claim.id}`}
 											className="min-w-0 flex-1"
@@ -562,7 +511,7 @@ export function InvoiceClaimsEditor({
 											type="button"
 											variant="ghost"
 											size="icon"
-											className="shrink-0 sm:hidden"
+											className="-mr-2 shrink-0"
 											onClick={() => onRemove(claim.id)}
 											aria-label="Remove expense"
 										>
@@ -575,13 +524,13 @@ export function InvoiceClaimsEditor({
 									<Popover>
 										<PopoverTrigger asChild>
 											<Button
-												variant="outline"
+												variant="field"
 												className={cn(
-													"font-number w-full justify-start text-left font-normal",
+													"font-number w-full justify-start text-left",
 													!claim.date && "text-muted-foreground",
 												)}
 											>
-												<CalendarIcon className="mr-2 h-4 w-4" />
+												<CalendarIcon className="h-4 w-4" />
 												{claim.date ? (
 													format(claim.date, "MMM d, yyyy")
 												) : (
@@ -620,23 +569,6 @@ export function InvoiceClaimsEditor({
 										}
 									/>
 								</div>
-								<div className="space-y-2">
-									<Label className="hidden sm:block">Total</Label>
-									<div className="font-number flex h-10 items-center font-medium tabular-nums">
-										{formatInvoiceCurrency(claim.amount)}
-									</div>
-								</div>
-								<div className="hidden sm:flex sm:justify-center">
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										onClick={() => onRemove(claim.id)}
-										aria-label="Remove expense"
-									>
-										<Trash2 className="h-4 w-4 text-destructive" />
-									</Button>
-								</div>
 							</div>
 
 							<div className="border-t border-border pt-4">
@@ -655,7 +587,7 @@ export function InvoiceClaimsEditor({
 					))}
 				</div>
 			)}
-		</InvoiceFormSection>
+		</Section>
 	);
 }
 
@@ -667,17 +599,18 @@ export function InvoiceNotesSection({
 	onNotesChange: (value: string) => void;
 }) {
 	return (
-		<InvoiceFormSection title="Notes">
-			<div className="rounded-none border border-border bg-muted/30 px-5 py-1">
+		<Section title="Notes">
+			<div className="rounded-3xl bg-card px-5 py-2">
 				<Textarea
 					id="notes"
+					aria-label="Notes"
 					placeholder="Additional notes or payment terms…"
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
 					rows={4}
-					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 focus-visible:ring-0"
 				/>
 			</div>
-		</InvoiceFormSection>
+		</Section>
 	);
 }

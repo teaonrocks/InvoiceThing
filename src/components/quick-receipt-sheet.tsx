@@ -7,7 +7,6 @@ import type { Id } from "@/../convex/_generated/dataModel";
 import {
 	Sheet,
 	SheetContent,
-	SheetDescription,
 	SheetFooter,
 	SheetHeader,
 	SheetTitle,
@@ -169,19 +168,13 @@ export function QuickReceiptSheet({
 		<Sheet open={open} onOpenChange={onOpenChange}>
 			<SheetContent
 				side="bottom"
-				className="max-h-[92vh] overflow-y-auto rounded-none border-t border-strong px-4 pb-8 pt-6 sm:px-6"
+				aria-describedby={undefined}
+				className="max-h-[92vh] overflow-y-auto px-5 pb-8 pt-6 sm:px-6"
 			>
 				<SheetHeader className="text-left">
-					<p className="font-dm text-[11px] font-600 tracking-[0.2em] uppercase text-brand">
-						Quick capture
-					</p>
-					<SheetTitle className="font-instrument text-xl">
+					<SheetTitle>
 						Upload receipt
 					</SheetTitle>
-					<SheetDescription>
-						Attach a reimbursable expense to an existing invoice without
-						opening the full editor.
-					</SheetDescription>
 				</SheetHeader>
 
 				<div className="mt-6 space-y-5">
@@ -190,7 +183,7 @@ export function QuickReceiptSheet({
 						<Select value={invoiceId} onValueChange={setInvoiceId}>
 							<SelectTrigger
 								id="quick-receipt-invoice"
-								className="h-11 w-full rounded-none"
+								className="w-full"
 							>
 								<SelectValue placeholder="Select invoice" />
 							</SelectTrigger>
@@ -228,7 +221,6 @@ export function QuickReceiptSheet({
 							placeholder="Travel, materials, meals…"
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
-							className="rounded-none"
 						/>
 					</div>
 
@@ -243,7 +235,7 @@ export function QuickReceiptSheet({
 								placeholder="0.00"
 								value={amount}
 								onChange={(e) => setAmount(e.target.value)}
-								className="font-number rounded-none"
+								className="font-number"
 							/>
 						</div>
 						<div className="space-y-2">
@@ -251,12 +243,12 @@ export function QuickReceiptSheet({
 							<Popover>
 								<PopoverTrigger asChild>
 									<Button
-										variant="outline"
+										variant="field"
 										className={cn(
-											"font-number h-10 w-full justify-start rounded-none text-left font-normal",
+											"font-number w-full justify-start text-left",
 										)}
 									>
-										<CalendarIcon className="mr-2 h-4 w-4" />
+										<CalendarIcon className="h-4 w-4" />
 										{format(date, "MMM d, yyyy")}
 									</Button>
 								</PopoverTrigger>
@@ -276,19 +268,18 @@ export function QuickReceiptSheet({
 				<SheetFooter className="mt-8 gap-2 sm:flex-col">
 					<Button
 						type="button"
-						variant="brand"
-						className="w-full rounded-none font-dm"
+						className="w-full"
 						onClick={() => void handleSubmit()}
 						disabled={busy}
 					>
 						{isSaving ? (
 							<>
-								<Spinner className="h-4 w-4 mr-2" />
+								<Spinner className="h-4 w-4" />
 								Saving…
 							</>
 						) : (
 							<>
-								<Upload className="h-4 w-4 mr-2" />
+								<Upload className="h-4 w-4" />
 								Save expense
 							</>
 						)}
@@ -296,7 +287,7 @@ export function QuickReceiptSheet({
 					<Button
 						type="button"
 						variant="outline"
-						className="w-full rounded-none"
+						className="w-full"
 						onClick={() => onOpenChange(false)}
 						disabled={busy}
 					>

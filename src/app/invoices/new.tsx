@@ -26,7 +26,6 @@ import {
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
@@ -418,7 +417,7 @@ function NewInvoicePage() {
 			backLink={
 				<Link to="/invoices">
 					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4 mr-2" />
+						<ArrowLeft className="h-4 w-4" />
 						Back to Invoices
 					</Button>
 				</Link>
@@ -499,14 +498,9 @@ function NewInvoicePage() {
 					}
 				}}
 			>
-				<DialogContent>
+				<DialogContent aria-describedby={undefined}>
 					<DialogHeader>
 						<DialogTitle>Create New Client</DialogTitle>
-						<DialogDescription>
-							{newClientName
-								? `Add "${newClientName}" to your client list.`
-								: "Add a new client to your list. You can fill in more details later."}
-						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-4 py-4">
 						<div className="space-y-2">

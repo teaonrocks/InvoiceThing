@@ -43,7 +43,7 @@ export function Navigation() {
 				<div className="flex items-center justify-between gap-4">
 					<div className="flex flex-1 items-center gap-6">
 						<Link to="/dashboard" className="text-2xl font-bold">
-							InvoiceThing
+							Pare Invoice
 						</Link>
 						<nav className="hidden items-center gap-6 md:flex">
 							{routes.map((route) => (

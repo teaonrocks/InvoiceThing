@@ -101,10 +101,10 @@ export const useInvoiceColumns = ({
 					<ColumnHeader title="Client" column={column} />
 				),
 				cell: ({ row }) => (
-					<div className="flex flex-col">
-						<span className="font-medium">{row.original.clientName}</span>
+					<div className="flex max-w-52 flex-col">
+						<span className="truncate font-medium">{row.original.clientName}</span>
 						{row.original.clientEmail ? (
-							<span className="text-xs text-muted-foreground">
+							<span className="truncate text-xs text-muted-foreground">
 								{row.original.clientEmail}
 							</span>
 						) : null}
@@ -213,7 +213,7 @@ export const useInvoiceColumns = ({
 										data-no-row-click
 									>
 										{isDownloadingPdf && (
-											<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+											<Loader2 className="h-4 w-4 animate-spin" />
 										)}
 										Download PDF
 									</DropdownMenuItem>
@@ -247,9 +247,9 @@ export const useInvoiceColumns = ({
 													className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 												>
 													{isDeleting ? (
-														<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+														<Loader2 className="h-4 w-4 animate-spin" />
 													) : (
-														<Trash2 className="mr-2 h-4 w-4" />
+														<Trash2 className="h-4 w-4" />
 													)}
 													Delete
 												</AlertDialogAction>

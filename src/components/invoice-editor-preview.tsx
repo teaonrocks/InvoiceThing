@@ -283,12 +283,12 @@ export function InvoiceEditorPreview({
 	return (
 		<div className="flex h-full min-h-[28rem] flex-col lg:min-h-0">
 			{showLabel ? (
-				<p className="mb-3 shrink-0 text-xs font-medium tracking-wide uppercase text-muted-foreground">
-					Live preview
+				<p className="mb-3 hidden shrink-0 px-1 font-semibold text-muted-foreground md:block">
+					Preview
 				</p>
 			) : null}
 			<div
-				className="invoice-preview flex-1 overflow-hidden rounded-sm border border-border shadow-md"
+				className="invoice-preview @container flex-1 overflow-hidden rounded-3xl border"
 				style={
 					{
 						fontFamily: branding.fontCssFamily,
@@ -302,7 +302,7 @@ export function InvoiceEditorPreview({
 				aria-live="polite"
 				aria-label="Invoice preview"
 			>
-				<div className="min-h-full p-6 text-sm leading-relaxed sm:p-8 lg:p-10">
+				<div className="min-h-full p-5 text-sm leading-relaxed @md:p-8 @2xl:p-10">
 					<div className="relative mb-8">
 						{branding.logoUrl ? (
 							<InvoiceLogoImage
@@ -318,7 +318,7 @@ export function InvoiceEditorPreview({
 							}}
 						>
 							<h2
-								className="mb-2 text-3xl font-bold leading-none sm:text-4xl"
+								className="mb-2 text-3xl font-bold leading-none @xl:text-4xl"
 								style={{ color: textColors.accent }}
 							>
 								INVOICE
@@ -378,10 +378,10 @@ export function InvoiceEditorPreview({
 					<div className="my-6 overflow-x-auto">
 						<table className="w-full min-w-0 table-fixed border-collapse">
 							<colgroup>
-								<col className="w-[40%] sm:w-auto" />
-								<col className="w-9 sm:w-14" />
-								<col className="w-[4.25rem] sm:w-[7.5rem]" />
-								<col className="w-[4.25rem] sm:w-[7.5rem]" />
+								<col className="w-[40%] @xl:w-auto" />
+								<col className="w-9 @xl:w-14" />
+								<col className="w-[5rem] @xl:w-[7.5rem]" />
+								<col className="w-[5rem] @xl:w-[7.5rem]" />
 							</colgroup>
 							<thead>
 								<tr>
@@ -399,13 +399,13 @@ export function InvoiceEditorPreview({
 									</PreviewTableHead>
 									<PreviewTableHead
 										color={textColors.accent}
-										className="pl-1 text-right sm:pl-3"
+										className="pl-1 text-right @xl:pl-3"
 									>
 										Rate
 									</PreviewTableHead>
 									<PreviewTableHead
 										color={textColors.accent}
-										className="pl-1 text-right sm:pl-3"
+										className="pl-1 text-right @xl:pl-3"
 									>
 										Amount
 									</PreviewTableHead>
@@ -426,10 +426,10 @@ export function InvoiceEditorPreview({
 											<PreviewTableCell className="font-number whitespace-nowrap text-right">
 												{item.quantity}
 											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right sm:pl-3">
+											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right @xl:pl-3">
 												{formatInvoiceCurrency(item.unitPrice)}
 											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right sm:pl-3">
+											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right @xl:pl-3">
 												{formatInvoiceCurrency(item.total)}
 											</PreviewTableCell>
 										</tr>
@@ -458,9 +458,9 @@ export function InvoiceEditorPreview({
 							</p>
 							<table className="w-full min-w-0 table-fixed border-collapse">
 								<colgroup>
-									<col className="w-[40%] sm:w-auto" />
-									<col className="w-[5.5rem] sm:w-[6.5rem]" />
-									<col className="w-[4.25rem] sm:w-[7.5rem]" />
+									<col className="w-[40%] @xl:w-auto" />
+									<col className="w-[5.5rem] @xl:w-[6.5rem]" />
+									<col className="w-[5rem] @xl:w-[7.5rem]" />
 								</colgroup>
 								<thead>
 									<tr>
@@ -472,13 +472,13 @@ export function InvoiceEditorPreview({
 										</PreviewTableHead>
 										<PreviewTableHead
 											color={textColors.accent}
-											className="whitespace-nowrap pl-1 sm:pl-3"
+											className="whitespace-nowrap pl-1 @xl:pl-3"
 										>
 											Date
 										</PreviewTableHead>
 										<PreviewTableHead
 											color={textColors.accent}
-											className="pl-1 text-right sm:pl-3"
+											className="pl-1 text-right @xl:pl-3"
 										>
 											Amount
 										</PreviewTableHead>
@@ -495,10 +495,10 @@ export function InvoiceEditorPreview({
 													</span>
 												) : null}
 											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 sm:pl-3">
+											<PreviewTableCell className="font-number whitespace-nowrap pl-1 @xl:pl-3">
 												{format(claim.date, "MMM d, yyyy")}
 											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right sm:pl-3">
+											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right @xl:pl-3">
 												{formatInvoiceCurrency(claim.amount)}
 											</PreviewTableCell>
 										</tr>
@@ -512,12 +512,12 @@ export function InvoiceEditorPreview({
 						className={cn(
 							"mt-6 flex flex-col gap-6",
 							data.paymentInstructions
-								? "sm:flex-row sm:items-start sm:justify-between"
-								: "sm:justify-end",
+								? "@xl:flex-row @xl:items-start @xl:justify-between"
+								: "@xl:justify-end",
 						)}
 					>
 						{data.paymentInstructions ? (
-							<div className="max-w-[45%] shrink-0 sm:pr-5">
+							<div className="@xl:max-w-[45%] @xl:shrink-0 @xl:pr-5">
 								<p
 									className="mb-2 text-sm font-bold"
 									style={{ color: textColors.accent }}
@@ -544,10 +544,10 @@ export function InvoiceEditorPreview({
 						) : null}
 
 						<div
-							className="rounded p-3 sm:ml-auto"
+							className="rounded p-3 @xl:ml-auto"
 							style={{ backgroundColor: secondaryColor }}
 						>
-							<div className="mb-2 flex w-full min-w-[16rem] sm:w-[15rem]">
+							<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
 								<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
 									Subtotal:
 								</span>
@@ -556,7 +556,7 @@ export function InvoiceEditorPreview({
 								</span>
 							</div>
 							{data.tax > 0 ? (
-								<div className="mb-2 flex w-full min-w-[16rem] sm:w-[15rem]">
+								<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
 									<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
 										Tax (
 										{data.subtotal > 0
@@ -570,7 +570,7 @@ export function InvoiceEditorPreview({
 								</div>
 							) : null}
 							{showRounding ? (
-								<div className="mb-2 flex w-full min-w-[16rem] sm:w-[15rem]">
+								<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
 									<span className="mr-4 flex-1 whitespace-nowrap text-right text-sm invoice-text-muted">
 										Rounding:
 									</span>
@@ -581,7 +581,7 @@ export function InvoiceEditorPreview({
 								</div>
 							) : null}
 							<div
-								className="flex w-full min-w-[16rem] border-t pt-2 sm:w-[15rem]"
+								className="flex w-full min-w-[16rem] border-t pt-2 @xl:w-[15rem]"
 								style={{ borderColor: textColors.accent }}
 							>
 								<span
@@ -618,7 +618,7 @@ export function InvoiceEditorPreview({
 					) : null}
 
 					{data.dueDate ? (
-						<p className="mt-8 text-center text-xs invoice-text-muted sm:text-sm">
+						<p className="mt-8 text-center text-xs invoice-text-muted @xl:text-sm">
 							Thank you for your business! • Payment is due by{" "}
 							{format(data.dueDate, "MMMM d, yyyy")}
 						</p>

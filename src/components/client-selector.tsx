@@ -62,7 +62,7 @@ export function ClientSelector({
 		<Popover open={comboboxOpen} onOpenChange={setComboboxOpen}>
 			<PopoverTrigger asChild>
 				<Button
-					variant="outline"
+					variant="field"
 					role="combobox"
 					aria-expanded={comboboxOpen}
 					className="w-full justify-between"
@@ -86,7 +86,7 @@ export function ClientSelector({
 										No clients found.
 									</p>
 									<Button size="sm" onClick={handleCreateNew}>
-										<Plus className="h-4 w-4 mr-2" />
+										<Plus className="h-4 w-4" />
 										Create &quot;{searchValue || "New Client"}&quot;
 									</Button>
 								</div>
@@ -109,7 +109,7 @@ export function ClientSelector({
 								>
 									<Check
 										className={cn(
-											"mr-2 h-4 w-4",
+											"h-4 w-4",
 											selectedClientId === client._id
 												? "opacity-100"
 												: "opacity-0"
@@ -130,7 +130,7 @@ export function ClientSelector({
 									onSelect={handleCreateNew}
 									className="border-t"
 								>
-									<Plus className="mr-2 h-4 w-4" />
+									<Plus className="h-4 w-4" />
 									<span className="font-medium">Create New Client</span>
 								</CommandItem>
 							)}
