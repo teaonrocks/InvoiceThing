@@ -536,6 +536,7 @@ function InvoicesPage() {
 					convex,
 					invoiceId,
 					settings?.paymentInstructions,
+					{ share: false },
 				);
 			}
 			toast({
