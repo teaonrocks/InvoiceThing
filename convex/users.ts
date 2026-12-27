@@ -21,11 +21,17 @@ export const store = mutation({
 
 		if (existingUser) {
 			// Update existing user
-			await ctx.db.patch(existingUser._id, {
-				email: args.email,
-				name: args.name,
-				imageUrl: args.imageUrl,
-			});
+			if (
+				existingUser.email !== args.email ||
+				existingUser.name !== args.name ||
+				existingUser.imageUrl !== args.imageUrl
+			) {
+				await ctx.db.patch(existingUser._id, {
+					email: args.email,
+					name: args.name,
+					imageUrl: args.imageUrl,
+				});
+			}
 			return existingUser._id;
 		}
 

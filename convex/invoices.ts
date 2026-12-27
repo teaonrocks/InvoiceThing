@@ -16,9 +16,12 @@ function roundToIncrement(value: number, increment: number): number {
 }
 
 // Older invoices may point to a client the invoice owner does not own
-async function getInvoiceClient(ctx: QueryCtx, invoice: Doc<"invoices">) {
-	const client = await ctx.db.get(invoice.clientId);
-	return client?.userId === invoice.userId ? client : null;
+async function getInvoiceClient(
+	ctx: QueryCtx,
+	{ clientId, userId }: Pick<Doc<"invoices">, "clientId" | "userId">,
+) {
+	const client = await ctx.db.get(clientId);
+	return client?.userId === userId ? client : null;
 }
 
 type InvoiceTotals = {
@@ -304,10 +307,23 @@ export const getByUser = query({
 			.order("desc")
 			.collect();
 
+		const clientIds = [...new Set(invoices.map((invoice) => invoice.clientId))];
+		const clients = new Map(
+			await Promise.all(
+				clientIds.map(
+					async (clientId) =>
+						[
+							clientId,
+							await getInvoiceClient(ctx, { clientId, userId: args.userId }),
+						] as const,
+				),
+			),
+		);
+
 		// Get client info and claim summary for each invoice
 		const invoicesWithClients = await Promise.all(
 			invoices.map(async (invoice) => {
-				const client = await getInvoiceClient(ctx, invoice);
+				const client = clients.get(invoice.clientId) ?? null;
 				const claims = await ctx.db
 					.query("claims")
 					.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
@@ -587,20 +603,22 @@ const deleteInvoiceWithRelations = async (
 	ctx: MutationCtx,
 	invoiceId: Id<"invoices">
 ) => {
-	const lineItems = await ctx.db.query("lineItems").collect();
+	const lineItems = await ctx.db
+		.query("lineItems")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
 
 	for (const lineItem of lineItems) {
-		if (lineItem.invoiceId === invoiceId) {
-			await ctx.db.delete(lineItem._id);
-		}
+		await ctx.db.delete(lineItem._id);
 	}
 
-	const claims = await ctx.db.query("claims").collect();
+	const claims = await ctx.db
+		.query("claims")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
 
 	for (const claim of claims) {
-		if (claim.invoiceId === invoiceId) {
-			await ctx.db.delete(claim._id);
-		}
+		await ctx.db.delete(claim._id);
 	}
 
 	await ctx.db.delete(invoiceId);
