@@ -7,7 +7,10 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { FileDown, Loader2 } from "lucide-react";
 import { format } from "date-fns";
-import { buildInvoiceBranding } from "@/lib/invoice-branding";
+import {
+	buildInvoiceBranding,
+	type InvoiceBranding,
+} from "@/lib/invoice-branding";
 import { fetchImageDataUrl } from "@/lib/image";
 import { useToast } from "@/hooks/use-toast";
 import type { InvoicePdfData } from "./invoice-pdf";
@@ -122,14 +125,33 @@ export function mapPreviewToDownloadInvoice(preview: {
 	};
 }
 
+export async function loadInvoicePdfBranding(
+	convex: ConvexReactClient,
+	userId: Id<"users">,
+): Promise<InvoiceBranding> {
+	const settings = await convex.query(api.settings.get, { userId });
+	let logoUrl: string | undefined;
+	if (settings?.logoStorageId) {
+		const remoteLogoUrl = await convex.query(api.files.getFileUrl, {
+			storageId: settings.logoStorageId,
+		});
+		if (remoteLogoUrl) {
+			logoUrl = await fetchImageDataUrl(remoteLogoUrl, {
+				preserveTransparency: true,
+			});
+		}
+	}
+	return buildInvoiceBranding(settings, logoUrl);
+}
+
+/** Pass `sharedBranding` when downloading several invoices to load it once. */
 export async function downloadInvoicePdf(
 	convex: ConvexReactClient,
-	invoice: DownloadInvoiceData,
+	invoiceId: Id<"invoices">,
 	paymentInstructions?: string,
+	sharedBranding?: InvoiceBranding,
 ): Promise<void> {
-	const full = await convex.query(api.invoices.get, {
-		invoiceId: invoice._id as Id<"invoices">,
-	});
+	const full = await convex.query(api.invoices.get, { invoiceId });
 	if (!full?.client) {
 		throw new Error("Invoice not found");
 	}
@@ -152,24 +174,8 @@ export async function downloadInvoicePdf(
 		}),
 	);
 
-	const userId = data.userId;
-	let branding = buildInvoiceBranding();
-	if (userId) {
-		const settings = await convex.query(api.settings.get, { userId });
-		let logoUrl: string | undefined;
-		if (settings?.logoStorageId) {
-			const remoteLogoUrl = await convex.query(api.files.getFileUrl, {
-				storageId: settings.logoStorageId,
-			});
-			if (remoteLogoUrl) {
-				logoUrl =
-					(await fetchImageDataUrl(remoteLogoUrl, {
-						preserveTransparency: true,
-					})) ?? undefined;
-			}
-		}
-		branding = buildInvoiceBranding(settings, logoUrl);
-	}
+	const branding =
+		sharedBranding ?? (await loadInvoicePdfBranding(convex, full.userId));
 
 	const buildPdfData = (includeReceiptImages: boolean): InvoicePdfData => ({
 		invoiceNumber: data.invoiceNumber,
@@ -223,22 +229,6 @@ export async function downloadInvoicePdf(
 	}
 }
 
-export async function downloadInvoicePdfById(
-	convex: ConvexReactClient,
-	invoiceId: Id<"invoices">,
-	paymentInstructions?: string,
-): Promise<void> {
-	const full = await convex.query(api.invoices.get, { invoiceId });
-	if (!full?.client) {
-		throw new Error("Invoice not found");
-	}
-	await downloadInvoicePdf(
-		convex,
-		mapConvexInvoiceToDownload(full as ConvexInvoice),
-		paymentInstructions,
-	);
-}
-
 export function DownloadInvoicePDF({
 	invoice,
 	paymentInstructions,
@@ -264,7 +254,11 @@ export function DownloadInvoicePDF({
 
 		setIsGenerating(true);
 		try {
-			await downloadInvoicePdf(convex, invoice, paymentInstructions);
+			await downloadInvoicePdf(
+				convex,
+				invoice._id as Id<"invoices">,
+				paymentInstructions,
+			);
 			posthog.capture("invoice_pdf_downloaded", {
 				invoice_id: invoice._id,
 				invoice_number: invoice.invoiceNumber,
