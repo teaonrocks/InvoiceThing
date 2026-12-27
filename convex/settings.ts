@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
-import { requireUser } from "./access";
+import { requireFiles, requireUser } from "./access";
 
 // Get user settings (creates default if not exists)
 export const get = query({
@@ -58,6 +58,7 @@ export const upsert = mutation({
 	},
 	handler: async (ctx, args) => {
 		await requireUser(ctx, args.userId);
+		await requireFiles(ctx, [args.logoStorageId]);
 		const existing = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))

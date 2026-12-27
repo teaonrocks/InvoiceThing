@@ -9,7 +9,8 @@ import schema from "./schema";
 const modules = import.meta.glob(["./**/*.*s", "!./**/*.test.ts"]);
 
 type Backend = ReturnType<typeof convexTest<typeof schema.tables>>;
-type Caller = Pick<Backend, "query" | "mutation">;
+type Caller = Pick<Backend, "query" | "mutation" | "action">;
+type FunctionType = "query" | "mutation" | "action";
 
 const invoiceFields = {
 	invoiceNumber: "INV-0001",
@@ -37,14 +38,24 @@ async function createAccount(t: Backend, clerkId: string) {
 	return { as, clerkId, userId, clientId, invoiceId };
 }
 
+function receipt() {
+	return {
+		bytes: new TextEncoder().encode("receipt").buffer,
+		contentType: "image/png",
+	};
+}
+
+/** A file uploaded before ownership was recorded. */
+function storeOldFile(t: Backend) {
+	return t.run((ctx) => ctx.storage.store(new Blob(["receipt"])));
+}
+
 async function setup() {
 	const t = convexTest(schema, modules);
-	return {
-		t,
-		owner: await createAccount(t, "owner"),
-		other: await createAccount(t, "other"),
-		storageId: await t.run((ctx) => ctx.storage.store(new Blob(["receipt"]))),
-	};
+	const owner = await createAccount(t, "owner");
+	const other = await createAccount(t, "other");
+	const storageId = await owner.as.action(api.files.upload, receipt());
+	return { t, owner, other, storageId };
 }
 
 type Setup = Awaited<ReturnType<typeof setup>>;
@@ -57,6 +68,7 @@ function readDatabase(t: Backend) {
 		lineItems: await ctx.db.query("lineItems").collect(),
 		claims: await ctx.db.query("claims").collect(),
 		settings: await ctx.db.query("settings").collect(),
+		files: await ctx.db.query("files").collect(),
 		history: await ctx.db.query("clientLineItemHistory").collect(),
 	}));
 }
@@ -70,8 +82,8 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 		"clients:getByUser": { userId },
 		"clients:remove": { clientId },
 		"clients:update": { clientId, name: "Changed" },
-		"files:generateUploadUrl": {},
 		"files:getFileUrl": { storageId },
+		"files:upload": receipt(),
 		"invoices:addClaimToInvoice": {
 			invoiceId,
 			description: "Changed",
@@ -97,19 +109,23 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 	};
 }
 
-// Files do not record an owner, so these only require a signed-in user.
-const SIGNED_IN_ONLY = ["files:generateUploadUrl", "files:getFileUrl"];
+// Any signed-in user may upload a file.
+const SIGNED_IN_ONLY = ["files:upload"];
 
 async function findPublicFunctions() {
-	const found: Record<string, "query" | "mutation"> = {};
+	const found: Record<string, FunctionType> = {};
 	for (const [path, load] of Object.entries(modules)) {
 		if (path.includes("_generated")) continue;
 		const module = (await load()) as Record<string, unknown>;
 		for (const [name, value] of Object.entries(module)) {
-			const fn = value as { isPublic?: boolean; isQuery?: boolean } | null;
+			const fn = value as {
+				isPublic?: boolean;
+				isQuery?: boolean;
+				isAction?: boolean;
+			} | null;
 			if (!fn?.isPublic) continue;
 			const id = `${path.replace(/^\.\/|\.ts$/g, "")}:${name}`;
-			found[id] = fn.isQuery ? "query" : "mutation";
+			found[id] = fn.isQuery ? "query" : fn.isAction ? "action" : "mutation";
 		}
 	}
 	return found;
@@ -119,13 +135,17 @@ async function findPublicFunctions() {
 async function attempt(
 	caller: Caller,
 	id: string,
-	type: "query" | "mutation",
+	type: FunctionType,
 	args: object,
 ) {
 	try {
-		return type === "query"
-			? await caller.query(makeFunctionReference<"query">(id), args)
-			: await caller.mutation(makeFunctionReference<"mutation">(id), args);
+		if (type === "query") {
+			return await caller.query(makeFunctionReference<"query">(id), args);
+		}
+		if (type === "action") {
+			return await caller.action(makeFunctionReference<"action">(id), args);
+		}
+		return await caller.mutation(makeFunctionReference<"mutation">(id), args);
 	} catch (error) {
 		expect(String(error)).toMatch(/Unauthorised|not found/);
 		return null;
@@ -238,4 +258,108 @@ test("an owner can edit an invoice after deleting its client", async () => {
 
 	const invoice = await as.query(api.invoices.get, { invoiceId });
 	expect(invoice).toMatchObject({ notes: "Updated", client: null, total: 10 });
+});
+
+test("a file can only be used by the person who uploaded it", async () => {
+	const { t, owner, other, storageId } = await setup();
+	const claim = { description: "Taxi", amount: 1, date: 1 };
+	const attach = (account: typeof owner) => [
+		account.as.mutation(api.settings.upsert, {
+			userId: account.userId,
+			logoStorageId: storageId,
+		}),
+		account.as.mutation(api.invoices.addClaimToInvoice, {
+			...claim,
+			invoiceId: account.invoiceId,
+			imageStorageId: storageId,
+		}),
+		account.as.mutation(api.invoices.create, {
+			...invoiceFields,
+			userId: account.userId,
+			clientId: account.clientId,
+			status: "draft" as const,
+			claims: [{ ...claim, imageStorageId: storageId }],
+		}),
+		account.as.mutation(api.invoices.update, {
+			...invoiceFields,
+			userId: account.userId,
+			clientId: account.clientId,
+			invoiceId: account.invoiceId,
+			claims: [{ ...claim, imageStorageId: storageId }],
+		}),
+	];
+
+	const before = await readDatabase(t);
+	for (const result of await Promise.allSettled(attach(other))) {
+		expect(result).toMatchObject({
+			status: "rejected",
+			reason: { message: expect.stringContaining("File not found") },
+		});
+	}
+	expect(await readDatabase(t)).toEqual(before);
+
+	await Promise.all(attach(owner));
+	expect(await owner.as.query(api.files.getFileUrl, { storageId })).toEqual(
+		expect.any(String),
+	);
+});
+
+test("old files belong to the only account that uses them", async () => {
+	const { t, owner, other } = await setup();
+	const [used, shared, unused, logo] = await Promise.all(
+		Array.from({ length: 4 }, () => storeOldFile(t)),
+	);
+	await t.run(async (ctx) => {
+		for (const [invoiceId, imageStorageId] of [
+			[owner.invoiceId, used],
+			[owner.invoiceId, shared],
+			[other.invoiceId, shared],
+		] as const) {
+			await ctx.db.insert("claims", {
+				invoiceId,
+				imageStorageId,
+				description: "Taxi",
+				amount: 1,
+				date: 1,
+				order: 0,
+			});
+		}
+		await ctx.db.insert("settings", {
+			userId: owner.userId,
+			logoStorageId: logo,
+			invoicePrefix: "INV",
+			invoiceNumberStart: 1,
+			dueDateDays: 14,
+			taxRate: 0,
+			createdAt: 1,
+			updatedAt: 1,
+		});
+	});
+
+	const canOpen = async (account: typeof owner, storageId: Id<"_storage">) =>
+		(await account.as.query(api.files.getFileUrl, { storageId })) !== null;
+	expect(await canOpen(owner, used)).toBe(true);
+	expect(await canOpen(owner, logo)).toBe(true);
+	for (const storageId of [used, logo, shared, unused]) {
+		expect(await canOpen(other, storageId)).toBe(false);
+		await expect(
+			other.as.mutation(api.settings.upsert, {
+				userId: other.userId,
+				logoStorageId: storageId,
+			}),
+		).rejects.toThrow("File not found");
+	}
+	expect(await canOpen(owner, shared)).toBe(false);
+
+	// Saving the invoice again keeps its receipt.
+	await owner.as.mutation(api.invoices.update, {
+		...invoiceFields,
+		userId: owner.userId,
+		clientId: owner.clientId,
+		invoiceId: owner.invoiceId,
+		claims: [
+			{ description: "Taxi", amount: 1, date: 1, imageStorageId: used },
+		],
+	});
+	expect(await canOpen(owner, used)).toBe(true);
 });

@@ -5,6 +5,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
 	getOwnedInvoice,
 	requireClient,
+	requireFiles,
 	requireInvoice,
 	requireUser,
 } from "./access";
@@ -196,6 +197,10 @@ export const create = mutation({
 	handler: async (ctx, args) => {
 		await requireUser(ctx, args.userId);
 		await requireClient(ctx, args.clientId);
+		await requireFiles(
+			ctx,
+			(args.claims ?? []).map((claim) => claim.imageStorageId),
+		);
 
 		// Get user settings for rounding
 		const settings = await ctx.db
@@ -458,6 +463,10 @@ export const update = mutation({
 			args.clientId === invoice.clientId &&
 			(await ctx.db.get(args.clientId)) === null;
 		if (!isDeletedClient) await requireClient(ctx, args.clientId);
+		await requireFiles(
+			ctx,
+			(args.claims ?? []).map((claim) => claim.imageStorageId),
+		);
 
 		// Get user settings for rounding
 		const settings = await ctx.db
@@ -635,6 +644,7 @@ export const addClaimToInvoice = mutation({
 	},
 	handler: async (ctx, args) => {
 		const invoice = await requireInvoice(ctx, args.invoiceId);
+		await requireFiles(ctx, [args.imageStorageId]);
 
 		const existingClaims = await ctx.db
 			.query("claims")
