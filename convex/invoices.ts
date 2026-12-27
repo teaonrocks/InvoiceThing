@@ -558,20 +558,22 @@ const deleteInvoiceWithRelations = async (
 	ctx: MutationCtx,
 	invoiceId: Id<"invoices">
 ) => {
-	const lineItems = await ctx.db.query("lineItems").collect();
+	const lineItems = await ctx.db
+		.query("lineItems")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
 
 	for (const lineItem of lineItems) {
-		if (lineItem.invoiceId === invoiceId) {
-			await ctx.db.delete(lineItem._id);
-		}
+		await ctx.db.delete(lineItem._id);
 	}
 
-	const claims = await ctx.db.query("claims").collect();
+	const claims = await ctx.db
+		.query("claims")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
 
 	for (const claim of claims) {
-		if (claim.invoiceId === invoiceId) {
-			await ctx.db.delete(claim._id);
-		}
+		await ctx.db.delete(claim._id);
 	}
 
 	await ctx.db.delete(invoiceId);
