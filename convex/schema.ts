@@ -99,6 +99,9 @@ export default defineSchema({
 		invoiceAccentColor: v.optional(v.string()),
 		invoiceSecondaryColor: v.optional(v.string()),
 		invoiceFontFamily: v.optional(v.string()),
+		invoiceDesign: v.optional(
+			v.union(v.literal("modern"), v.literal("classic")),
+		),
 		createdAt: v.number(),
 		updatedAt: v.number(),
 	}).index("by_user", ["userId"]),

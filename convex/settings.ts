@@ -26,6 +26,7 @@ export const get = query({
 				invoiceAccentColor: undefined,
 				invoiceSecondaryColor: undefined,
 				invoiceFontFamily: undefined,
+				invoiceDesign: undefined,
 			};
 		}
 
@@ -48,6 +49,9 @@ export const upsert = mutation({
 		invoiceAccentColor: v.optional(v.string()),
 		invoiceSecondaryColor: v.optional(v.string()),
 		invoiceFontFamily: v.optional(v.string()),
+		invoiceDesign: v.optional(
+			v.union(v.literal("modern"), v.literal("classic")),
+		),
 		clearLogo: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
@@ -67,6 +71,7 @@ export const upsert = mutation({
 			invoiceAccentColor: args.invoiceAccentColor,
 			invoiceSecondaryColor: args.invoiceSecondaryColor,
 			invoiceFontFamily: args.invoiceFontFamily,
+			invoiceDesign: args.invoiceDesign,
 		};
 
 		if (args.logoStorageId !== undefined) {
@@ -104,6 +109,7 @@ export const upsert = mutation({
 			invoiceAccentColor: args.invoiceAccentColor,
 			invoiceSecondaryColor: args.invoiceSecondaryColor,
 			invoiceFontFamily: args.invoiceFontFamily,
+			invoiceDesign: args.invoiceDesign,
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
 		});

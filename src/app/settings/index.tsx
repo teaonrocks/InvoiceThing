@@ -10,20 +10,24 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { InvoiceDesignPicker } from "@/components/invoice-design-picker";
 import { InvoiceLogoPicker } from "@/components/invoice-logo-picker";
 import { useImageUpload } from "@/hooks/use-image-upload";
 import { useInvoiceBrandingFont } from "@/hooks/use-invoice-branding-font";
 import {
 	DEFAULT_INVOICE_ACCENT_COLOR,
-	DEFAULT_INVOICE_FONT_KEY,
+	DEFAULT_INVOICE_DESIGN,
 	DEFAULT_INVOICE_SECONDARY_COLOR,
 	INVOICE_COLOR_PRESETS,
+	INVOICE_DESIGN_THEMES,
 	INVOICE_FONT_OPTIONS,
+	buildInvoiceBranding,
 	getInvoiceFont,
 	getInvoiceTextColors,
 	isHexColor,
 	normalizeHexColor,
-	resolveInvoiceFontKey,
+	switchInvoiceTheme,
+	type InvoiceDesign,
 	type InvoiceFontKey,
 } from "@/lib/invoice-branding";
 import { PageHeader, Section } from "@/components/page";
@@ -107,12 +111,14 @@ function SettingsPage() {
 	const [roundingIncrement, setRoundingIncrement] = useState(0.05);
 	const [logoStorageId, setLogoStorageId] = useState<Id<"_storage"> | undefined>();
 	const [clearLogo, setClearLogo] = useState(false);
-	const [accentColor, setAccentColor] = useState(DEFAULT_INVOICE_ACCENT_COLOR);
+	const defaultTheme = INVOICE_DESIGN_THEMES[DEFAULT_INVOICE_DESIGN];
+	const [invoiceDesign, setInvoiceDesign] = useState(DEFAULT_INVOICE_DESIGN);
+	const [accentColor, setAccentColor] = useState(defaultTheme.accentColor);
 	const [secondaryColor, setSecondaryColor] = useState(
-		DEFAULT_INVOICE_SECONDARY_COLOR,
+		defaultTheme.secondaryColor,
 	);
-	const [invoiceFontFamily, setInvoiceFontFamily] = useState<InvoiceFontKey>(
-		DEFAULT_INVOICE_FONT_KEY,
+	const [invoiceFontFamily, setInvoiceFontFamily] = useState(
+		defaultTheme.fontKey,
 	);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [isLoaded, setIsLoaded] = useState(false);
@@ -140,17 +146,11 @@ function SettingsPage() {
 			setRoundingIncrement(settings.roundingIncrement ?? 0.05);
 			setLogoStorageId(settings.logoStorageId ?? undefined);
 			setClearLogo(false);
-			setAccentColor(
-				normalizeHexColor(settings.invoiceAccentColor ?? "") ??
-					DEFAULT_INVOICE_ACCENT_COLOR,
-			);
-			setSecondaryColor(
-				normalizeHexColor(settings.invoiceSecondaryColor ?? "") ??
-					DEFAULT_INVOICE_SECONDARY_COLOR,
-			);
-			setInvoiceFontFamily(
-				resolveInvoiceFontKey(settings.invoiceFontFamily),
-			);
+			const branding = buildInvoiceBranding(settings);
+			setInvoiceDesign(branding.design);
+			setAccentColor(branding.accentColor);
+			setSecondaryColor(branding.secondaryColor);
+			setInvoiceFontFamily(branding.fontKey);
 			setIsLoaded(true);
 		}
 	}, [settings, isLoaded]);
@@ -165,6 +165,20 @@ function SettingsPage() {
 				description: "Your logo will appear on invoices.",
 			});
 		}
+	};
+
+	const invoiceTheme = {
+		accentColor,
+		secondaryColor,
+		fontKey: invoiceFontFamily,
+	};
+
+	const handleDesignChange = (design: InvoiceDesign) => {
+		const theme = switchInvoiceTheme(invoiceTheme, invoiceDesign, design);
+		setInvoiceDesign(design);
+		setAccentColor(theme.accentColor);
+		setSecondaryColor(theme.secondaryColor);
+		setInvoiceFontFamily(theme.fontKey);
 	};
 
 	const handleRemoveLogo = () => {
@@ -213,6 +227,7 @@ function SettingsPage() {
 					invoiceAccentColor: normalizedAccent,
 					invoiceSecondaryColor: normalizedSecondary,
 					invoiceFontFamily,
+					invoiceDesign,
 				});
 
 				posthog.capture("settings_saved", {
@@ -222,6 +237,7 @@ function SettingsPage() {
 					has_logo: Boolean(logoStorageId) && !clearLogo,
 					has_payment_instructions: Boolean(paymentInstructions.trim()),
 					font_family: invoiceFontFamily,
+					invoice_design: invoiceDesign,
 				});
 
 				toast({
@@ -385,6 +401,13 @@ function SettingsPage() {
 					{/* Invoice Branding */}
 					<Section title="Invoice Branding">
 						<div className="space-y-6 rounded-3xl bg-card p-5 sm:p-6">
+							<InvoiceDesignPicker
+								value={invoiceDesign}
+								onChange={handleDesignChange}
+								theme={invoiceTheme}
+								logoUrl={clearLogo ? undefined : (logoUrl ?? undefined)}
+							/>
+
 							<div className="space-y-2">
 								<Label>Logo</Label>
 								<InvoiceLogoPicker
@@ -399,7 +422,15 @@ function SettingsPage() {
 							<div className="space-y-3">
 								<Label>Color presets</Label>
 								<div className="flex flex-wrap gap-2">
-									{INVOICE_COLOR_PRESETS.map((preset) => (
+									{[
+										{
+											name: "Default",
+											accent: INVOICE_DESIGN_THEMES[invoiceDesign].accentColor,
+											secondary:
+												INVOICE_DESIGN_THEMES[invoiceDesign].secondaryColor,
+										},
+										...INVOICE_COLOR_PRESETS,
+									].map((preset) => (
 										<button
 											key={preset.name}
 											type="button"

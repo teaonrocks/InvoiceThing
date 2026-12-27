@@ -1,4 +1,5 @@
 import type { Id } from "@/../convex/_generated/dataModel";
+import { getContrastRatio, getInvoiceTextColors } from "@/lib/color-contrast";
 
 export const DEFAULT_INVOICE_ACCENT_COLOR = "#EB3D58";
 export const DEFAULT_INVOICE_SECONDARY_COLOR = "#F5F3F0";
@@ -15,6 +16,43 @@ export type InvoiceFontKey =
 	| "playfair-display"
 	| "roboto-slab"
 	| "source-sans-3";
+
+export type InvoiceDesign = "modern" | "classic";
+
+export type InvoiceTheme = {
+	accentColor: string;
+	secondaryColor: string;
+	fontKey: InvoiceFontKey;
+};
+
+export const DEFAULT_INVOICE_DESIGN: InvoiceDesign = "modern";
+
+export const INVOICE_DESIGN_THEMES: Record<InvoiceDesign, InvoiceTheme> = {
+	modern: {
+		accentColor: "#0A0A0A",
+		secondaryColor: "#F5F5F5",
+		fontKey: "inter",
+	},
+	classic: {
+		accentColor: DEFAULT_INVOICE_ACCENT_COLOR,
+		secondaryColor: DEFAULT_INVOICE_SECONDARY_COLOR,
+		fontKey: DEFAULT_INVOICE_FONT_KEY,
+	},
+};
+
+/** An untouched default theme follows the design. A customised one is kept. */
+export function switchInvoiceTheme(
+	theme: InvoiceTheme,
+	from: InvoiceDesign,
+	to: InvoiceDesign,
+): InvoiceTheme {
+	const defaults = INVOICE_DESIGN_THEMES[from];
+	const isDefault =
+		theme.accentColor.toUpperCase() === defaults.accentColor &&
+		theme.secondaryColor.toUpperCase() === defaults.secondaryColor &&
+		theme.fontKey === defaults.fontKey;
+	return isDefault ? INVOICE_DESIGN_THEMES[to] : theme;
+}
 
 export type InvoiceFontOption = {
 	key: InvoiceFontKey;
@@ -129,6 +167,7 @@ export const INVOICE_COLOR_PRESETS = [
 ] as const;
 
 export type InvoiceBranding = {
+	design: InvoiceDesign;
 	logoUrl?: string;
 	accentColor: string;
 	secondaryColor: string;
@@ -146,6 +185,7 @@ export type SettingsBrandingSource = {
 	invoiceAccentColor?: string;
 	invoiceSecondaryColor?: string;
 	invoiceFontFamily?: string;
+	invoiceDesign?: InvoiceDesign;
 };
 
 const HEX_COLOR_RE = /^#([0-9A-Fa-f]{6})$/;
@@ -191,17 +231,65 @@ export function buildInvoiceBranding(
 	settings?: SettingsBrandingSource | null,
 	logoUrl?: string | null,
 ): InvoiceBranding {
-	const font = getInvoiceFont(settings?.invoiceFontFamily);
+	const design = settings?.invoiceDesign ?? DEFAULT_INVOICE_DESIGN;
+	// Settings saved before designs existed hold values chosen for Classic.
+	const savedFor = settings?.invoiceDesign ?? "classic";
+	const defaults = INVOICE_DESIGN_THEMES[savedFor];
+	const theme = switchInvoiceTheme(
+		{
+			accentColor:
+				normalizeHexColor(settings?.invoiceAccentColor ?? "") ??
+				defaults.accentColor,
+			secondaryColor:
+				normalizeHexColor(settings?.invoiceSecondaryColor ?? "") ??
+				defaults.secondaryColor,
+			fontKey: settings?.invoiceFontFamily
+				? resolveInvoiceFontKey(settings.invoiceFontFamily)
+				: defaults.fontKey,
+		},
+		savedFor,
+		design,
+	);
+	return createInvoiceBranding(design, theme, logoUrl);
+}
+
+export function createInvoiceBranding(
+	design: InvoiceDesign,
+	theme: InvoiceTheme,
+	logoUrl?: string | null,
+): InvoiceBranding {
+	const font = getInvoiceFont(theme.fontKey);
 	return {
+		design,
 		logoUrl: logoUrl ?? undefined,
-		accentColor: normalizeHexColor(settings?.invoiceAccentColor ?? "") ??
-			DEFAULT_INVOICE_ACCENT_COLOR,
-		secondaryColor:
-			normalizeHexColor(settings?.invoiceSecondaryColor ?? "") ??
-			DEFAULT_INVOICE_SECONDARY_COLOR,
+		accentColor: theme.accentColor,
+		secondaryColor: theme.secondaryColor,
 		fontKey: font.key,
 		fontFamily: font.pdfFamily,
 		fontCssFamily: font.cssFamily,
+	};
+}
+
+/** Modern prints on white, with brand colours limited to the fills. */
+export function getModernInvoiceColors({
+	accentColor,
+	secondaryColor,
+}: Pick<InvoiceBranding, "accentColor" | "secondaryColor">) {
+	const panelText = getInvoiceTextColors(accentColor, secondaryColor);
+	return {
+		page: "#FFFFFF",
+		ink: "#0A0A0A",
+		muted: "#666666",
+		hairline: "#E2E2E2",
+		accent: accentColor,
+		onAccent:
+			getContrastRatio("#FFFFFF", accentColor) >=
+			getContrastRatio("#0A0A0A", accentColor)
+				? "#FFFFFF"
+				: "#0A0A0A",
+		panel: secondaryColor,
+		onPanel: panelText.foreground,
+		onPanelMuted: panelText.mutedForeground,
 	};
 }
 
