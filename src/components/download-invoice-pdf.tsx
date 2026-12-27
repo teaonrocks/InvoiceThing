@@ -1,13 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { pdf } from "@react-pdf/renderer";
 import { useConvex, type ConvexReactClient } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { FileDown, Loader2 } from "lucide-react";
-import { InvoicePDF } from "./invoice-pdf";
 import { format } from "date-fns";
 import { buildInvoiceBranding } from "@/lib/invoice-branding";
 import { fetchImageDataUrl } from "@/lib/image";
@@ -207,13 +205,11 @@ export async function downloadInvoicePdf(
 		URL.revokeObjectURL(url);
 	};
 
+	const { renderInvoicePdf } = await import("./render-invoice-pdf");
 	const hasReceiptImages = claimImageUrls.some(Boolean);
 
 	try {
-		const blob = await pdf(
-			<InvoicePDF invoice={buildPdfData(true)} />,
-		).toBlob();
-		triggerDownload(blob);
+		triggerDownload(await renderInvoicePdf(buildPdfData(true)));
 	} catch (error) {
 		if (!hasReceiptImages) {
 			throw error;
@@ -223,10 +219,7 @@ export async function downloadInvoicePdf(
 			"Failed to generate invoice PDF with receipt images, retrying without images:",
 			error,
 		);
-		const blob = await pdf(
-			<InvoicePDF invoice={buildPdfData(false)} />,
-		).toBlob();
-		triggerDownload(blob);
+		triggerDownload(await renderInvoicePdf(buildPdfData(false)));
 	}
 }
 
