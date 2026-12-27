@@ -1,6 +1,11 @@
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import {
+	LogoBackgroundDialog,
+	type LogoWithBackground,
+} from "@/components/logo-background-dialog";
+import { findBackground, readPixels } from "@/lib/logo-background";
 import { InvoiceLogoImage } from "@/components/invoice-logo-image";
 import { ImageIcon, Upload, X } from "lucide-react";
 import { useState } from "react";
@@ -27,10 +32,39 @@ export function InvoiceLogoPicker({
 	isUploading,
 }: InvoiceLogoPickerProps) {
 	const [error, setError] = useState<string | null>(null);
+	const [notice, setNotice] = useState<string | null>(null);
+	const [pendingLogo, setPendingLogo] = useState<LogoWithBackground | null>(
+		null,
+	);
+
+	const selectFile = async (file: File) => {
+		if (file.type === "image/svg+xml") {
+			onFileSelect(file);
+			return;
+		}
+		try {
+			const pixels = await readPixels(file);
+			const background = findBackground(pixels);
+			if (typeof background !== "string") {
+				setPendingLogo({ file, pixels, background });
+				return;
+			}
+			if (background === "mixed") {
+				setNotice(
+					"No plain background found to remove, so your logo was kept as is.",
+				);
+			}
+			onFileSelect(file);
+		} catch (cause) {
+			console.error("Failed to read logo:", cause);
+			setError("Couldn't read that image. Try another file.");
+		}
+	};
 
 	const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 		const file = e.target.files?.[0];
 		setError(null);
+		setNotice(null);
 
 		if (!file) {
 			e.target.value = "";
@@ -49,9 +83,34 @@ export function InvoiceLogoPicker({
 			return;
 		}
 
-		onFileSelect(file);
+		void selectFile(file);
 		e.target.value = "";
 	};
+
+	const messages = (
+		<>
+			{error ? (
+				<p role="alert" className="text-sm text-destructive">
+					{error}
+				</p>
+			) : null}
+			{notice ? (
+				<p role="status" className="text-sm text-muted-foreground">
+					{notice}
+				</p>
+			) : null}
+			{pendingLogo ? (
+				<LogoBackgroundDialog
+					logo={pendingLogo}
+					onCancel={() => setPendingLogo(null)}
+					onConfirm={(file) => {
+						setPendingLogo(null);
+						onFileSelect(file);
+					}}
+				/>
+			) : null}
+		</>
+	);
 
 	if (isUploading) {
 		return (
@@ -65,9 +124,7 @@ export function InvoiceLogoPicker({
 	if (logoUrl) {
 		return (
 			<div className="space-y-3">
-				{error ? (
-					<p className="text-sm text-destructive">{error}</p>
-				) : null}
+				{messages}
 				<div className="flex items-center gap-4 rounded-2xl border border-input bg-background p-4">
 					<InvoiceLogoImage src={logoUrl} alt="Invoice logo" align="center" />
 					<div className="min-w-0 flex-1">
@@ -115,9 +172,7 @@ export function InvoiceLogoPicker({
 
 	return (
 		<div className="space-y-2">
-			{error ? (
-				<p className="text-sm text-destructive">{error}</p>
-			) : null}
+			{messages}
 			<label
 				htmlFor={`${idPrefix}-file`}
 				className={cn(

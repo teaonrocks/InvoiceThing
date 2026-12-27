@@ -159,6 +159,10 @@
 		0 8px 32px rgb(0 0 0 / 0.14);
 }
 
+@utility checkerboard {
+	background: repeating-conic-gradient(#c8c8c8 0 25%, #e4e4e4 0 50%) 0 0 / 16px 16px;
+}
+
 .invoice-preview {
 	color: var(--invoice-fg);
 }
