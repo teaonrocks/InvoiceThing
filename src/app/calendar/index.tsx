@@ -3,7 +3,14 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useAuth, useReverification, useUser } from "@clerk/clerk-react";
 import { isReverificationCancelledError } from "@clerk/clerk-react/errors";
 import { usePostHog } from "@posthog/react";
-import { addWeeks, format, isValid, parseISO, startOfWeek } from "date-fns";
+import {
+	addDays,
+	addWeeks,
+	format,
+	isValid,
+	parseISO,
+	startOfWeek,
+} from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader, Section } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -20,31 +27,42 @@ import {
 	GOOGLE_CALENDAR_SCOPE,
 	buildInvoicePrefill,
 	findEventClient,
+	formatEventTime,
+	groupEventsByDay,
 	type CalendarEvent,
 } from "@/lib/calendar-invoice";
 
 export const Route = createFileRoute("/calendar/")({
-	validateSearch: (search: Record<string, unknown>): { week?: string } =>
-		typeof search.week === "string" && isValid(parseISO(search.week))
-			? { week: search.week }
-			: {},
+	// The router keeps unvalidated values unless they are overwritten here.
+	validateSearch: (search: Record<string, unknown>): { week?: string } => ({
+		week: isWeek(search.week) ? search.week : undefined,
+	}),
 	component: CalendarPage,
 });
+
+function isWeek(value: unknown): value is string {
+	return (
+		typeof value === "string" &&
+		/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value) &&
+		isValid(parseISO(value))
+	);
+}
 
 function toWeekKey(date: Date) {
 	return format(startOfWeek(date, { weekStartsOn: 1 }), "yyyy-MM-dd");
 }
 
 function useCalendarEvents(week: string) {
-	const { getToken } = useAuth();
+	const { getToken, sessionId } = useAuth();
 	const [attempt, setAttempt] = useState(0);
 	const [loaded, setLoaded] = useState<{
 		key: string;
 		result: CalendarEventsResult | { status: "error" };
 	}>();
-	const key = `${week}:${attempt}`;
+	const key = `${sessionId}:${week}:${attempt}`;
 
 	useEffect(() => {
+		if (!sessionId) return;
 		let cancelled = false;
 
 		const load = async () => {
@@ -52,8 +70,8 @@ function useCalendarEvents(week: string) {
 			const token = await getToken();
 			return getCalendarEvents({
 				data: {
-					timeMin: start.toISOString(),
-					timeMax: addWeeks(start, 1).toISOString(),
+					timeMin: addDays(start, -1).toISOString(),
+					timeMax: addDays(start, 8).toISOString(),
 				},
 				headers: { Authorization: `Bearer ${token}` },
 			});
@@ -71,10 +89,10 @@ function useCalendarEvents(week: string) {
 		return () => {
 			cancelled = true;
 		};
-	}, [getToken, key, week]);
+	}, [getToken, key, sessionId, week]);
 
 	return {
-		result: loaded?.key === key ? loaded.result : undefined,
+		result: sessionId && loaded?.key === key ? loaded.result : undefined,
 		retry: () => setAttempt((current) => current + 1),
 	};
 }
@@ -87,7 +105,10 @@ function CalendarPage() {
 	return (
 		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
 			<PageHeader title="Calendar">
-				{result?.status === "not_connected" ? null : <WeekNav week={week} />}
+				{result?.status === "not_connected" ||
+				result?.status === "not_configured" ? null : (
+					<WeekNav week={week} />
+				)}
 			</PageHeader>
 			{!result ? (
 				<div role="status" className="space-y-3">
@@ -97,7 +118,13 @@ function CalendarPage() {
 					))}
 				</div>
 			) : result.status === "not_connected" ? (
-				<ConnectCalendar />
+				<ConnectCalendar externalAccountId={result.externalAccountId} />
+			) : result.status === "not_configured" ? (
+				<EmptyState
+					className="py-12"
+					message="Google Calendar isn't available yet"
+					description="It still needs to be set up for this app. Connecting again won't help."
+				/>
 			) : result.status === "error" ? (
 				<div role="alert" className="flex flex-col items-center gap-4 py-12">
 					<EmptyState
@@ -110,7 +137,7 @@ function CalendarPage() {
 					</Button>
 				</div>
 			) : (
-				<EventList events={result.events} />
+				<EventList events={result.events} week={week} />
 			)}
 		</div>
 	);
@@ -151,14 +178,24 @@ function WeekNav({ week }: { week: string }) {
 	);
 }
 
-function ConnectCalendar() {
+function ConnectCalendar({
+	externalAccountId,
+}: {
+	externalAccountId?: string;
+}) {
 	const { user } = useUser();
 	const { toast } = useToast();
 	const posthog = usePostHog();
 	const [isConnecting, setIsConnecting] = useState(false);
-	const googleAccount = user?.externalAccounts.find(
-		(account) => account.provider === "google",
-	);
+	const googleAccounts =
+		user?.externalAccounts.filter((account) => account.provider === "google") ??
+		[];
+	const googleAccount =
+		googleAccounts.find((account) => account.id === externalAccountId) ??
+		googleAccounts.find((account) =>
+			account.approvedScopes.includes(GOOGLE_CALENDAR_SCOPE),
+		) ??
+		googleAccounts[0];
 	const connectionError = googleAccount?.verification?.error;
 
 	const requestAccess = useReverification(() => {
@@ -214,11 +251,21 @@ function ConnectCalendar() {
 	);
 }
 
-function EventList({ events }: { events: CalendarEvent[] }) {
-	const { clients } = useAppData();
+function EventList({
+	events,
+	week,
+}: {
+	events: CalendarEvent[];
+	week: string;
+}) {
+	const { clients, clerkUser } = useAppData();
 	const posthog = usePostHog();
 
-	if (events.length === 0) {
+	const days = groupEventsByDay(events, parseISO(week));
+
+	if (!clerkUser) return null;
+
+	if (days.length === 0) {
 		return (
 			<EmptyState
 				className="py-12"
@@ -228,15 +275,9 @@ function EventList({ events }: { events: CalendarEvent[] }) {
 		);
 	}
 
-	const days = new Map<string, CalendarEvent[]>();
-	for (const event of events) {
-		const day = format(parseISO(event.start), "yyyy-MM-dd");
-		days.set(day, [...(days.get(day) ?? []), event]);
-	}
-
 	return (
 		<div className="ph-no-capture space-y-8">
-			{[...days].map(([day, dayEvents]) => (
+			{days.map(([day, dayEvents]) => (
 				<Section key={day} title={format(parseISO(day), "EEEE, MMM d")}>
 					<ul className="divide-y rounded-3xl bg-card px-5">
 						{dayEvents.map((event) => {
@@ -250,9 +291,7 @@ function EventList({ events }: { events: CalendarEvent[] }) {
 										<p className="break-words font-semibold">{event.title}</p>
 										<p className="text-sm text-muted-foreground">
 											<span className="font-number">
-												{event.allDay
-													? "All day"
-													: `${format(parseISO(event.start), "h:mm a")} – ${format(parseISO(event.end), "h:mm a")}`}
+												{formatEventTime(event)}
 											</span>
 											{client ? ` · ${client.name}` : null}
 										</p>
@@ -268,6 +307,7 @@ function EventList({ events }: { events: CalendarEvent[] }) {
 											state={{
 												calendarInvoice: buildInvoicePrefill(
 													event,
+													clerkUser.id,
 													client?._id,
 												),
 											}}

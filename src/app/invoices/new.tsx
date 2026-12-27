@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { useAppData } from "@/context/app-data-provider";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
@@ -49,10 +50,14 @@ export const Route = createFileRoute("/invoices/new")({
 
 function NewInvoicePage() {
 	const navigate = useNavigate();
-	const calendarInvoice = useLocation({
+	const { user } = useUser();
+	const savedCalendarInvoice = useLocation({
 		select: (location) => location.state.calendarInvoice,
 	});
-	const { user } = useUser();
+	const calendarInvoice =
+		savedCalendarInvoice?.clerkUserId === user?.id
+			? savedCalendarInvoice
+			: undefined;
 	const { toast } = useToast();
 	const posthog = usePostHog();
 	useStoreUser();
@@ -451,11 +456,14 @@ function NewInvoicePage() {
 				onSubmit={handleSubmit}
 				preview={<InvoiceEditorPreview data={previewData} />}
 				controls={
-					<>
+					<div
+						className={cn("space-y-8", calendarInvoice && "ph-no-capture")}
+					>
 						{calendarInvoice ? (
 							<p className="px-1 text-sm text-muted-foreground">
-								Filled in from your calendar, with the quantity in{" "}
-								{calendarInvoice.unit}. Check the details and add your rate.
+								{calendarInvoice.unit
+									? `Filled in from your calendar, with the quantity in ${calendarInvoice.unit}. Check the details and add your rate.`
+									: "Filled in from your calendar. The event has no duration, so set the quantity and add your rate."}
 							</p>
 						) : null}
 						<InvoiceDetailsFields
@@ -499,7 +507,7 @@ function NewInvoicePage() {
 							submitLabel="Create invoice"
 							isSubmitting={isSubmitting}
 						/>
-					</>
+					</div>
 				}
 			/>
 
