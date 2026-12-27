@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { Navigate } from "@tanstack/react-router";
+import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import { useConvexAuth } from "convex/react";
 import { useRetryConvexAuth } from "@/components/convex-clerk-provider";
 import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppData } from "@/context/app-data-provider";
+import { useStoreUser } from "@/hooks/use-store-user";
 
 /**
  * Waits for Clerk and the Convex user, and keeps signed-out visitors away from
- * protected pages. If Convex loses the login later, the page is hidden rather
+ * protected pages. If Convex loses the login later, the page is covered rather
  * than unmounted so unsaved work survives until it is restored.
  */
 export function AuthGate({
@@ -21,6 +23,7 @@ export function AuthGate({
 }) {
 	const { isClerkLoaded, isReady, clerkUser } = useAppData();
 	const { isLoading, isAuthenticated } = useConvexAuth();
+	const { hasFailed: syncFailed } = useStoreUser();
 	const [openedFor, setOpenedFor] = useState<string>();
 	const userId = clerkUser?.id;
 
@@ -36,19 +39,41 @@ export function AuthGate({
 		);
 	}
 
+	const status =
+		syncFailed || (!isLoading && !isAuthenticated) ? (
+			<AuthFailedScreen />
+		) : (
+			<LoadingScreen />
+		);
+
+	if (!isReady && openedFor !== userId) return status;
+
 	return (
 		<>
-			{isReady ? null : isLoading || isAuthenticated ? (
-				<LoadingScreen />
-			) : (
-				<AuthFailedScreen />
-			)}
-			{isReady || openedFor === userId ? (
-				<div key={userId} className={isReady ? "contents" : "hidden"}>
-					{children}
-				</div>
-			) : null}
+			<div key={userId} className={isReady ? "contents" : "hidden"}>
+				{children}
+			</div>
+			<AuthCover open={!isReady}>{status}</AuthCover>
 		</>
+	);
+}
+
+/** A modal, so it also covers and disables any dialog the page has open. */
+function AuthCover({ open, children }: { open: boolean; children: ReactNode }) {
+	return (
+		<AlertDialogPrimitive.Root open={open}>
+			<AlertDialogPrimitive.Portal>
+				<AlertDialogPrimitive.Content
+					aria-describedby={undefined}
+					className="fixed inset-0 z-[110] overflow-y-auto bg-background outline-none"
+				>
+					<AlertDialogPrimitive.Title className="sr-only">
+						Restoring your login
+					</AlertDialogPrimitive.Title>
+					{children}
+				</AlertDialogPrimitive.Content>
+			</AlertDialogPrimitive.Portal>
+		</AlertDialogPrimitive.Root>
 	);
 }
 
