@@ -200,7 +200,7 @@ export function InvoicePreviewDialog({
 
 	const invoiceForPreview = useMemo(() => {
 		if (normalizedPreview) return normalizedPreview;
-		if (!invoiceId) return null;
+		if (!invoiceId || previewInvoice === null) return null;
 
 		const cached = previewCache[invoiceId];
 		if (cached) return cached;
@@ -209,7 +209,7 @@ export function InvoicePreviewDialog({
 		if (fallback) return normalizeFromList(fallback);
 
 		return null;
-	}, [normalizedPreview, invoiceId, previewCache, fallbackInvoices]);
+	}, [normalizedPreview, invoiceId, previewInvoice, previewCache, fallbackInvoices]);
 
 	const previewStatusOption = useMemo(() => {
 		if (!invoiceForPreview) return undefined;
@@ -561,7 +561,13 @@ export function InvoicePreviewDialog({
 							</>
 						) : (
 							<div className="flex h-40 items-center justify-center">
-								<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+								{previewInvoice === null ? (
+									<p className="text-muted-foreground">
+										This invoice isn't available.
+									</p>
+								) : (
+									<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+								)}
 							</div>
 						)}
 					</TooltipProvider>

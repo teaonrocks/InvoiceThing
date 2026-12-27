@@ -4,7 +4,6 @@ import { useQuery, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
-import { useStoreUser } from "@/hooks/use-store-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,7 +90,6 @@ function SettingsPageSkeleton() {
 }
 
 function SettingsPage() {
-	useStoreUser();
 	const { toast } = useToast();
 	const posthog = usePostHog();
 	const { clerkUser: user, currentUser } = useAppData();

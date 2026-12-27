@@ -24,7 +24,6 @@ import {
 import { ArrowLeft } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@clerk/clerk-react";
-import { useStoreUser } from "@/hooks/use-store-user";
 import { useToast } from "@/hooks/use-toast";
 import { useAppData } from "@/context/app-data-provider";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
@@ -38,7 +37,6 @@ function EditInvoicePage() {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
 	const { user } = useUser();
-	useStoreUser();
 	const { toast } = useToast();
 	const posthog = usePostHog();
 
