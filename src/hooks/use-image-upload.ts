@@ -22,6 +22,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 	} = options;
 	const { toast } = useToast();
 	const generateUploadUrl = useMutation(api.files.generateUploadUrl);
+	const claimUpload = useMutation(api.files.claimUpload);
 	const [activeUploads, setActiveUploads] = useState(0);
 
 	const uploadImage = useCallback(
@@ -100,6 +101,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 					throw new Error("Invalid storage ID received from server.");
 				}
 
+				await claimUpload({ storageId: storageId as Id<"_storage"> });
 				return storageId as Id<"_storage">;
 			} catch (error) {
 				console.error("Error uploading image:", error);
@@ -117,6 +119,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 			compress,
 			preserveTransparency,
 			generateUploadUrl,
+			claimUpload,
 			maxCompressedBytes,
 			maxOriginalBytes,
 			toast,

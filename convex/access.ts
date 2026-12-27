@@ -48,3 +48,28 @@ export async function requireInvoice(ctx: Ctx, invoiceId: Id<"invoices">) {
 	if (!invoice) throw new Error("Invoice not found");
 	return invoice;
 }
+
+/** Throws unless the caller uploaded every file. Skips missing IDs. */
+export async function requireFiles(
+	ctx: Ctx,
+	storageIds: (Id<"_storage"> | undefined)[],
+) {
+	for (const storageId of storageIds) {
+		if (storageId && !(await ownsFile(ctx, storageId))) {
+			throw new Error("File not found");
+		}
+	}
+}
+
+export async function ownsFile(ctx: Ctx, storageId: Id<"_storage">) {
+	const user = await getSignedInUser(ctx);
+	const file = await getFileRecord(ctx, storageId);
+	return user !== null && file?.userId === user._id;
+}
+
+export async function getFileRecord(ctx: Ctx, storageId: Id<"_storage">) {
+	return await ctx.db
+		.query("files")
+		.withIndex("by_storage_id", (q) => q.eq("storageId", storageId))
+		.unique();
+}

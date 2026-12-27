@@ -1,12 +1,16 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { makeFunctionReference } from "convex/server";
-import { describe, expect, test } from "vitest";
-import { api } from "./_generated/api";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
 const modules = import.meta.glob(["./**/*.*s", "!./**/*.test.ts"]);
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 type Backend = ReturnType<typeof convexTest<typeof schema.tables>>;
 type Caller = Pick<Backend, "query" | "mutation">;
@@ -37,14 +41,17 @@ async function createAccount(t: Backend, clerkId: string) {
 	return { as, clerkId, userId, clientId, invoiceId };
 }
 
+function storeFile(t: Backend) {
+	return t.run((ctx) => ctx.storage.store(new Blob(["receipt"])));
+}
+
 async function setup() {
 	const t = convexTest(schema, modules);
-	return {
-		t,
-		owner: await createAccount(t, "owner"),
-		other: await createAccount(t, "other"),
-		storageId: await t.run((ctx) => ctx.storage.store(new Blob(["receipt"]))),
-	};
+	const owner = await createAccount(t, "owner");
+	const other = await createAccount(t, "other");
+	const storageId = await storeFile(t);
+	await owner.as.mutation(api.files.claimUpload, { storageId });
+	return { t, owner, other, storageId };
 }
 
 type Setup = Awaited<ReturnType<typeof setup>>;
@@ -57,6 +64,7 @@ function readDatabase(t: Backend) {
 		lineItems: await ctx.db.query("lineItems").collect(),
 		claims: await ctx.db.query("claims").collect(),
 		settings: await ctx.db.query("settings").collect(),
+		files: await ctx.db.query("files").collect(),
 		history: await ctx.db.query("clientLineItemHistory").collect(),
 	}));
 }
@@ -70,6 +78,7 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 		"clients:getByUser": { userId },
 		"clients:remove": { clientId },
 		"clients:update": { clientId, name: "Changed" },
+		"files:claimUpload": { storageId },
 		"files:generateUploadUrl": {},
 		"files:getFileUrl": { storageId },
 		"invoices:addClaimToInvoice": {
@@ -97,8 +106,8 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 	};
 }
 
-// Files do not record an owner, so these only require a signed-in user.
-const SIGNED_IN_ONLY = ["files:generateUploadUrl", "files:getFileUrl"];
+// Any signed-in user may upload a file.
+const SIGNED_IN_ONLY = ["files:generateUploadUrl"];
 
 async function findPublicFunctions() {
 	const found: Record<string, "query" | "mutation"> = {};
@@ -238,4 +247,93 @@ test("an owner can edit an invoice after deleting its client", async () => {
 
 	const invoice = await as.query(api.invoices.get, { invoiceId });
 	expect(invoice).toMatchObject({ notes: "Updated", client: null, total: 10 });
+});
+
+test("a file can only be used by the person who uploaded it", async () => {
+	const { t, owner, other, storageId } = await setup();
+	const claim = { description: "Taxi", amount: 1, date: 1 };
+	const attach = (account: typeof owner) => [
+		account.as.mutation(api.settings.upsert, {
+			userId: account.userId,
+			logoStorageId: storageId,
+		}),
+		account.as.mutation(api.invoices.addClaimToInvoice, {
+			...claim,
+			invoiceId: account.invoiceId,
+			imageStorageId: storageId,
+		}),
+		account.as.mutation(api.invoices.create, {
+			...invoiceFields,
+			userId: account.userId,
+			clientId: account.clientId,
+			status: "draft" as const,
+			claims: [{ ...claim, imageStorageId: storageId }],
+		}),
+		account.as.mutation(api.invoices.update, {
+			...invoiceFields,
+			userId: account.userId,
+			clientId: account.clientId,
+			invoiceId: account.invoiceId,
+			claims: [{ ...claim, imageStorageId: storageId }],
+		}),
+	];
+
+	const before = await readDatabase(t);
+	for (const result of await Promise.allSettled(attach(other))) {
+		expect(result).toMatchObject({
+			status: "rejected",
+			reason: { message: expect.stringContaining("File not found") },
+		});
+	}
+	expect(await readDatabase(t)).toEqual(before);
+
+	await Promise.all(attach(owner));
+	expect(await owner.as.query(api.files.getFileUrl, { storageId })).toEqual(
+		expect.any(String),
+	);
+});
+
+test("an old file without an owner cannot be claimed", async () => {
+	const { t, other } = await setup();
+	const storageId = await storeFile(t);
+	vi.useFakeTimers({ now: Date.now() + 2 * 60 * 60 * 1000, toFake: ["Date"] });
+
+	await expect(
+		other.as.mutation(api.files.claimUpload, { storageId }),
+	).rejects.toThrow("File not found");
+});
+
+test("the backfill assigns existing files and reports shared ones", async () => {
+	const { t, owner, other } = await setup();
+	const [receipt, shared] = [await storeFile(t), await storeFile(t)];
+	await t.run(async (ctx) => {
+		for (const [invoiceId, imageStorageId] of [
+			[owner.invoiceId, receipt],
+			[owner.invoiceId, shared],
+			[other.invoiceId, shared],
+		] as const) {
+			await ctx.db.insert("claims", {
+				invoiceId,
+				imageStorageId,
+				description: "Taxi",
+				amount: 1,
+				date: 1,
+				order: 0,
+			});
+		}
+	});
+	const backfill = internal.migrations.backfillFileOwners.backfillFileOwners;
+
+	expect(await t.mutation(backfill, {})).toEqual({
+		added: 1,
+		conflicts: [shared],
+	});
+	expect(await t.mutation(backfill, {})).toMatchObject({ added: 0 });
+
+	const getUrl = (account: typeof owner, storageId: Id<"_storage">) =>
+		account.as.query(api.files.getFileUrl, { storageId });
+	expect(await getUrl(owner, receipt)).toEqual(expect.any(String));
+	expect(await getUrl(other, receipt)).toBeNull();
+	expect(await getUrl(owner, shared)).toBeNull();
+	expect(await getUrl(other, shared)).toBeNull();
 });

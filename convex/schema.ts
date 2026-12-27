@@ -11,6 +11,12 @@ export default defineSchema({
 		createdAt: v.number(),
 	}).index("by_clerk_id", ["clerkId"]),
 
+	// Owner of each uploaded receipt or logo
+	files: defineTable({
+		userId: v.id("users"),
+		storageId: v.id("_storage"),
+	}).index("by_storage_id", ["storageId"]),
+
 	// Clients table
 	clients: defineTable({
 		userId: v.id("users"),
