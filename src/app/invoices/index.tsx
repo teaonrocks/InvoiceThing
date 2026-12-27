@@ -5,7 +5,6 @@ import { useQuery, useMutation, useConvex } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Doc, Id } from "@/../convex/_generated/dataModel";
-import { pdf } from "@react-pdf/renderer";
 import {
 	Download,
 	Edit,
@@ -19,7 +18,6 @@ import {
 
 import { ColumnHeader } from "@/components/data-table/column-header";
 import { DataTable } from "@/components/data-table/data-table";
-import { InvoicePDF } from "@/components/invoice-pdf";
 import {
 	DownloadInvoicePDF,
 	downloadInvoicePdfById,
