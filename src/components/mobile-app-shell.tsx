@@ -1,5 +1,7 @@
 import {
+	Suspense,
 	createContext,
+	lazy,
 	useCallback,
 	useContext,
 	useMemo,
@@ -10,9 +12,14 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { Camera, LayoutDashboard, Plus, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAppData } from "@/context/app-data-provider";
-import { QuickReceiptSheet } from "@/components/quick-receipt-sheet";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+
+const QuickReceiptSheet = lazy(() =>
+	import("@/components/quick-receipt-sheet").then((mod) => ({
+		default: mod.QuickReceiptSheet,
+	})),
+);
 
 type MobileReceiptContextValue = {
 	openReceiptSheet: (invoiceId?: Id<"invoices">) => void;
@@ -38,6 +45,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 	const { invoices } = useAppData();
 	const location = useLocation();
 	const [receiptOpen, setReceiptOpen] = useState(false);
+	const [receiptRequested, setReceiptRequested] = useState(false);
 	const [defaultInvoiceId, setDefaultInvoiceId] = useState<
 		Id<"invoices"> | undefined
 	>();
@@ -54,6 +62,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 
 	const openReceiptSheet = useCallback((invoiceId?: Id<"invoices">) => {
 		setDefaultInvoiceId(invoiceId);
+		setReceiptRequested(true);
 		setReceiptOpen(true);
 	}, []);
 
@@ -106,12 +115,16 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 					</nav>
 				)}
 
-				<QuickReceiptSheet
-					open={receiptOpen}
-					onOpenChange={setReceiptOpen}
-					invoices={invoiceOptions}
-					defaultInvoiceId={defaultInvoiceId}
-				/>
+				{receiptRequested ? (
+					<Suspense fallback={null}>
+						<QuickReceiptSheet
+							open={receiptOpen}
+							onOpenChange={setReceiptOpen}
+							invoices={invoiceOptions}
+							defaultInvoiceId={defaultInvoiceId}
+						/>
+					</Suspense>
+				) : null}
 			</div>
 		</MobileReceiptContext.Provider>
 	);
