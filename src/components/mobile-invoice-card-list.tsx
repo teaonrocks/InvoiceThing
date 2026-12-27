@@ -22,6 +22,9 @@ export type MobileInvoiceCardRow = {
 
 const PAGE_SIZE = 20;
 
+// Kept outside the component so going back from an invoice restores the list.
+let rememberedCount = PAGE_SIZE;
+
 type MobileInvoiceCardListProps = {
 	invoices: MobileInvoiceCardRow[];
 	onStatusChange: (invoiceId: Id<"invoices">, status: InvoiceStatus) => void;
@@ -41,7 +44,11 @@ export function MobileInvoiceCardList({
 	filter,
 	onFilterChange,
 }: MobileInvoiceCardListProps) {
-	const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+	const [visibleCount, setVisibleCount] = useState(rememberedCount);
+	const showMore = () => {
+		rememberedCount = visibleCount + PAGE_SIZE;
+		setVisibleCount(rememberedCount);
+	};
 	const normalizedFilter = filter?.trim().toLowerCase() ?? "";
 	const filtered = normalizedFilter
 		? invoices.filter(
@@ -116,7 +123,7 @@ export function MobileInvoiceCardList({
 					type="button"
 					variant="outline"
 					className="mt-4 w-full"
-					onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+					onClick={showMore}
 				>
 					Show more
 				</Button>
