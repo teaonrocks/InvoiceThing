@@ -746,7 +746,7 @@ function InvoicesPage() {
 				}}
 			>
 				{isPreviewOpen ? (
-					<DialogContent className="max-w-3xl space-y-6" aria-describedby={undefined}>
+					<DialogContent className="ph-no-capture max-w-3xl space-y-6" aria-describedby={undefined}>
 						<TooltipProvider delayDuration={150}>
 							{invoiceForPreview ? (
 								<>

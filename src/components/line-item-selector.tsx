@@ -191,7 +191,7 @@ export function LineItemSelector({
 					</div>
 				</PopoverAnchor>
 				<PopoverContent
-					className="p-0"
+					className="ph-no-capture p-0"
 					align="start"
 					style={popoverWidth ? { width: popoverWidth } : undefined}
 					onOpenAutoFocus={(e) => e.preventDefault()}

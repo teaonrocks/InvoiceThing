@@ -190,15 +190,16 @@ function ConnectCalendar({
 	const googleAccounts =
 		user?.externalAccounts.filter((account) => account.provider === "google") ??
 		[];
-	const googleAccount =
-		googleAccounts.find((account) => account.id === externalAccountId) ??
-		googleAccounts.find((account) =>
-			account.approvedScopes.includes(GOOGLE_CALENDAR_SCOPE),
-		) ??
-		googleAccounts[0];
-	const connectionError = googleAccount?.verification?.error;
+	const usedAccount = googleAccounts.find(
+		(account) => account.id === externalAccountId,
+	);
+	const accounts = usedAccount ? [usedAccount] : googleAccounts;
+	const connectionError = accounts.find(
+		(account) => account.verification?.error,
+	)?.verification?.error;
 
-	const requestAccess = useReverification(() => {
+	const requestAccess = useReverification((accountId?: string) => {
+		const googleAccount = accounts.find((account) => account.id === accountId);
 		const params = {
 			redirectUrl: window.location.href,
 			additionalScopes: [GOOGLE_CALENDAR_SCOPE],
@@ -209,10 +210,10 @@ function ConnectCalendar({
 			: user?.createExternalAccount({ strategy: "oauth_google", ...params });
 	});
 
-	const handleConnect = async () => {
+	const handleConnect = async (accountId?: string) => {
 		setIsConnecting(true);
 		try {
-			const account = await requestAccess();
+			const account = await requestAccess(accountId);
 			const url = account?.verification?.externalVerificationRedirectURL;
 			if (!url) throw new Error("Clerk did not return a Google consent URL");
 			posthog.capture("calendar_connect_started");
@@ -243,10 +244,30 @@ function ConnectCalendar({
 					{connectionError.longMessage ?? connectionError.message}
 				</p>
 			) : null}
-			<Button onClick={handleConnect} disabled={isConnecting}>
-				{isConnecting ? <Spinner /> : null}
-				Connect Google Calendar
-			</Button>
+			{accounts.length > 1 ? (
+				<div className="ph-no-capture space-y-3">
+					<p className="font-semibold">Which account's calendar?</p>
+					{accounts.map((account) => (
+						<Button
+							key={account.id}
+							variant="outline"
+							className="flex max-w-full"
+							onClick={() => handleConnect(account.id)}
+							disabled={isConnecting}
+						>
+							<span className="truncate">{account.emailAddress}</span>
+						</Button>
+					))}
+				</div>
+			) : (
+				<Button
+					onClick={() => handleConnect(accounts[0]?.id)}
+					disabled={isConnecting}
+				>
+					{isConnecting ? <Spinner /> : null}
+					Connect Google Calendar
+				</Button>
+			)}
 		</div>
 	);
 }
