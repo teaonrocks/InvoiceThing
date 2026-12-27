@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
 	getOwnedInvoice,
 	requireClient,
@@ -13,6 +13,12 @@ import {
 function roundToIncrement(value: number, increment: number): number {
 	if (increment <= 0) return value;
 	return Math.round(value / increment) * increment;
+}
+
+// Older invoices may point to a client the invoice owner does not own
+async function getInvoiceClient(ctx: QueryCtx, invoice: Doc<"invoices">) {
+	const client = await ctx.db.get(invoice.clientId);
+	return client?.userId === invoice.userId ? client : null;
 }
 
 type InvoiceTotals = {
@@ -301,7 +307,7 @@ export const getByUser = query({
 		// Get client info and claim summary for each invoice
 		const invoicesWithClients = await Promise.all(
 			invoices.map(async (invoice) => {
-				const client = await ctx.db.get(invoice.clientId);
+				const client = await getInvoiceClient(ctx, invoice);
 				const claims = await ctx.db
 					.query("claims")
 					.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
@@ -330,7 +336,7 @@ export const get = query({
 		const invoice = await getOwnedInvoice(ctx, args.invoiceId);
 		if (!invoice) return null;
 
-		const client = await ctx.db.get(invoice.clientId);
+		const client = await getInvoiceClient(ctx, invoice);
 		const lineItems = await ctx.db
 			.query("lineItems")
 			.withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
@@ -431,10 +437,11 @@ export const update = mutation({
 	handler: async (ctx, args) => {
 		await requireUser(ctx, args.userId);
 		const invoice = await requireInvoice(ctx, args.invoiceId);
-		// The current client may have been deleted, so only check a new one.
-		if (args.clientId !== invoice.clientId) {
-			await requireClient(ctx, args.clientId);
-		}
+		// Keep invoices editable after their client is deleted.
+		const isDeletedClient =
+			args.clientId === invoice.clientId &&
+			(await ctx.db.get(args.clientId)) === null;
+		if (!isDeletedClient) await requireClient(ctx, args.clientId);
 
 		// Get user settings for rounding
 		const settings = await ctx.db

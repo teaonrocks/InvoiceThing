@@ -9,12 +9,11 @@ import {
 import appCss from "./globals.css?url";
 import "./globals.css";
 import { AppSidebar } from "@/components/app-sidebar";
+import { AuthGate } from "@/components/auth-gate";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
-import { useAppData } from "@/context/app-data-provider";
 import { LogoMark } from "@/components/logo";
-import { Spinner } from "@/components/ui/spinner";
 import { PostHogProvider } from "@posthog/react";
 import { SIDEBAR_HYDRATION_SCRIPT } from "@/lib/sidebar-state";
 
@@ -143,9 +142,7 @@ function RootLayout() {
 					}}
 				>
 					<Providers>
-						<AuthGate>
-							<AppShell />
-						</AuthGate>
+						<AppShell />
 						<Toaster />
 					</Providers>
 				</PostHogProvider>
@@ -171,48 +168,18 @@ function usesAppSidebar(pathname: string) {
 function AppShell() {
 	const { pathname } = useLocation();
 
-	if (usesAppSidebar(pathname)) {
-		return (
-			<AppSidebar>
-				<Outlet />
-			</AppSidebar>
-		);
-	}
+	const isProtected = usesAppSidebar(pathname);
 
-	return <Outlet />;
-}
-
-// Gate component that waits for Clerk and Convex user to be ready
-// This prevents flashing before user information is available
-function AuthGate({ children }: { children: React.ReactNode }) {
-	const { isClerkLoaded, isReady, clerkUser } = useAppData();
-
-	// Wait until Clerk is loaded
-	if (!isClerkLoaded) {
-		return <LoadingScreen />;
-	}
-
-	// If user is authenticated (has Clerk user), wait for Convex user to be ready
-	// If user is not authenticated, we can proceed immediately
-	if (clerkUser && !isReady) {
-		return <LoadingScreen />;
-	}
-
-	return <>{children}</>;
-}
-
-function LoadingScreen() {
 	return (
-		<div
-			role="status"
-			className="flex min-h-screen flex-col items-center justify-center gap-6"
-		>
-			<LogoMark className="size-16" />
-			<div className="animate-in fade-in delay-300 fill-mode-both">
-				<Spinner className="size-5 text-muted-foreground" />
-			</div>
-			<span className="sr-only">Loading Pare Invoice</span>
-		</div>
+		<AuthGate isProtected={isProtected}>
+			{isProtected ? (
+				<AppSidebar>
+					<Outlet />
+				</AppSidebar>
+			) : (
+				<Outlet />
+			)}
+		</AuthGate>
 	);
 }
 

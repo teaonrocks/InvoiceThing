@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
+import { RecordUnavailable } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import {
 	InvoiceFormPage,
@@ -356,6 +357,10 @@ function EditInvoicePage() {
 			branding,
 		],
 	);
+
+	if (invoice === null) {
+		return <RecordUnavailable record="invoice" backTo="/invoices" />;
+	}
 
 	if (!user || !currentUser || !invoice) {
 		return (

@@ -97,6 +97,11 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
    ```
 
 4. Save the template and ensure it is active
+5. Copy the template's **Issuer** URL and set it on Convex:
+
+   ```bash
+   pnpm convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-clerk-domain>
+   ```
 
 ### 6. Run the app locally
 
@@ -228,6 +233,7 @@ pnpm dev              # Run TanStack Start (Vite) in development mode
 pnpm build            # Create a production build
 pnpm start            # Serve the production build
 pnpm lint             # Run ESLint + TypeScript checks
+pnpm test             # Run the Convex access control tests
 pnpm convex dev       # Start Convex in dev mode
 pnpm convex deploy    # Deploy Convex backend
 ```
@@ -261,7 +267,7 @@ Routes are organized using TanStack Router's file-based routing system:
 - Double-check Clerk keys in `.env` (use `VITE_CLERK_PUBLISHABLE_KEY`)
 - Ensure the JWT template is named `convex`
 - Confirm the `aud` claim is `convex`
-- Confirm `CLERK_JWT_ISSUER_DOMAIN` is set on the Convex deployment. If the app stays on the loading screen after sign-in, Convex is not accepting the Clerk token
+- Confirm `CLERK_JWT_ISSUER_DOMAIN` is set on the Convex deployment. If the app says it couldn't confirm your login, Convex is not accepting the Clerk token
 
 ### Convex Connection Issues
 
