@@ -134,6 +134,7 @@ function MobileNavLink({
 	return (
 		<Link
 			to={to}
+			preload="intent"
 			aria-current={active ? "page" : undefined}
 			className={cn(
 				mobileNavItemClass,

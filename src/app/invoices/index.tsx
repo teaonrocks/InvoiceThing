@@ -5,7 +5,6 @@ import { useQuery, useMutation, useConvex } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Doc, Id } from "@/../convex/_generated/dataModel";
-import { pdf } from "@react-pdf/renderer";
 import {
 	Download,
 	Edit,
@@ -19,10 +18,10 @@ import {
 
 import { ColumnHeader } from "@/components/data-table/column-header";
 import { DataTable } from "@/components/data-table/data-table";
-import { InvoicePDF } from "@/components/invoice-pdf";
 import {
 	DownloadInvoicePDF,
-	downloadInvoicePdfById,
+	downloadInvoicePdf,
+	loadInvoicePdfBranding,
 	mapConvexInvoiceToDownload,
 	mapPreviewToDownloadInvoice,
 } from "@/components/download-invoice-pdf";
@@ -504,7 +503,7 @@ function InvoicesPage() {
 		async (invoice: InvoiceRow) => {
 			setDownloadingInvoiceId(invoice._id);
 			try {
-				await downloadInvoicePdfById(
+				await downloadInvoicePdf(
 					convex,
 					invoice._id,
 					settings?.paymentInstructions,
@@ -527,11 +526,15 @@ function InvoicesPage() {
 		if (!selectedIds.length) return;
 		setIsDownloading(true);
 		try {
+			const branding = currentUser
+				? await loadInvoicePdfBranding(convex, currentUser._id)
+				: undefined;
 			for (const invoiceId of selectedIds) {
-				await downloadInvoicePdfById(
+				await downloadInvoicePdf(
 					convex,
 					invoiceId,
 					settings?.paymentInstructions,
+					branding,
 				);
 			}
 			toast({
@@ -549,7 +552,13 @@ function InvoicesPage() {
 		} finally {
 			setIsDownloading(false);
 		}
-	}, [convex, selectedIds, toast, settings?.paymentInstructions]);
+	}, [
+		convex,
+		currentUser,
+		selectedIds,
+		toast,
+		settings?.paymentInstructions,
+	]);
 
 	useEffect(() => {
 		if (!previewInvoiceId) return;
