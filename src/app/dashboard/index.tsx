@@ -15,23 +15,6 @@ const DashboardCharts = lazy(() =>
 
 export const Route = createFileRoute("/dashboard/")({
 	ssr: true,
-	loader: async ({ context }) => {
-		const { getDashboardLoaderData, getRequestFromLoaderContext } =
-			await import("@/lib/server-data");
-		const request = getRequestFromLoaderContext(context);
-
-		if (process.env.NODE_ENV === "development" && typeof window === "undefined") {
-			console.log("[SSR Loader] Running on server");
-			console.log("[SSR Loader] Request available:", !!request);
-			console.log(
-				"[SSR Loader] CLERK_SECRET_KEY set:",
-				!!process.env.CLERK_SECRET_KEY,
-			);
-		}
-
-		if (!request) return null;
-		return getDashboardLoaderData(request);
-	},
 	component: DashboardPage,
 });
 
@@ -91,19 +74,8 @@ function isDashboardStats(stats: unknown): stats is DashboardStats {
 }
 
 function DashboardPage() {
-	// Try to get pre-fetched data from loader (for SSR)
-	const loaderData = Route.useLoaderData();
-
 	// Get data from context - this persists across navigation and uses Convex cache
-	const {
-		invoices: contextInvoices,
-		stats: contextStats,
-	} = useAppData();
-
-	// Prefer SSR loader data if available, otherwise use context data
-	// Context data persists across navigation and prevents loading flash
-	const stats = loaderData?.stats ?? contextStats;
-	const invoices = loaderData?.invoices ?? contextInvoices;
+	const { invoices, stats } = useAppData();
 	const invoiceList = invoices ?? [];
 
 	const displayStats = useMemo(() => {
