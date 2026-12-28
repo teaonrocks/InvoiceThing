@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useQuery, useMutation, useConvex } from "convex/react";
 import { usePostHog } from "@posthog/react";
@@ -132,7 +132,6 @@ export const Route = createFileRoute("/invoices/")({
 });
 
 function InvoicesPage() {
-	const navigate = useNavigate();
 	const { openReceiptSheet } = useMobileReceipt();
 	const isMobile = useIsMobile();
 	const { toast } = useToast();
@@ -366,7 +365,7 @@ function InvoicesPage() {
 		setPreviewInvoiceId(null);
 	}, []);
 
-	const handleRowPreview = useCallback((invoice: InvoiceRow) => {
+	const handleRowPreview = useCallback((invoice: Pick<InvoiceRow, "_id">) => {
 		setPreviewInvoiceId(invoice._id);
 		setIsPreviewOpen(true);
 	}, []);

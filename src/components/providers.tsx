@@ -19,12 +19,7 @@ if (!convexUrl) {
 	);
 }
 
-// Initialize Convex client with optimizations
-// - Set logLevel to "error" to reduce console noise in production
-// - Enable automatic reconnection for better reliability
-const convex = new ConvexReactClient(convexUrl, {
-	logLevel: import.meta.env.PROD ? "error" : "warn",
-});
+const convex = new ConvexReactClient(convexUrl);
 
 // Get Clerk publishable key from environment variables
 const clerkPubKey =
@@ -66,10 +61,6 @@ const afterSignInUrl =
 	import.meta.env.VITE_PUBLIC_CLERK_AFTER_SIGN_IN_URL ||
 	import.meta.env.VITE_CLERK_AFTER_SIGN_IN_URL ||
 	"/dashboard";
-const afterSignUpUrl =
-	import.meta.env.VITE_PUBLIC_CLERK_AFTER_SIGN_UP_URL ||
-	import.meta.env.VITE_CLERK_AFTER_SIGN_UP_URL ||
-	"/dashboard";
 
 export function Providers({ children }: { children: ReactNode }) {
 	return (
@@ -87,7 +78,6 @@ export function Providers({ children }: { children: ReactNode }) {
 						defaultTheme="system"
 						enableSystem
 						disableTransitionOnChange
-						suppressHydrationWarning
 					>
 						{children}
 					</ThemeProvider>

@@ -54,8 +54,10 @@ export type DownloadInvoiceData = {
 	}>;
 };
 
-type ConvexInvoice = DownloadInvoiceData & {
-	userId?: Id<"users">;
+type ConvexInvoice = Omit<
+	DownloadInvoiceData,
+	"client" | "lineItems" | "claims"
+> & {
 	client?: DownloadInvoiceData["client"] | null;
 	lineItems?: DownloadInvoiceData["lineItems"];
 	claims?: DownloadInvoiceData["claims"];

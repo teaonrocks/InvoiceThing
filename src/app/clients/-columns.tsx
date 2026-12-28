@@ -157,8 +157,8 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 											Delete client {row.original.name}?
 										</AlertDialogTitle>
 										<AlertDialogDescription>
-											This action is permanent and will remove the client and
-											any related records.
+											This action is permanent. Invoices for this client are kept
+											but will no longer show the client's details.
 										</AlertDialogDescription>
 									</AlertDialogHeader>
 									<AlertDialogFooter>
