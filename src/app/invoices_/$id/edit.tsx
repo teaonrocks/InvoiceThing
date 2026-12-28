@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
+import { RecordUnavailable } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import {
 	InvoiceFormPage,
@@ -23,7 +24,6 @@ import {
 import { ArrowLeft } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@clerk/clerk-react";
-import { useStoreUser } from "@/hooks/use-store-user";
 import { useToast } from "@/hooks/use-toast";
 import { useAppData } from "@/context/app-data-provider";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
@@ -37,7 +37,6 @@ function EditInvoicePage() {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
 	const { user } = useUser();
-	useStoreUser();
 	const { toast } = useToast();
 	const posthog = usePostHog();
 
@@ -356,6 +355,10 @@ function EditInvoicePage() {
 			branding,
 		],
 	);
+
+	if (invoice === null) {
+		return <RecordUnavailable record="invoice" backTo="/invoices" />;
+	}
 
 	if (!user || !currentUser || !invoice) {
 		return (

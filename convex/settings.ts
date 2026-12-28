@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
+import { requireFiles, requireUser } from "./access";
 
 // Get user settings (creates default if not exists)
 export const get = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -55,6 +57,8 @@ export const upsert = mutation({
 		clearLogo: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
+		await requireFiles(ctx, [args.logoStorageId]);
 		const existing = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -117,10 +121,31 @@ export const upsert = mutation({
 	},
 });
 
+/**
+ * Uses numbers under the current prefix. Until there are any, uses the number
+ * at the end of every invoice, so changing the prefix continues the sequence.
+ */
+function findHighestInvoiceNumber(invoiceNumbers: string[], prefix: string) {
+	const withPrefix = invoiceNumbers
+		.filter((value) => value.startsWith(`${prefix}-`))
+		.map((value) => value.slice(prefix.length + 1))
+		.filter((value) => /^\d+$/.test(value));
+	const candidates =
+		withPrefix.length > 0
+			? withPrefix
+			: invoiceNumbers.map((value) => value.split("-").at(-1) ?? "");
+
+	const numbers = candidates
+		.map((value) => parseInt(value, 10))
+		.filter(Number.isSafeInteger);
+	return numbers.length > 0 ? Math.max(...numbers) : null;
+}
+
 // Get next invoice number
 export const getNextInvoiceNumber = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -128,32 +153,19 @@ export const getNextInvoiceNumber = query({
 
 		const prefix = settings?.invoicePrefix ?? "INV";
 
-		// Get the latest invoice for this user
 		const invoices = await ctx.db
 			.query("invoices")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
-			.order("desc")
-			.take(1);
+			.collect();
 
-		if (invoices.length === 0) {
-			// No invoices yet, use start number
-			const startNumber = settings?.invoiceNumberStart ?? 1;
-			return `${prefix}-${String(startNumber).padStart(4, "0")}`;
-		}
-
-		// Extract number from last invoice and increment
-		const lastInvoice = invoices[0];
-		const parts = lastInvoice.invoiceNumber.split("-");
-		const lastNumberStr = parts[parts.length - 1] || "0";
-		const lastNumber = parseInt(lastNumberStr, 10);
-
-		// If parsing fails, start from the beginning
-		if (isNaN(lastNumber)) {
-			const startNumber = settings?.invoiceNumberStart ?? 1;
-			return `${prefix}-${String(startNumber).padStart(4, "0")}`;
-		}
-
-		const nextNumber = lastNumber + 1;
+		const lastNumber = findHighestInvoiceNumber(
+			invoices.map((invoice) => invoice.invoiceNumber),
+			prefix,
+		);
+		const nextNumber =
+			lastNumber === null
+				? (settings?.invoiceNumberStart ?? 1)
+				: lastNumber + 1;
 		return `${prefix}-${String(nextNumber).padStart(4, "0")}`;
 	},
 });

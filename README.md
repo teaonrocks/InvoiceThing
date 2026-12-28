@@ -89,15 +89,21 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
 
 1. In Clerk, go to **JWT Templates**
 2. Create a template named `convex`
-3. Add the claim:
+3. Add these claims. Convex rejects tokens without `aud`:
 
    ```json
    {
+   	"aud": "convex",
    	"userId": "{{user.id}}"
    }
    ```
 
 4. Save the template and ensure it is active
+5. Copy the template's **Issuer** URL and set it on Convex:
+
+   ```bash
+   pnpm convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-clerk-domain>
+   ```
 
 ### 6. Set up Google Calendar (optional)
 
@@ -243,7 +249,8 @@ invoicething/
 pnpm dev              # Run TanStack Start (Vite) in development mode
 pnpm build            # Create a production build
 pnpm start            # Serve the production build
-pnpm lint             # Run ESLint + TypeScript checks
+pnpm lint             # Run ESLint
+pnpm test             # Run the Convex backend tests
 pnpm convex dev       # Start Convex in dev mode
 pnpm convex deploy    # Deploy Convex backend
 ```
@@ -276,7 +283,8 @@ Routes are organized using TanStack Router's file-based routing system:
 
 - Double-check Clerk keys in `.env` (use `VITE_CLERK_PUBLISHABLE_KEY`)
 - Ensure the JWT template is named `convex`
-- Confirm the `userId` claim is present
+- Confirm the `aud` claim is `convex`
+- Confirm `CLERK_JWT_ISSUER_DOMAIN` is set on the Convex deployment. If the app says it couldn't confirm your login, Convex is not accepting the Clerk token
 
 ### Convex Connection Issues
 

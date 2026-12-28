@@ -12,7 +12,8 @@ import {
 	type InvoiceBranding,
 } from "@/lib/invoice-branding";
 import { fetchImageDataUrl } from "@/lib/image";
-import { useToast } from "@/hooks/use-toast";
+import { toast, useToast } from "@/hooks/use-toast";
+import { ToastAction } from "@/components/ui/toast";
 import type { InvoicePdfData } from "./invoice-pdf";
 import { usePostHog } from "@posthog/react";
 
@@ -53,8 +54,10 @@ export type DownloadInvoiceData = {
 	}>;
 };
 
-type ConvexInvoice = DownloadInvoiceData & {
-	userId?: Id<"users">;
+type ConvexInvoice = Omit<
+	DownloadInvoiceData,
+	"client" | "lineItems" | "claims"
+> & {
 	client?: DownloadInvoiceData["client"] | null;
 	lineItems?: DownloadInvoiceData["lineItems"];
 	claims?: DownloadInvoiceData["claims"];
@@ -144,12 +147,61 @@ export async function loadInvoicePdfBranding(
 	return buildInvoiceBranding(settings, logoUrl);
 }
 
+function saveFile(file: File) {
+	const url = URL.createObjectURL(file);
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = file.name;
+	document.body.appendChild(link);
+	link.click();
+	link.remove();
+	URL.revokeObjectURL(url);
+}
+
+function canShareFile(file: File) {
+	return (
+		window.matchMedia("(pointer: coarse)").matches &&
+		Boolean(navigator.canShare?.({ files: [file] }))
+	);
+}
+
+async function shareFile(file: File, isRetry = false) {
+	try {
+		await navigator.share({ files: [file] });
+	} catch (error) {
+		const name = error instanceof Error ? error.name : undefined;
+		if (name === "AbortError") return;
+		if (name !== "NotAllowedError" || isRetry) {
+			console.warn("Failed to share PDF, downloading instead:", error);
+			saveFile(file);
+			return;
+		}
+
+		// Browsers only open the share menu shortly after a tap, so a slow PDF needs a second one.
+		toast({
+			title: "Your PDF is ready",
+			duration: 30_000,
+			action: (
+				<ToastAction
+					altText="Share PDF"
+					onClick={() => void shareFile(file, true)}
+				>
+					Share
+				</ToastAction>
+			),
+		});
+	}
+}
+
 /** Pass `sharedBranding` when downloading several invoices to load it once. */
 export async function downloadInvoicePdf(
 	convex: ConvexReactClient,
 	invoiceId: Id<"invoices">,
 	paymentInstructions?: string,
-	sharedBranding?: InvoiceBranding,
+	{
+		sharedBranding,
+		share = true,
+	}: { sharedBranding?: InvoiceBranding; share?: boolean } = {},
 ): Promise<void> {
 	const full = await convex.query(api.invoices.get, { invoiceId });
 	if (!full?.client) {
@@ -200,22 +252,12 @@ export async function downloadInvoicePdf(
 		branding,
 	});
 
-	const triggerDownload = (blob: Blob) => {
-		const url = URL.createObjectURL(blob);
-		const link = document.createElement("a");
-		link.href = url;
-		link.download = `invoice-${data.invoiceNumber}.pdf`;
-		document.body.appendChild(link);
-		link.click();
-		link.remove();
-		URL.revokeObjectURL(url);
-	};
-
 	const { renderInvoicePdf } = await import("./render-invoice-pdf");
 	const hasReceiptImages = claimImageUrls.some(Boolean);
 
+	let blob: Blob;
 	try {
-		triggerDownload(await renderInvoicePdf(buildPdfData(true)));
+		blob = await renderInvoicePdf(buildPdfData(true));
 	} catch (error) {
 		if (!hasReceiptImages) {
 			throw error;
@@ -225,7 +267,16 @@ export async function downloadInvoicePdf(
 			"Failed to generate invoice PDF with receipt images, retrying without images:",
 			error,
 		);
-		triggerDownload(await renderInvoicePdf(buildPdfData(false)));
+		blob = await renderInvoicePdf(buildPdfData(false));
+	}
+
+	const file = new File([blob], `invoice-${data.invoiceNumber}.pdf`, {
+		type: "application/pdf",
+	});
+	if (share && canShareFile(file)) {
+		await shareFile(file);
+	} else {
+		saveFile(file);
 	}
 }
 

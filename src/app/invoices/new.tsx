@@ -128,14 +128,11 @@ function NewInvoicePage() {
 		}
 	}, [settings, issueDate, dueDate]);
 
-	// Update due date when issue date changes
-	useEffect(() => {
-		if (settings && issueDate) {
-			const due = new Date(issueDate);
-			due.setDate(due.getDate() + settings.dueDateDays);
-			setDueDate(due);
-		}
-	}, [issueDate, settings]);
+	// Clearing the due date makes the effect above work it out again
+	const handleIssueDateChange = (date: Date) => {
+		setIssueDate(date);
+		setDueDate(undefined);
+	};
 
 	const handleCreateClient = async () => {
 		if (!currentUser || !newClientName) {
@@ -476,7 +473,7 @@ function NewInvoicePage() {
 							invoiceNumber={invoiceNumber}
 							onInvoiceNumberChange={setInvoiceNumber}
 							issueDate={issueDate}
-							onIssueDateChange={setIssueDate}
+							onIssueDateChange={handleIssueDateChange}
 							dueDate={dueDate}
 							onDueDateChange={setDueDate}
 						/>

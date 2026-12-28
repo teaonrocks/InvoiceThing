@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
+import { useAppData } from "@/context/app-data-provider";
 import type { Doc, Id } from "@/../convex/_generated/dataModel";
 import {
 	Edit,
@@ -173,6 +174,7 @@ export function InvoicePreviewDialog({
 		Record<string, InvoicePreview>
 	>({});
 
+	const { currentUser } = useAppData();
 	const previewInvoice = useQuery(
 		api.invoices.get,
 		open && invoiceId ? { invoiceId } : "skip",
@@ -180,7 +182,7 @@ export function InvoicePreviewDialog({
 
 	const settings = useQuery(
 		api.settings.get,
-		previewInvoice?.userId ? { userId: previewInvoice.userId } : "skip",
+		currentUser ? { userId: currentUser._id } : "skip",
 	);
 
 	const normalizedPreview = useMemo(() => {
@@ -198,7 +200,7 @@ export function InvoicePreviewDialog({
 
 	const invoiceForPreview = useMemo(() => {
 		if (normalizedPreview) return normalizedPreview;
-		if (!invoiceId) return null;
+		if (!invoiceId || previewInvoice === null) return null;
 
 		const cached = previewCache[invoiceId];
 		if (cached) return cached;
@@ -207,7 +209,7 @@ export function InvoicePreviewDialog({
 		if (fallback) return normalizeFromList(fallback);
 
 		return null;
-	}, [normalizedPreview, invoiceId, previewCache, fallbackInvoices]);
+	}, [normalizedPreview, invoiceId, previewInvoice, previewCache, fallbackInvoices]);
 
 	const previewStatusOption = useMemo(() => {
 		if (!invoiceForPreview) return undefined;
@@ -559,7 +561,13 @@ export function InvoicePreviewDialog({
 							</>
 						) : (
 							<div className="flex h-40 items-center justify-center">
-								<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+								{previewInvoice === null ? (
+									<p className="text-muted-foreground">
+										This invoice isn't available.
+									</p>
+								) : (
+									<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+								)}
 							</div>
 						)}
 					</TooltipProvider>

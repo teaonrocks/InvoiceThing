@@ -23,7 +23,6 @@ import {
 	Plus,
 	Trash2,
 	CalendarIcon,
-	X,
 } from "lucide-react";
 import { ReceiptImagePicker } from "@/components/receipt-image-picker";
 import { cn } from "@/lib/utils";

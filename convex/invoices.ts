@@ -1,12 +1,28 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import type { MutationCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+	getOwnedInvoice,
+	requireClient,
+	requireFiles,
+	requireInvoice,
+	requireUser,
+} from "./access";
 
 // Utility function to round invoice total
 function roundToIncrement(value: number, increment: number): number {
 	if (increment <= 0) return value;
 	return Math.round(value / increment) * increment;
+}
+
+// Older invoices may point to a client the invoice owner does not own
+async function getInvoiceClient(
+	ctx: QueryCtx,
+	{ clientId, userId }: Pick<Doc<"invoices">, "clientId" | "userId">,
+) {
+	const client = await ctx.db.get(clientId);
+	return client?.userId === userId ? client : null;
 }
 
 type InvoiceTotals = {
@@ -16,40 +32,25 @@ type InvoiceTotals = {
 	total: number;
 };
 
-async function recalculateInvoiceTotals(
-	ctx: MutationCtx,
-	invoiceId: Id<"invoices">,
-	userId: Id<"users">,
-	taxRate?: number,
-): Promise<InvoiceTotals> {
-	const lineItems = await ctx.db
-		.query("lineItems")
-		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
-		.collect();
-
-	const claims = await ctx.db
-		.query("claims")
-		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
-		.collect();
-
-	const lineSubtotal = lineItems.reduce((sum, item) => sum + item.total, 0);
-	const claimsTotal = claims.reduce((sum, claim) => sum + claim.amount, 0);
-	const subtotal = lineSubtotal + claimsTotal;
-
-	const settings = await ctx.db
-		.query("settings")
-		.withIndex("by_user", (q) => q.eq("userId", userId))
-		.unique();
-
-	const effectiveTaxRate = taxRate ?? settings?.taxRate ?? 0;
-	const tax = subtotal * effectiveTaxRate;
+function calculateInvoiceTotals(
+	lineItems: { total: number }[],
+	claims: { amount: number }[],
+	taxRate: number,
+	settings: Doc<"settings"> | null,
+): InvoiceTotals {
+	const subtotal =
+		lineItems.reduce((sum, item) => sum + item.total, 0) +
+		claims.reduce((sum, claim) => sum + claim.amount, 0);
+	const tax = subtotal * taxRate;
 	const totalBeforeRounding = subtotal + tax;
 	let total = totalBeforeRounding;
 	let roundingAdjustment: number | undefined = undefined;
 
-	if (settings?.enableRounding && settings?.roundingIncrement) {
+	// Apply rounding if enabled
+	if (settings?.enableRounding && settings.roundingIncrement) {
 		total = roundToIncrement(total, settings.roundingIncrement);
 		roundingAdjustment = total - totalBeforeRounding;
+		// Only store if there's an actual adjustment
 		if (Math.abs(roundingAdjustment) < 0.001) {
 			roundingAdjustment = undefined;
 		}
@@ -62,14 +63,31 @@ async function patchInvoiceTotals(
 	ctx: MutationCtx,
 	invoiceId: Id<"invoices">,
 	userId: Id<"users">,
-	taxRate?: number,
 ) {
-	const totals = await recalculateInvoiceTotals(ctx, invoiceId, userId, taxRate);
+	const lineItems = await ctx.db
+		.query("lineItems")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
+
+	const claims = await ctx.db
+		.query("claims")
+		.withIndex("by_invoice", (q) => q.eq("invoiceId", invoiceId))
+		.collect();
+
+	const settings = await ctx.db
+		.query("settings")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.unique();
+
 	await ctx.db.patch(invoiceId, {
-		...totals,
+		...calculateInvoiceTotals(
+			lineItems,
+			claims,
+			settings?.taxRate ?? 0,
+			settings,
+		),
 		updatedAt: Date.now(),
 	});
-	return totals;
 }
 
 function normalizeDescription(description: string): string {
@@ -132,6 +150,7 @@ export const getLineItemHistoryByClient = query({
 		clientId: v.id("clients"),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const items = await ctx.db
 			.query("clientLineItemHistory")
 			.withIndex("by_user_client", (q) =>
@@ -178,49 +197,34 @@ export const create = mutation({
 		taxRate: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
+		await requireClient(ctx, args.clientId);
+		await requireFiles(
+			ctx,
+			(args.claims ?? []).map((claim) => claim.imageStorageId),
+		);
+
 		// Get user settings for rounding
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
 			.unique();
 
-		// Calculate totals from line items
-		let subtotal = 0;
-		const lineItems = args.lineItems.map((item, index) => {
-			const total = item.quantity * item.unitPrice;
-			subtotal += total;
-			return {
-				...item,
-				total,
-				order: index,
-			};
-		});
-
-		// Calculate claims total
-		let claimsTotal = 0;
-		const claims = (args.claims || []).map((claim, index) => {
-			claimsTotal += claim.amount;
-			return {
-				...claim,
-				order: index,
-			};
-		});
-
-		const taxRate = args.taxRate ?? 0;
-		const tax = (subtotal + claimsTotal) * taxRate;
-		const totalBeforeRounding = subtotal + claimsTotal + tax;
-		let total = totalBeforeRounding;
-		let roundingAdjustment: number | undefined = undefined;
-
-		// Apply rounding if enabled
-		if (settings?.enableRounding && settings?.roundingIncrement) {
-			total = roundToIncrement(total, settings.roundingIncrement);
-			roundingAdjustment = total - totalBeforeRounding;
-			// Only store if there's an actual adjustment
-			if (Math.abs(roundingAdjustment) < 0.001) {
-				roundingAdjustment = undefined;
-			}
-		}
+		const lineItems = args.lineItems.map((item, index) => ({
+			...item,
+			total: item.quantity * item.unitPrice,
+			order: index,
+		}));
+		const claims = (args.claims ?? []).map((claim, index) => ({
+			...claim,
+			order: index,
+		}));
+		const totals = calculateInvoiceTotals(
+			lineItems,
+			claims,
+			args.taxRate ?? 0,
+			settings,
+		);
 
 		// Create invoice
 		const invoiceId = await ctx.db.insert("invoices", {
@@ -230,10 +234,7 @@ export const create = mutation({
 			issueDate: args.issueDate,
 			dueDate: args.dueDate,
 			status: args.status,
-			subtotal: subtotal + claimsTotal,
-			tax,
-			roundingAdjustment,
-			total,
+			...totals,
 			notes: args.notes,
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
@@ -281,6 +282,7 @@ export const create = mutation({
 export const getByUser = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const invoices = await ctx.db
 			.query("invoices")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -290,7 +292,13 @@ export const getByUser = query({
 		const clientIds = [...new Set(invoices.map((invoice) => invoice.clientId))];
 		const clients = new Map(
 			await Promise.all(
-				clientIds.map(async (id) => [id, await ctx.db.get(id)] as const),
+				clientIds.map(
+					async (clientId) =>
+						[
+							clientId,
+							await getInvoiceClient(ctx, { clientId, userId: args.userId }),
+						] as const,
+				),
 			),
 		);
 
@@ -323,10 +331,10 @@ export const getByUser = query({
 export const get = query({
 	args: { invoiceId: v.id("invoices") },
 	handler: async (ctx, args) => {
-		const invoice = await ctx.db.get(args.invoiceId);
+		const invoice = await getOwnedInvoice(ctx, args.invoiceId);
 		if (!invoice) return null;
 
-		const client = await ctx.db.get(invoice.clientId);
+		const client = await getInvoiceClient(ctx, invoice);
 		const lineItems = await ctx.db
 			.query("lineItems")
 			.withIndex("by_invoice", (q) => q.eq("invoiceId", args.invoiceId))
@@ -362,6 +370,7 @@ export const updateStatus = mutation({
 		),
 	},
 	handler: async (ctx, args) => {
+		await requireInvoice(ctx, args.invoiceId);
 		await ctx.db.patch(args.invoiceId, {
 			status: args.status,
 			updatedAt: Date.now(),
@@ -385,6 +394,7 @@ export const updateStatusBulk = mutation({
 		}
 
 		for (const invoiceId of args.invoiceIds) {
+			await requireInvoice(ctx, invoiceId);
 			await ctx.db.patch(invoiceId, {
 				status: args.status,
 				updatedAt: Date.now(),
@@ -423,49 +433,39 @@ export const update = mutation({
 		taxRate: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
+		const invoice = await requireInvoice(ctx, args.invoiceId);
+		// Keep invoices editable after their client is deleted.
+		const isDeletedClient =
+			args.clientId === invoice.clientId &&
+			(await ctx.db.get(args.clientId)) === null;
+		if (!isDeletedClient) await requireClient(ctx, args.clientId);
+		await requireFiles(
+			ctx,
+			(args.claims ?? []).map((claim) => claim.imageStorageId),
+		);
+
 		// Get user settings for rounding
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
 			.unique();
 
-		// Calculate totals from line items
-		let lineSubtotal = 0;
-		const lineItems = args.lineItems.map((item, index) => {
-			const total = item.quantity * item.unitPrice;
-			lineSubtotal += total;
-			return {
-				...item,
-				total,
-				order: index,
-			};
-		});
-
-		let claimsTotal = 0;
-		const claims = (args.claims ?? []).map((claim, index) => {
-			claimsTotal += claim.amount;
-			return {
-				...claim,
-				order: index,
-			};
-		});
-
-		const subtotal = lineSubtotal + claimsTotal;
-		const taxRate = args.taxRate ?? 0;
-		const tax = subtotal * taxRate;
-		const totalBeforeRounding = subtotal + tax;
-		let total = totalBeforeRounding;
-		let roundingAdjustment: number | undefined = undefined;
-
-		// Apply rounding if enabled
-		if (settings?.enableRounding && settings?.roundingIncrement) {
-			total = roundToIncrement(total, settings.roundingIncrement);
-			roundingAdjustment = total - totalBeforeRounding;
-			// Only store if there's an actual adjustment
-			if (Math.abs(roundingAdjustment) < 0.001) {
-				roundingAdjustment = undefined;
-			}
-		}
+		const lineItems = args.lineItems.map((item, index) => ({
+			...item,
+			total: item.quantity * item.unitPrice,
+			order: index,
+		}));
+		const claims = (args.claims ?? []).map((claim, index) => ({
+			...claim,
+			order: index,
+		}));
+		const totals = calculateInvoiceTotals(
+			lineItems,
+			claims,
+			args.taxRate ?? 0,
+			settings,
+		);
 
 		// Update invoice
 		await ctx.db.patch(args.invoiceId, {
@@ -474,10 +474,7 @@ export const update = mutation({
 			invoiceNumber: args.invoiceNumber,
 			issueDate: args.issueDate,
 			dueDate: args.dueDate,
-			subtotal,
-			tax,
-			roundingAdjustment,
-			total,
+			...totals,
 			notes: args.notes,
 			updatedAt: Date.now(),
 		});
@@ -544,6 +541,7 @@ export const update = mutation({
 export const remove = mutation({
 	args: { invoiceId: v.id("invoices") },
 	handler: async (ctx, args) => {
+		await requireInvoice(ctx, args.invoiceId);
 		await deleteInvoiceWithRelations(ctx, args.invoiceId);
 	},
 });
@@ -556,6 +554,7 @@ export const removeMany = mutation({
 		}
 
 		for (const invoiceId of args.invoiceIds) {
+			await requireInvoice(ctx, invoiceId);
 			await deleteInvoiceWithRelations(ctx, invoiceId);
 		}
 	},
@@ -596,10 +595,8 @@ export const addClaimToInvoice = mutation({
 		imageStorageId: v.optional(v.id("_storage")),
 	},
 	handler: async (ctx, args) => {
-		const invoice = await ctx.db.get(args.invoiceId);
-		if (!invoice) {
-			throw new Error("Invoice not found");
-		}
+		const invoice = await requireInvoice(ctx, args.invoiceId);
+		await requireFiles(ctx, [args.imageStorageId]);
 
 		const existingClaims = await ctx.db
 			.query("claims")
@@ -630,6 +627,7 @@ export const addClaimToInvoice = mutation({
 export const getStats = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const invoices = await ctx.db
 			.query("invoices")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))

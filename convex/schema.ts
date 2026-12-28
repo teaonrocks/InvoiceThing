@@ -11,6 +11,12 @@ export default defineSchema({
 		createdAt: v.number(),
 	}).index("by_clerk_id", ["clerkId"]),
 
+	// Owner of each uploaded receipt or logo. Older files have no record here.
+	files: defineTable({
+		userId: v.id("users"),
+		storageId: v.id("_storage"),
+	}).index("by_storage_id", ["storageId"]),
+
 	// Clients table
 	clients: defineTable({
 		userId: v.id("users"),
@@ -83,7 +89,9 @@ export default defineSchema({
 		date: v.number(), // Timestamp of when the expense occurred
 		order: v.number(), // For ordering claims
 		imageStorageId: v.optional(v.id("_storage")), // Optional receipt image
-	}).index("by_invoice", ["invoiceId"]),
+	})
+		.index("by_invoice", ["invoiceId"])
+		.index("by_image", ["imageStorageId"]),
 
 	// User settings table
 	settings: defineTable({
@@ -104,5 +112,7 @@ export default defineSchema({
 		),
 		createdAt: v.number(),
 		updatedAt: v.number(),
-	}).index("by_user", ["userId"]),
+	})
+		.index("by_user", ["userId"])
+		.index("by_logo", ["logoStorageId"]),
 });

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
-import { PageHeader } from "@/components/page";
+import { PageHeader, RecordUnavailable } from "@/components/page";
 import {
 	Dialog,
 	DialogContent,
@@ -142,6 +142,10 @@ function ClientDetailPage() {
 			setIsDeleting(false);
 			setShowDeleteDialog(false);
 		}
+	}
+
+	if (client === null && !isDeleting) {
+		return <RecordUnavailable record="client" backTo="/clients" />;
 	}
 
 	if (!client) {

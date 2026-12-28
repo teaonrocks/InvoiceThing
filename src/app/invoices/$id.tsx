@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
+import { RecordUnavailable } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { InvoiceStatusSelect } from "@/components/invoice-status-select";
 import type { InvoiceStatus } from "@/components/invoice-status-badge";
@@ -143,12 +144,16 @@ function InvoiceDetailPage() {
 				status: invoice.status,
 				total: invoice.total,
 			});
-			navigate({ to: "/invoices" });
+			await navigate({ to: "/invoices" });
 		} finally {
 			setIsDeleting(false);
 			setDeleteOpen(false);
 		}
 	};
+
+	if (invoice === null && !isDeleting) {
+		return <RecordUnavailable record="invoice" backTo="/invoices" />;
+	}
 
 	if (!invoice || !branding || !previewData) {
 		return <InvoiceDetailSkeleton />;
