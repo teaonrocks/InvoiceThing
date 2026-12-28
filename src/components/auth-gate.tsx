@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppData } from "@/context/app-data-provider";
 import { useStoreUser } from "@/hooks/use-store-user";
+import { cn } from "@/lib/utils";
 
 /**
  * Waits for Clerk and the Convex user, and keeps signed-out visitors away from
@@ -29,13 +30,14 @@ export function AuthGate({
 
 	if (isReady && userId && openedFor !== userId) setOpenedFor(userId);
 
-	if (!isClerkLoaded) return <LoadingScreen />;
-
 	if (!userId) {
-		return isProtected ? (
+		if (!isProtected) {
+			return <PublicPage isWaiting={!isClerkLoaded}>{children}</PublicPage>;
+		}
+		return isClerkLoaded ? (
 			<Navigate to="/sign-in/$" params={{ _splat: "" }} replace />
 		) : (
-			<>{children}</>
+			<LoadingScreen />
 		);
 	}
 
@@ -54,6 +56,31 @@ export function AuthGate({
 				{children}
 			</div>
 			<AuthCover open={!isReady}>{status}</AuthCover>
+		</>
+	);
+}
+
+/**
+ * Shows the page before Clerk loads, so the server can render it. Visitors who
+ * look signed in get the loading screen instead, as they are about to leave.
+ */
+function PublicPage({
+	isWaiting,
+	children,
+}: {
+	isWaiting: boolean;
+	children: ReactNode;
+}) {
+	return (
+		<>
+			<div className={cn("contents", isWaiting && "in-data-signed-in:hidden")}>
+				{children}
+			</div>
+			{isWaiting ? (
+				<div className="hidden in-data-signed-in:block">
+					<LoadingScreen />
+				</div>
+			) : null}
 		</>
 	);
 }
