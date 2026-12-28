@@ -236,7 +236,11 @@ function ConnectCalendar({
 				<h2 className="text-xl font-semibold">Create invoices from events</h2>
 				<p className="text-muted-foreground">
 					Connect Google Calendar to turn an event into a draft invoice. Access
-					is read-only, so your calendar won't be changed.
+					is read-only, so your calendar won't be changed. See the{" "}
+					<Link to="/privacy" className="underline underline-offset-4">
+						privacy policy
+					</Link>
+					.
 				</p>
 			</div>
 			{connectionError ? (
