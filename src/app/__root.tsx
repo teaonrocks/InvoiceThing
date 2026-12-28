@@ -15,7 +15,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/logo";
 import { PostHogProvider } from "@posthog/react";
-import { getClerkOrigin } from "@/lib/clerk-key";
+import { getClerkOrigin } from "@/lib/clerk-config";
 import { SIDEBAR_HYDRATION_SCRIPT } from "@/lib/sidebar-state";
 
 export const Route = createRootRoute({
@@ -95,19 +95,15 @@ export const Route = createRootRoute({
 						]
 					: []),
 				// Clerk's script and its API calls use separate connections
-				...(clerkOrigin
-					? [
-							{
-								rel: "preconnect",
-								href: clerkOrigin,
-								crossOrigin: "anonymous" as const,
-							},
-							{
-								rel: "preconnect",
-								href: clerkOrigin,
-							},
-						]
-					: []),
+				{
+					rel: "preconnect",
+					href: clerkOrigin,
+					crossOrigin: "anonymous",
+				},
+				{
+					rel: "preconnect",
+					href: clerkOrigin,
+				},
 			],
 		};
 	},
