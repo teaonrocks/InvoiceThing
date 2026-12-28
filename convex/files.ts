@@ -6,6 +6,7 @@ import {
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { getFileRecord, getSignedInUser, ownsFile } from "./access";
 
@@ -51,12 +52,28 @@ export const getFileUrl = query({
 	},
 });
 
-// Delete file from storage
-export const deleteFile = internalMutation({
-	args: { storageId: v.id("_storage") },
-	handler: async (ctx, args) => {
-		const file = await getFileRecord(ctx, args.storageId);
+/** Deletes the files that no expense or logo uses any more. */
+export async function deleteUnusedFiles(
+	ctx: MutationCtx,
+	storageIds: (Id<"_storage"> | undefined)[],
+) {
+	for (const storageId of new Set(storageIds)) {
+		if (!storageId || (await isFileUsed(ctx, storageId))) continue;
+
+		const file = await getFileRecord(ctx, storageId);
 		if (file) await ctx.db.delete(file._id);
-		await ctx.storage.delete(args.storageId);
-	},
-});
+		if (await ctx.db.system.get(storageId)) await ctx.storage.delete(storageId);
+	}
+}
+
+async function isFileUsed(ctx: MutationCtx, storageId: Id<"_storage">) {
+	const claim = await ctx.db
+		.query("claims")
+		.withIndex("by_image", (q) => q.eq("imageStorageId", storageId))
+		.first();
+	const settings = await ctx.db
+		.query("settings")
+		.withIndex("by_logo", (q) => q.eq("logoStorageId", storageId))
+		.first();
+	return claim !== null || settings !== null;
+}
