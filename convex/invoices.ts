@@ -8,6 +8,7 @@ import {
 	requireFiles,
 	requireInvoice,
 	requireUser,
+	resolveUserId,
 } from "./access";
 
 // Utility function to round invoice total
@@ -301,14 +302,15 @@ export const create = mutation({
 	},
 });
 
-// Get all invoices for a user
+// Get all invoices for the caller. Leave out userId to skip looking it up first.
 export const getByUser = query({
-	args: { userId: v.id("users") },
+	args: { userId: v.optional(v.id("users")) },
 	handler: async (ctx, args) => {
-		await requireUser(ctx, args.userId);
+		const userId = await resolveUserId(ctx, args.userId);
+		if (!userId) return [];
 		const invoices = await ctx.db
 			.query("invoices")
-			.withIndex("by_user", (q) => q.eq("userId", args.userId))
+			.withIndex("by_user", (q) => q.eq("userId", userId))
 			.order("desc")
 			.collect();
 
@@ -319,7 +321,7 @@ export const getByUser = query({
 					async (clientId) =>
 						[
 							clientId,
-							await getInvoiceClient(ctx, { clientId, userId: args.userId }),
+							await getInvoiceClient(ctx, { clientId, userId }),
 						] as const,
 				),
 			),

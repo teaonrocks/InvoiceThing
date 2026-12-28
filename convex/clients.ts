@@ -1,6 +1,11 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { getOwnedClient, requireClient, requireUser } from "./access";
+import {
+	getOwnedClient,
+	requireClient,
+	requireUser,
+	resolveUserId,
+} from "./access";
 
 function normalizeField(value: string | undefined | null) {
 	const trimmed = value?.trim();
@@ -49,14 +54,15 @@ export const create = mutation({
 	},
 });
 
-// Get all clients for a user
+// Get all clients for the caller. Leave out userId to skip looking it up first.
 export const getByUser = query({
-	args: { userId: v.id("users") },
+	args: { userId: v.optional(v.id("users")) },
 	handler: async (ctx, args) => {
-		await requireUser(ctx, args.userId);
+		const userId = await resolveUserId(ctx, args.userId);
+		if (!userId) return [];
 		return await ctx.db
 			.query("clients")
-			.withIndex("by_user", (q) => q.eq("userId", args.userId))
+			.withIndex("by_user", (q) => q.eq("userId", userId))
 			.collect();
 	},
 });

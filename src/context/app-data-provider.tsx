@@ -25,28 +25,25 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 	const { user, isLoaded } = useUser();
 	const { isAuthenticated } = useConvexAuth();
 
+	const canQuery = isAuthenticated && user?.id;
+
 	const currentUser = useQuery(
 		api.users.getCurrentUser,
-		isAuthenticated && user?.id ? { clerkId: user.id } : "skip"
+		canQuery ? { clerkId: user.id } : "skip"
 	);
 
-	const invoices = useQuery(
-		api.invoices.getByUser,
-		currentUser?._id ? { userId: currentUser._id } : "skip"
-	);
-
-	const clients = useQuery(
-		api.clients.getByUser,
-		currentUser?._id ? { userId: currentUser._id } : "skip"
-	);
+	// The server knows who is asking, so these load alongside the user.
+	const invoices = useQuery(api.invoices.getByUser, canQuery ? {} : "skip");
+	const clients = useQuery(api.clients.getByUser, canQuery ? {} : "skip");
 
 	const value = useMemo<AppDataContextValue>(
 		() => ({
 			clerkUser: user ?? null,
 			isClerkLoaded: isLoaded,
 			currentUser: currentUser ?? undefined,
-			invoices: invoices ?? undefined,
-			clients: clients ?? undefined,
+			// Hold these back until the user is confirmed after an account switch.
+			invoices: currentUser ? invoices : undefined,
+			clients: currentUser ? clients : undefined,
 			isReady: Boolean(currentUser?._id),
 		}),
 		[clients, currentUser, invoices, isLoaded, user]
