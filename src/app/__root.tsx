@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/logo";
 import { PostHogProvider } from "@posthog/react";
 import { SIDEBAR_HYDRATION_SCRIPT } from "@/lib/sidebar-state";
+import { SIGNED_IN_HINT_SCRIPT } from "@/lib/signed-in-hint";
 
 export const Route = createRootRoute({
 	head: () => {
@@ -129,6 +130,7 @@ function RootLayout() {
 				<script
 					dangerouslySetInnerHTML={{ __html: SIDEBAR_HYDRATION_SCRIPT }}
 				/>
+				<script dangerouslySetInnerHTML={{ __html: SIGNED_IN_HINT_SCRIPT }} />
 			</head>
 			<body>
 				<PostHogProvider
