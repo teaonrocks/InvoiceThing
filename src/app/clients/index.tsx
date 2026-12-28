@@ -176,7 +176,6 @@ function ClientsPage() {
 			try {
 				await deleteClient({ clientId: client._id });
 				posthog.capture("client_deleted", {
-					client_id: client._id,
 					source: "clients_list",
 				});
 				setSelectedClients((current) =>

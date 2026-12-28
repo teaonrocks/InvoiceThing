@@ -229,7 +229,6 @@ function SettingsPage() {
 				});
 
 				posthog.capture("settings_saved", {
-					tax_rate: taxRate,
 					due_date_days: dueDateDays,
 					enable_rounding: enableRounding,
 					has_logo: Boolean(logoStorageId) && !clearLogo,

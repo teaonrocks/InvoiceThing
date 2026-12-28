@@ -302,8 +302,6 @@ function EditInvoicePage() {
 			})
 
 			posthog.capture("invoice_updated", {
-				invoice_id: id,
-				invoice_number: invoiceNumber,
 				line_item_count: lineItems.length,
 				has_claims: claims.length > 0,
 				claim_count: claims.length,
