@@ -232,8 +232,8 @@ invoicething/
 pnpm dev              # Run TanStack Start (Vite) in development mode
 pnpm build            # Create a production build
 pnpm start            # Serve the production build
-pnpm lint             # Run ESLint + TypeScript checks
-pnpm test             # Run the Convex access control tests
+pnpm lint             # Run ESLint
+pnpm test             # Run the Convex backend tests
 pnpm convex dev       # Start Convex in dev mode
 pnpm convex deploy    # Deploy Convex backend
 ```

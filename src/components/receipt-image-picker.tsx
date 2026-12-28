@@ -157,7 +157,7 @@ function ReceiptPickerButton({
 	id: string;
 	label: string;
 	icon: typeof Camera;
-	capture?: string;
+	capture?: "user" | "environment";
 	disabled?: boolean;
 	onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
 	variant?: "outline" | "default";
