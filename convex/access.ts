@@ -21,6 +21,18 @@ export async function requireUser(ctx: Ctx, userId: Id<"users">) {
 }
 
 /**
+ * The caller's user ID, or null if they have no user record yet. Throws if
+ * `userId` is given and belongs to someone else.
+ */
+export async function resolveUserId(ctx: Ctx, userId?: Id<"users">) {
+	if (userId) {
+		await requireUser(ctx, userId);
+		return userId;
+	}
+	return (await getSignedInUser(ctx))?._id ?? null;
+}
+
+/**
  * Returns the client if the caller owns it. Missing and forbidden records both
  * return null, so callers cannot tell which IDs exist.
  */

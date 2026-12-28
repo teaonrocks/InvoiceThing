@@ -181,6 +181,24 @@ describe.each([
 	});
 });
 
+test("lists show only the caller's records when no user is given", async () => {
+	const { t, owner, other } = await setup();
+	const list = async (caller: Caller) => ({
+		invoices: (await caller.query(api.invoices.getByUser, {})).map((i) => i._id),
+		clients: (await caller.query(api.clients.getByUser, {})).map((c) => c._id),
+	});
+
+	for (const { as, invoiceId, clientId } of [owner, other]) {
+		expect(await list(as)).toEqual({
+			invoices: [invoiceId],
+			clients: [clientId],
+		});
+	}
+	const nothing = { invoices: [], clients: [] };
+	expect(await list(t)).toEqual(nothing);
+	expect(await list(t.withIdentity({ subject: "unknown" }))).toEqual(nothing);
+});
+
 test("someone else's client cannot be linked to your invoice", async () => {
 	const { t, owner, other } = await setup();
 	const before = await readDatabase(t);
