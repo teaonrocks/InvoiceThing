@@ -45,6 +45,23 @@ export default defineConfig({
 		// Nitro plugin for optimized deployment and better SSR support
 		nitroV2Plugin({
 			preset: "vercel", // Optimize for Vercel deployment
+			vercel: {
+				config: {
+					routes: [
+						// Built file names change with their contents. "hit" limits this
+						// to files that exist, so a missing one is never cached. Nitro
+						// adds redirect and header rules after it, so they need care.
+						{ handle: "hit" },
+						{
+							src: "/assets/(.*)",
+							headers: {
+								"cache-control": "public, max-age=31536000, immutable",
+							},
+							continue: true,
+						},
+					],
+				},
+			},
 			routeRules: {
 				"/ingest/static/**": {
 					proxy: "https://us-assets.i.posthog.com/static/**",
