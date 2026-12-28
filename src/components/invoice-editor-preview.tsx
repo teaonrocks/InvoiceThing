@@ -11,7 +11,10 @@ import {
 	getInvoiceTextColors,
 	INVOICE_LOGO_MAX_WIDTH,
 } from "@/lib/invoice-branding";
-import { useInvoiceBrandingFont } from "@/hooks/use-invoice-branding-font";
+import {
+	useInvoiceBrandingFont,
+	useInvoiceNumberFont,
+} from "@/hooks/use-invoice-branding-font";
 import { ModernInvoicePreview } from "@/components/invoice-preview-modern";
 import { InvoiceLogoImage } from "@/components/invoice-logo-image";
 import type {
@@ -283,6 +286,7 @@ function ClassicInvoicePreview({
 	data: InvoiceEditorPreviewData;
 	branding: InvoiceBranding;
 }) {
+	useInvoiceNumberFont();
 	const accentColor = branding.accentColor ?? DEFAULT_INVOICE_ACCENT_COLOR;
 	const secondaryColor =
 		branding.secondaryColor ?? DEFAULT_INVOICE_SECONDARY_COLOR;

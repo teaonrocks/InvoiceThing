@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { ConvexClerkProvider } from "@/components/convex-clerk-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppDataProvider } from "@/context/app-data-provider";
+import { clerkDomain, clerkPubKey } from "@/lib/clerk-config";
 
 // Get Convex URL from environment variables
 // Vite uses VITE_ prefix, but we support multiple naming conventions
@@ -21,32 +22,11 @@ if (!convexUrl) {
 
 const convex = new ConvexReactClient(convexUrl);
 
-// Get Clerk publishable key from environment variables
-const clerkPubKey =
-	import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ||
-	import.meta.env.VITE_PUBLIC_CLERK_PUBLISHABLE_KEY ||
-	import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ||
-	"";
-
 if (!clerkPubKey) {
 	throw new Error(
 		"Missing Clerk publishable key. Please set VITE_CLERK_PUBLISHABLE_KEY, VITE_PUBLIC_CLERK_PUBLISHABLE_KEY, or NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY in your environment variables."
 	);
 }
-
-// Get Clerk domain from environment variables (optional, for custom domains)
-// If not set, Clerk will use the default CDN from the publishable key
-// Domain should be just the domain name (e.g., "clerk.invoicething.archerchua.com")
-// not a full URL
-const clerkDomainRaw =
-	import.meta.env.VITE_PUBLIC_CLERK_DOMAIN ||
-	import.meta.env.VITE_CLERK_DOMAIN ||
-	undefined;
-
-// Extract domain from URL if a full URL was provided
-const clerkDomain = clerkDomainRaw
-	? clerkDomainRaw.replace(/^https?:\/\//, "").split("/")[0]
-	: undefined;
 
 // Get Clerk URLs from environment variables (optional, defaults provided)
 const signInUrl =
