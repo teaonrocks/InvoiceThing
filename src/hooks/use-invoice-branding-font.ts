@@ -1,6 +1,21 @@
 import { useLayoutEffect, useRef } from "react";
 import { getInvoiceFont } from "@/lib/invoice-branding";
 
+const NUMBER_FONT_LINK_ID = "invoice-number-font";
+
+/** Loads DM Mono, which the Classic design uses for numbers. */
+export function useInvoiceNumberFont() {
+	useLayoutEffect(() => {
+		if (document.getElementById(NUMBER_FONT_LINK_ID)) return;
+		const link = document.createElement("link");
+		link.id = NUMBER_FONT_LINK_ID;
+		link.rel = "stylesheet";
+		link.href =
+			"https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap";
+		document.head.appendChild(link);
+	}, []);
+}
+
 export function useInvoiceBrandingFont(fontKey?: string) {
 	const font = getInvoiceFont(fontKey);
 	const linkRef = useRef<HTMLLinkElement | null>(null);

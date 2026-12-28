@@ -4,6 +4,7 @@ import { ReactNode } from "react";
 import { ConvexClerkProvider } from "@/components/convex-clerk-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppDataProvider } from "@/context/app-data-provider";
+import { clerkPubKey } from "@/lib/clerk-key";
 
 // Get Convex URL from environment variables
 // Vite uses VITE_ prefix, but we support multiple naming conventions
@@ -25,13 +26,6 @@ if (!convexUrl) {
 const convex = new ConvexReactClient(convexUrl, {
 	logLevel: import.meta.env.PROD ? "error" : "warn",
 });
-
-// Get Clerk publishable key from environment variables
-const clerkPubKey =
-	import.meta.env.VITE_CLERK_PUBLISHABLE_KEY ||
-	import.meta.env.VITE_PUBLIC_CLERK_PUBLISHABLE_KEY ||
-	import.meta.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ||
-	"";
 
 if (!clerkPubKey) {
 	throw new Error(

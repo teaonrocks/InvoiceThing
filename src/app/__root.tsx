@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/logo";
 import { PostHogProvider } from "@posthog/react";
+import { getClerkOrigin } from "@/lib/clerk-key";
 import { SIDEBAR_HYDRATION_SCRIPT } from "@/lib/sidebar-state";
 
 export const Route = createRootRoute({
@@ -50,6 +51,8 @@ export const Route = createRootRoute({
 			}
 		}
 
+		const clerkOrigin = getClerkOrigin();
+
 		return {
 			meta: [
 				{ charSet: "utf-8" },
@@ -78,10 +81,6 @@ export const Route = createRootRoute({
 					href: "https://fonts.gstatic.com",
 					crossOrigin: "anonymous",
 				},
-				{
-					rel: "stylesheet",
-					href: "https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap",
-				},
 				// Preconnect to Convex for faster API calls
 				...(convexDomain
 					? [
@@ -95,15 +94,20 @@ export const Route = createRootRoute({
 							},
 						]
 					: []),
-				// Preconnect to Clerk CDN
-				{
-					rel: "preconnect",
-					href: "https://cdn.clerk.com",
-				},
-				{
-					rel: "dns-prefetch",
-					href: "https://cdn.clerk.com",
-				},
+				// Clerk's script and its API calls use separate connections
+				...(clerkOrigin
+					? [
+							{
+								rel: "preconnect",
+								href: clerkOrigin,
+								crossOrigin: "anonymous" as const,
+							},
+							{
+								rel: "preconnect",
+								href: clerkOrigin,
+							},
+						]
+					: []),
 			],
 		};
 	},
