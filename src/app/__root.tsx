@@ -156,6 +156,7 @@ const SIDEBAR_ROUTE_PREFIXES = [
 	"/dashboard",
 	"/clients",
 	"/invoices",
+	"/calendar",
 	"/settings",
 ] as const;
 

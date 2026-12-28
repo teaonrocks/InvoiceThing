@@ -13,6 +13,7 @@
     "backfill:line-item-history": "convex run migrations/backfillClientLineItemHistory:backfillClientLineItemHistory"
   },
   "dependencies": {
+    "@clerk/backend": "^2.36.0",
     "@clerk/clerk-react": "^5.24.2",
     "@posthog/react": "^1.9.1",
     "@radix-ui/react-alert-dialog": "^1.1.15",
@@ -46,7 +47,8 @@
     "react-day-picker": "^9.11.0",
     "react-dom": "19.1.0",
     "recharts": "^2.15.4",
-    "tailwind-merge": "^3.3.1"
+    "tailwind-merge": "^3.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",

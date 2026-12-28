@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ClerkUserButton } from "@/components/clerk-user-button";
 import {
+	CalendarDays,
 	LayoutDashboard,
 	Users,
 	FileText,
@@ -31,6 +32,7 @@ const navItems = [
 	{ label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
 	{ label: "Clients", href: "/clients", icon: Users },
 	{ label: "Invoices", href: "/invoices", icon: FileText },
+	{ label: "Calendar", href: "/calendar", icon: CalendarDays },
 ] as const;
 
 export function AppSidebar({ children }: { children: React.ReactNode }) {

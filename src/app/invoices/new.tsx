@@ -1,5 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import {
+	Link,
+	createFileRoute,
+	useLocation,
+	useNavigate,
+} from "@tanstack/react-router";
 import { useUser } from "@clerk/clerk-react";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "@posthog/react";
@@ -31,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import { ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { useAppData } from "@/context/app-data-provider";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
@@ -44,6 +50,13 @@ export const Route = createFileRoute("/invoices/new")({
 function NewInvoicePage() {
 	const navigate = useNavigate();
 	const { user } = useUser();
+	const savedCalendarInvoice = useLocation({
+		select: (location) => location.state.calendarInvoice,
+	});
+	const calendarInvoice =
+		savedCalendarInvoice?.clerkUserId === user?.id
+			? savedCalendarInvoice
+			: undefined;
 	const { toast } = useToast();
 	const posthog = usePostHog();
 
@@ -61,13 +74,20 @@ function NewInvoicePage() {
 	const { uploadReceipt } = useReceiptUpload();
 	const branding = useInvoiceSettingsBranding(currentUser?._id);
 
-	const [selectedClientId, setSelectedClientId] = useState("");
+	const [selectedClientId, setSelectedClientId] = useState<string>(
+		calendarInvoice?.clientId ?? "",
+	);
 	const [invoiceNumber, setInvoiceNumber] = useState("");
 	const [issueDate, setIssueDate] = useState<Date>(new Date());
 	const [dueDate, setDueDate] = useState<Date | undefined>();
 	const [notes, setNotes] = useState("");
 	const [lineItems, setLineItems] = useState<InvoiceFormLineItem[]>([
-		{ id: "1", description: "", quantity: 1, rate: 0 },
+		{
+			id: "1",
+			description: calendarInvoice?.description ?? "",
+			quantity: calendarInvoice?.quantity ?? 1,
+			rate: 0,
+		},
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -348,6 +368,7 @@ function NewInvoicePage() {
 				claim_count: claims.length,
 				has_notes: Boolean(notes),
 				tax_rate: settings?.taxRate ?? 0,
+				source: calendarInvoice ? "calendar" : "manual",
 			});
 
 			navigate({ to: "/invoices/$id", params: { id: invoiceId } });
@@ -430,7 +451,16 @@ function NewInvoicePage() {
 				onSubmit={handleSubmit}
 				preview={<InvoiceEditorPreview data={previewData} />}
 				controls={
-					<>
+					<div
+						className={cn("space-y-8", calendarInvoice && "ph-no-capture")}
+					>
+						{calendarInvoice ? (
+							<p className="px-1 text-sm text-muted-foreground">
+								{calendarInvoice.unit
+									? `Filled in from your calendar, with the quantity in ${calendarInvoice.unit}. Check the details and add your rate.`
+									: "Filled in from your calendar. The event has no duration, so set the quantity and add your rate."}
+							</p>
+						) : null}
 						<InvoiceDetailsFields
 							clients={clients}
 							selectedClientId={selectedClientId}
@@ -472,7 +502,7 @@ function NewInvoicePage() {
 							submitLabel="Create invoice"
 							isSubmitting={isSubmitting}
 						/>
-					</>
+					</div>
 				}
 			/>
 

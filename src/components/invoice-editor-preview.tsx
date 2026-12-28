@@ -261,7 +261,7 @@ export function InvoiceEditorPreview({
 	useInvoiceBrandingFont(branding.fontKey);
 
 	return (
-		<div className="flex h-full min-h-[28rem] flex-col lg:min-h-0">
+		<div className="ph-no-capture flex h-full min-h-[28rem] flex-col lg:min-h-0">
 			{showLabel ? (
 				<p className="mb-3 hidden shrink-0 px-1 font-semibold text-muted-foreground md:block">
 					Preview
