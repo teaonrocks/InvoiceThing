@@ -237,11 +237,15 @@ export async function downloadInvoicePdf(
 		share = true,
 	}: { sharedBranding?: InvoiceBranding; share?: boolean } = {},
 ): Promise<void> {
-	const [{ data, branding, claimImageUrls }, { renderInvoicePdf }] =
-		await Promise.all([
-			loadInvoicePdfData(convex, invoiceId, sharedBranding),
-			import("./render-invoice-pdf"),
-		]);
+	const library = import("./render-invoice-pdf");
+	// Reported below, once the data has loaded and a retry cannot overlap it.
+	library.catch(() => {});
+	const { data, branding, claimImageUrls } = await loadInvoicePdfData(
+		convex,
+		invoiceId,
+		sharedBranding,
+	);
+	const { renderInvoicePdf } = await library;
 
 	const buildPdfData = (includeReceiptImages: boolean): InvoicePdfData => ({
 		invoiceNumber: data.invoiceNumber,
