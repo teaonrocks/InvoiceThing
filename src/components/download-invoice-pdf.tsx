@@ -193,6 +193,42 @@ async function shareFile(file: File, isRetry = false) {
 	}
 }
 
+async function loadClaimImage(
+	convex: ConvexReactClient,
+	storageId: Id<"_storage"> | undefined,
+) {
+	if (!storageId) return undefined;
+	try {
+		const url = await convex.query(api.files.getFileUrl, { storageId });
+		return url ? await fetchImageDataUrl(url) : undefined;
+	} catch (error) {
+		console.warn("Failed to load receipt image for PDF:", error);
+		return undefined;
+	}
+}
+
+async function loadInvoicePdfData(
+	convex: ConvexReactClient,
+	invoiceId: Id<"invoices">,
+	sharedBranding?: InvoiceBranding,
+) {
+	const full = await convex.query(api.invoices.get, { invoiceId });
+	if (!full?.client) {
+		throw new Error("Invoice not found");
+	}
+
+	const data = mapConvexInvoiceToDownload(full as ConvexInvoice);
+	const [branding, claimImageUrls] = await Promise.all([
+		sharedBranding ?? loadInvoicePdfBranding(convex, full.userId),
+		Promise.all(
+			(data.claims ?? []).map((claim) =>
+				loadClaimImage(convex, claim.imageStorageId),
+			),
+		),
+	]);
+	return { data, branding, claimImageUrls };
+}
+
 /** Pass `sharedBranding` when downloading several invoices to load it once. */
 export async function downloadInvoicePdf(
 	convex: ConvexReactClient,
@@ -203,31 +239,15 @@ export async function downloadInvoicePdf(
 		share = true,
 	}: { sharedBranding?: InvoiceBranding; share?: boolean } = {},
 ): Promise<void> {
-	const full = await convex.query(api.invoices.get, { invoiceId });
-	if (!full?.client) {
-		throw new Error("Invoice not found");
-	}
-
-	const data = mapConvexInvoiceToDownload(full as ConvexInvoice);
-
-	const claimImageUrls = await Promise.all(
-		(data.claims ?? []).map(async (claim) => {
-			if (!claim.imageStorageId) return undefined;
-			try {
-				const url = await convex.query(api.files.getFileUrl, {
-					storageId: claim.imageStorageId,
-				});
-				if (!url) return undefined;
-				return fetchImageDataUrl(url);
-			} catch (error) {
-				console.warn("Failed to load receipt image for PDF:", error);
-				return undefined;
-			}
-		}),
+	const library = import("./render-invoice-pdf");
+	// Reported below, once the data has loaded and a retry cannot overlap it.
+	library.catch(() => {});
+	const { data, branding, claimImageUrls } = await loadInvoicePdfData(
+		convex,
+		invoiceId,
+		sharedBranding,
 	);
-
-	const branding =
-		sharedBranding ?? (await loadInvoicePdfBranding(convex, full.userId));
+	const { renderInvoicePdf } = await library;
 
 	const buildPdfData = (includeReceiptImages: boolean): InvoicePdfData => ({
 		invoiceNumber: data.invoiceNumber,
@@ -252,7 +272,6 @@ export async function downloadInvoicePdf(
 		branding,
 	});
 
-	const { renderInvoicePdf } = await import("./render-invoice-pdf");
 	const hasReceiptImages = claimImageUrls.some(Boolean);
 
 	let blob: Blob;
