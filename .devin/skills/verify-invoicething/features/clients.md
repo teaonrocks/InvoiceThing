@@ -61,14 +61,14 @@ await expect(page.getByRole("main")).toContainText("Riley Chen");
 JS
 ```
 
-- **Edit from the row menu.** Choose `Edit client`. The form opens, ready to edit. This journey fails today. See Gotchas.
+- **Edit from the row menu.** Choose `Edit client`. The form opens, ready to edit, with the saved details filled in.
 
 ```bash
 $V drive clients/edit-from-menu <<'JS'
 await goto("/clients", "Clients");
 await page.getByRole("row", { name: /Acme Studio/ }).getByRole("button", { name: "Open menu" }).click();
 await page.getByRole("menuitem", { name: "Edit client" }).click();
-await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+await expect(page.getByRole("heading", { name: "Edit client", level: 1 })).toBeVisible();
 await expect(page.getByLabel("Contact Person")).toHaveValue("Jordan Lee");
 JS
 ```
@@ -112,7 +112,6 @@ JS
 
 ## Gotchas
 
-- `clients/edit-from-menu` fails because of an app bug: `Edit client` opens the profile without starting the edit. Keep the journey as it is until the app is fixed.
 - Run `$V reseed` between these journeys. They delete each other's clients.
 - Adding a client shows no confirmation message. The dialog closing and the new row are the only signs.
 - Cancelling the delete dialog leaves the row's menu open. Press Escape before using the page again.
