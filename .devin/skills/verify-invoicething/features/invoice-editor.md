@@ -306,6 +306,70 @@ expect(edited.items).toMatchObject([{ quantity: 0.5, total: 125 }]);
 JS
 ```
 
+- **Type a quantity one character at a time.** On a computer, then on a phone, type `.5` and `1.05` on a new invoice and on `INV-1007`. The field keeps each character, the amount follows, and saving stores the quantity and totals. On a phone, save from the bottom bar.
+
+```bash
+$V drive invoice-editor/quantity-typing <<'JS'
+const cases = [
+	{ typed: ".5", steps: ["", ".5"], quantity: 0.5, created: 75, edited: 125 },
+	{ typed: "1.05", steps: ["1", "1", "1.0", "1.05"], quantity: 1.05, created: 157.5, edited: 262.5 },
+];
+const sizes = {
+	computer: { width: 1440, height: 1000 },
+	phone: { width: 390, height: 844 },
+};
+const money = (amount) => `$${amount.toFixed(2)}`;
+const qty = page.getByLabel("Qty");
+const bar = page.locator("[data-invoice-form-bar]");
+const typeAndSave = async (button, number, { typed, steps, quantity }, total, size) => {
+	await qty.click();
+	await page.keyboard.press("Control+a");
+	await page.keyboard.press("Backspace");
+	await expect(qty).toHaveValue("");
+	for (const [index, character] of [...typed].entries()) {
+		await page.keyboard.type(character);
+		await expect(qty).toHaveValue(steps[index]);
+	}
+	await expect(page.locator("form").getByText(money(total), { exact: true }).first()).toBeVisible();
+	await expect(page.getByLabel("Invoice preview")).toContainText(money(total));
+	await shot(`${size}-${button.split(" ")[0]}-${quantity}`);
+	if (size === "phone") await expect(bar).toBeInViewport({ ratio: 1 });
+	else await expect(bar).toBeHidden();
+	await (size === "phone" ? bar : page).getByRole("button", { name: button }).click();
+	await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+	await expect(page.getByRole("main")).toContainText(money(total));
+	const invoices = (await db("invoices")).filter((i) => i.invoiceNumber === number);
+	expect(invoices).toMatchObject([{ subtotal: total, total }]);
+	const items = (await db("lineItems")).filter((l) => l.invoiceId === invoices[0]._id);
+	expect(items).toMatchObject([{ quantity, total }]);
+	log(size, button, typed, "saved", quantity, money(total));
+};
+let next = 1008;
+for (const [size, viewport] of Object.entries(sizes)) {
+	await page.setViewportSize(viewport);
+	for (const entry of cases) {
+		const number = `INV-${next++}`;
+		await goto("/invoices/new", "New invoice");
+		await expect(page.getByLabel("Invoice number *")).toHaveValue(number);
+		await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+		await page.getByRole("option", { name: /Acme Studio/ }).click();
+		await page.getByPlaceholder("Service or product description").fill("Half a day");
+		await page.getByLabel("Rate").fill("150");
+		await typeAndSave("Create invoice", number, entry, entry.created, size);
+	}
+	const saved = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1007");
+	for (const entry of cases) {
+		await goto(`/invoices/${saved._id}`);
+		await page.getByRole("link", { name: "Edit" }).click();
+		await expect(page.getByLabel("Rate")).toHaveValue("250");
+		await typeAndSave("Save changes", "INV-1007", entry, entry.edited, size);
+		await page.getByRole("link", { name: "Edit" }).click();
+		await expect(qty).toHaveValue(String(entry.quantity));
+	}
+}
+JS
+```
+
 - **Tab through the form on a phone.** From the top of the page, tab from the first field to the bottom bar, on a new and a saved invoice. Every focused field stays clear of the top bar and the bottom bar.
 
 ```bash
@@ -497,6 +561,7 @@ JS
 
 ## Gotchas
 
+- `Qty` is a number field, so the browser reports a lone `.` as blank and `1.` as `1`, although both show as typed.
 - `INV-1008` appears shortly after the form does. Wait for it before submitting, or the form refuses because the number is missing.
 - Saved line items come only from invoices made through the form, so the seeded clients have none.
 - Validation uses a browser alert. The helper records and accepts it.
