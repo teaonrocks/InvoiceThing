@@ -72,6 +72,9 @@ export function DataTable<TData extends { _id: string }, TValue>({
 		pageSize,
 	});
 
+	const goToFirstPage = () =>
+		setPagination((current) => ({ ...current, pageIndex: 0 }));
+
 	const table = useReactTable({
 		data,
 		columns,
@@ -83,8 +86,16 @@ export function DataTable<TData extends { _id: string }, TValue>({
 			rowSelection,
 			pagination,
 		},
-		onSortingChange: setSorting,
-		onColumnFiltersChange: setColumnFilters,
+		onSortingChange: (updater) => {
+			setSorting(updater);
+			goToFirstPage();
+		},
+		onColumnFiltersChange: (updater) => {
+			setColumnFilters(updater);
+			goToFirstPage();
+		},
+		// Otherwise any change to a record would send the user back to page one
+		autoResetPageIndex: false,
 		onColumnVisibilityChange: setColumnVisibility,
 		onRowSelectionChange: setRowSelection,
 		onPaginationChange: setPagination,
@@ -95,6 +106,15 @@ export function DataTable<TData extends { _id: string }, TValue>({
 		enableRowSelection,
 		meta,
 	});
+
+	const lastPageIndex = Math.max(0, table.getPageCount() - 1);
+	React.useLayoutEffect(() => {
+		setPagination((current) =>
+			current.pageIndex > lastPageIndex
+				? { ...current, pageIndex: lastPageIndex }
+				: current,
+		);
+	}, [lastPageIndex]);
 
 	const selectedRows = table.getFilteredSelectedRowModel().rows;
 

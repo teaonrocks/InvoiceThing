@@ -13,6 +13,7 @@ import { ClientAddressFields } from "@/components/client-fields";
 import { Button } from "@/components/ui/button";
 import { useSaveClient } from "@/hooks/use-save-client";
 import {
+	editClient,
 	getClientValues,
 	hasClientChanges,
 	type ClientField,
@@ -41,7 +42,7 @@ const detailId = (detail: Detail) => `client-detail-${detail}`;
 const inputIdOf = (detail: Detail) => `${detailId(detail)}-input`;
 
 function getError(detail: Detail, draft: Partial<ClientValues>) {
-	if (detail === "name" && !draft.name?.trim()) return "Enter a name";
+	if (detail === "name" && draft.name?.trim() === "") return "Enter a name";
 	if (detail !== "email") return undefined;
 	// The browser's own check, so the side panel accepts the same addresses
 	const input = document.getElementById(inputIdOf(detail));
@@ -83,7 +84,7 @@ export function ClientDetails({
 		setErrors((current) => ({ ...current, [detail]: undefined }));
 		setDrafts((current) => ({
 			...current,
-			[detail]: { ...current[detail], [field]: value },
+			[detail]: editClient(client, current[detail] ?? {}, field, value),
 		}));
 	};
 

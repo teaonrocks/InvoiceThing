@@ -24,6 +24,34 @@ export function getClientValues(
 	) as ClientValues;
 }
 
+/** Adds an edit, or drops it when the saved value is typed back in. */
+export function editClient(
+	client: SavedClient,
+	edits: Partial<ClientValues>,
+	field: ClientField,
+	value: string,
+) {
+	const next = { ...edits, [field]: value };
+	if (value === (client[field] ?? "")) delete next[field];
+	return next;
+}
+
+/** Whether something else changed these details after the edits were made. */
+export function hasNewerDetails(
+	latest: SavedClient,
+	original: SavedClient,
+	changes: Partial<ClientValues>,
+) {
+	return CLIENT_FIELDS.some((field) => {
+		const value = latest[field] ?? "";
+		return (
+			changes[field] !== undefined &&
+			value !== (original[field] ?? "") &&
+			value !== changes[field]
+		);
+	});
+}
+
 /** Only what differs from the saved details, so a save can't undo other edits. */
 export function getClientChanges(
 	client: SavedClient,

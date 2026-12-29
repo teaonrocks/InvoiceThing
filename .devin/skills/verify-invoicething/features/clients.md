@@ -178,7 +178,7 @@ await stale.close();
 JS
 ```
 
-- **A save that fails after leaving.** The test refuses the first save. The list shows the old contact and offers `Try again`, which saves what was typed.
+- **A save that fails after leaving.** The test refuses the first save. The list shows the old contact and offers `Try again`. The offer outlasts another message, and saves what was typed.
 
 ```bash
 $V drive clients/leave-refused <<'JS'
@@ -202,11 +202,138 @@ await page.getByRole("link", { name: "Back to clients" }).click();
 await expect(page.getByRole("heading", { name: "Clients", level: 1 })).toBeVisible();
 await expect(page.getByText("Couldn't save Acme Studio", { exact: true })).toBeVisible();
 await expect(page.getByText("Jordan Lee")).toBeVisible();
+await page.getByRole("button", { name: "Actions for Northwind Design Co." }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+await page.getByRole("dialog").getByLabel("Contact person").fill("Sam Morgan");
+await page.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
+await expect(page.getByText("Client saved", { exact: true })).toBeVisible();
+await expect(page.getByText("Couldn't save Acme Studio", { exact: true })).toBeVisible();
 await shot("refused");
 await page.getByRole("button", { name: "Try again" }).click();
-await expect(page.getByText("Client saved", { exact: true })).toBeVisible();
 await expect(page.getByText("Riley Chen")).toBeVisible();
+await expect(page.getByText("Couldn't save Acme Studio", { exact: true })).toBeHidden();
 expect((await db("clients")).find((c) => c.name === "Acme Studio").contactPerson).toBe("Riley Chen");
+JS
+```
+
+- **Trying again after a newer change.** The save fails, and another tab then changes the same contact. `Try again` keeps the newer one, and shows what was typed.
+
+```bash
+$V drive clients/retry-newer <<'JS'
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") {
+			setTimeout(() => socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] })), 1500);
+		} else {
+			server.send(message);
+		}
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("link", { name: "Acme Studio" }).click();
+const acmeUrl = page.url();
+await page.getByRole("button", { name: /^Edit Contact person/ }).click();
+await page.getByRole("textbox", { name: "Contact person" }).fill("Riley Chen");
+await page.getByRole("link", { name: "Back to clients" }).click();
+await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+const other = await context.newPage();
+await other.goto(acmeUrl);
+await other.getByRole("button", { name: /^Edit Contact person/ }).click();
+await other.getByRole("textbox", { name: "Contact person" }).fill("Kim Tan");
+await other.keyboard.press("Enter");
+await expect(page.getByText("Kim Tan")).toBeVisible();
+await other.close();
+await page.getByRole("button", { name: "Try again" }).click();
+await expect(page.getByText("Acme Studio has newer details", { exact: true })).toBeVisible();
+await expect(page.getByText("They were kept. Yours were: Riley Chen", { exact: true })).toBeVisible();
+await shot("newer");
+expect((await db("clients")).find((c) => c.name === "Acme Studio").contactPerson).toBe("Kim Tan");
+JS
+```
+
+- **A detail typed back.** In the side panel, change the name and put it back. Another tab then renames the client. Saving a new email from the panel keeps that name.
+
+```bash
+$V drive clients/typed-back <<'JS'
+await goto("/clients", "Clients");
+await page.getByRole("button", { name: "Actions for Acme Studio" }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+const panel = page.getByRole("dialog");
+await panel.getByLabel("Name *").fill("Acme");
+await panel.getByLabel("Name *").fill("Acme Studio");
+const other = await context.newPage();
+await other.goto(page.url());
+await other.getByRole("link", { name: "Acme Studio" }).click();
+await other.getByRole("button", { name: /^Edit Name/ }).click();
+await other.getByRole("textbox", { name: "Name" }).fill("Acme Films");
+await other.keyboard.press("Enter");
+await expect(panel.getByLabel("Name *")).toHaveValue("Acme Films");
+await other.close();
+await panel.getByLabel("Email").fill("films@acme.example");
+await panel.getByRole("button", { name: "Save changes" }).click();
+await expect(panel).toBeHidden();
+expect((await db("clients")).find((c) => c.email === "films@acme.example").name).toBe("Acme Films");
+JS
+```
+
+- **A refused save in the side panel.** The panel stays open with what was typed, and the focus returns to `Save changes`.
+
+```bash
+$V drive clients/panel-refused <<'JS'
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") {
+			socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] }));
+		} else {
+			server.send(message);
+		}
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("button", { name: "Actions for Acme Studio" }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+const panel = page.getByRole("dialog");
+await panel.getByLabel("Contact person").fill("Riley Chen");
+await panel.getByLabel("Contact person").press("Enter");
+await expect(page.getByText("Couldn't save the client", { exact: true })).toBeVisible();
+await expect(panel.getByLabel("Contact person")).toHaveValue("Riley Chen");
+await expect(panel.getByRole("button", { name: "Save changes" })).toBeFocused();
+JS
+```
+
+- **Keep the page of a long list.** With twelve clients, edit one on page two. The list stays on page two. Filtering goes back to the first page, and deleting everyone on page two shows page one.
+
+```bash
+$V drive clients/keep-page <<'JS'
+await goto("/clients", "Clients");
+for (let i = 1; i <= 10; i++) {
+	await page.getByRole("button", { name: "Add client" }).click();
+	await page.getByLabel("Name *").fill(`Studio ${String(i).padStart(2, "0")}`);
+	await page.getByLabel("Name *").press("Enter");
+	await expect(page.getByRole("dialog")).toBeHidden();
+}
+await page.getByRole("button", { name: "Next page" }).click();
+await expect(page.getByText("Page 2 of 2")).toBeVisible();
+await page.getByRole("button", { name: "Actions for Studio 10" }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+await page.getByRole("dialog").getByLabel("Contact person").fill("Riley Chen");
+await page.getByRole("dialog").getByRole("button", { name: "Save changes" }).click();
+await expect(page.getByRole("row", { name: /Studio 10/ })).toContainText("Riley Chen");
+await expect(page.getByText("Page 2 of 2")).toBeVisible();
+await shot("page-two");
+await page.getByRole("textbox", { name: "Filter by name" }).fill("acme");
+await expect(page.getByRole("link", { name: "Acme Studio" })).toBeVisible();
+await page.getByRole("textbox", { name: "Filter by name" }).fill("");
+await page.getByRole("button", { name: "Next page" }).click();
+await page.getByRole("checkbox", { name: "Select all" }).click();
+await page.getByRole("button", { name: "Delete", exact: true }).click();
+await page.getByRole("alertdialog", { name: "Delete 2 clients?" }).getByRole("button", { name: "Delete" }).click();
+await expect(page.getByRole("link", { name: "Northwind Design Co." })).toBeVisible();
+await expect(page.getByRole("checkbox", { name: /^Select client/ })).toHaveCount(10);
 JS
 ```
 

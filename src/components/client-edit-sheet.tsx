@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Loader2 } from "lucide-react";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import {
@@ -18,6 +19,7 @@ import { useSaveClient } from "@/hooks/use-save-client";
 import { useToast } from "@/hooks/use-toast";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import {
+	editClient,
 	getClientValues,
 	hasClientChanges,
 	type ClientField,
@@ -38,6 +40,7 @@ export function ClientEditSheet({
 	const [edits, setEdits] = useState<Partial<ClientValues>>({});
 	const [isSaving, setIsSaving] = useState(false);
 	const [isAskingToClose, setIsAskingToClose] = useState(false);
+	const submitRef = useRef<HTMLButtonElement>(null);
 
 	const hasChanges =
 		open && client !== undefined && hasClientChanges(client, edits);
@@ -63,10 +66,13 @@ export function ClientEditSheet({
 		}
 		setIsSaving(true);
 		const saved = await saveClient(client, edits);
-		setIsSaving(false);
+		flushSync(() => setIsSaving(false));
 		if (saved) {
 			toast({ title: "Client saved" });
 			close();
+		} else {
+			// Disabling the button while saving dropped the focus
+			submitRef.current?.focus();
 		}
 	};
 
@@ -74,7 +80,7 @@ export function ClientEditSheet({
 		idPrefix: "edit-client",
 		values: getClientValues(client, edits),
 		onChange: (field: ClientField, value: string) =>
-			setEdits((current) => ({ ...current, [field]: value })),
+			setEdits((current) => editClient(client, current, field, value)),
 	};
 
 	return (
@@ -108,7 +114,7 @@ export function ClientEditSheet({
 							>
 								Cancel
 							</Button>
-							<Button type="submit" disabled={isSaving}>
+							<Button ref={submitRef} type="submit" disabled={isSaving}>
 								{isSaving ? (
 									<>
 										<Loader2 className="animate-spin" />

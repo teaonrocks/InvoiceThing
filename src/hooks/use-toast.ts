@@ -70,7 +70,16 @@ export const reducer = (state: State, action: Action): State => {
     case "ADD_TOAST":
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
+        // One that stays until dismissed may hold the only copy of someone's work
+        toasts: [
+          action.toast,
+          ...state.toasts.filter(
+            (toast) => toast.open && toast.duration === Infinity
+          ),
+          ...state.toasts.filter((toast) => toast.duration !== Infinity),
+        ].filter(
+          (toast, index) => index < TOAST_LIMIT || toast.duration === Infinity
+        ),
       }
 
     case "UPDATE_TOAST":

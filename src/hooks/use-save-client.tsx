@@ -1,11 +1,15 @@
 import { useEffect, useRef } from "react";
-import { useMutation } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
-import { getClientChanges, type ClientValues } from "@/lib/client-form";
+import {
+	getClientChanges,
+	hasNewerDetails,
+	type ClientValues,
+} from "@/lib/client-form";
 
 /**
  * Shows the new details straight away, and puts the old ones back on failure.
@@ -13,6 +17,7 @@ import { getClientChanges, type ClientValues } from "@/lib/client-form";
  */
 export function useSaveClient() {
 	const { toast } = useToast();
+	const convex = useConvex();
 	const posthog = usePostHog();
 	const isFormOpen = useRef(true);
 	useEffect(() => {
@@ -46,6 +51,26 @@ export function useSaveClient() {
 		}
 	});
 
+	const offerRetry = (
+		client: Doc<"clients">,
+		changes: Partial<ClientValues>,
+	) =>
+		// The user has left, so there is no form to put the edits back in
+		toast({
+			title: `Couldn't save ${client.name}`,
+			description: "Your last change wasn't saved.",
+			variant: "destructive",
+			duration: Infinity,
+			action: (
+				<ToastAction
+					altText="Try saving again"
+					onClick={() => void retry(client, changes)}
+				>
+					Try again
+				</ToastAction>
+			),
+		});
+
 	const send = async (client: Doc<"clients">, changes: Partial<ClientValues>) => {
 		try {
 			await updateClient({ clientId: client._id, ...changes });
@@ -64,21 +89,7 @@ export function useSaveClient() {
 					variant: "destructive",
 				});
 			} else {
-				// The user has left, so there is no form to put the edits back in
-				toast({
-					title: `Couldn't save ${client.name}`,
-					description: "Your last change wasn't saved.",
-					variant: "destructive",
-					duration: Infinity,
-					action: (
-						<ToastAction
-							altText="Try saving again"
-							onClick={() => void retry(client, changes)}
-						>
-							Try again
-						</ToastAction>
-					),
-				});
+				offerRetry(client, changes);
 			}
 			return false;
 		}
@@ -88,7 +99,31 @@ export function useSaveClient() {
 		client: Doc<"clients">,
 		changes: Partial<ClientValues>,
 	) => {
-		if (await send(client, changes)) toast({ title: "Client saved" });
+		let latest: Doc<"clients"> | null;
+		try {
+			latest = await convex.query(api.clients.get, { clientId: client._id });
+		} catch (error) {
+			console.error("Error loading client:", error);
+			offerRetry(client, changes);
+			return;
+		}
+		if (!latest) {
+			toast({
+				title: `Couldn't save ${client.name}`,
+				description: "This client isn't available any more.",
+				variant: "destructive",
+			});
+		} else if (hasNewerDetails(latest, client, changes)) {
+			toast({
+				title: `${latest.name} has newer details`,
+				description: `They were kept. Yours were: ${Object.values(changes)
+					.map((value) => value || "blank")
+					.join(", ")}`,
+				duration: Infinity,
+			});
+		} else if (await send(client, changes)) {
+			toast({ title: "Client saved" });
+		}
 	};
 
 	return (client: Doc<"clients">, edits: Partial<ClientValues>) =>
