@@ -72,16 +72,18 @@ expect((await db("claims"))[0].imageStorageId).toBeTruthy();
 JS
 ```
 
-- **Save during a slow upload.** While a receipt uploads on a new invoice, the button, Enter, and a direct submit all save nothing. A cancelled upload never attaches. A failed one can be tried again, and the receipt is then saved.
+- **Save during a slow upload.** While a receipt uploads on a new invoice, the button, Enter, and a direct submit all save nothing. A cancelled upload never attaches, and its file is deleted. A failed one can be tried again, and the receipt is then saved.
 
 ```bash
 $V drive receipts/slow-create <<'JS'
 // Hold each upload until the journey sends it on or fails it
 const held = [];
+let discards = 0;
 await page.routeWebSocket(/\/sync/, (socket) => {
 	const server = socket.connectToServer();
 	socket.onMessage((message) => {
 		const { type, udfPath, requestId } = JSON.parse(String(message));
+		if (udfPath === "files:discard") discards++;
 		if (type !== "Action" || udfPath !== "files:upload") return server.send(message);
 		held.push({
 			finish: () => server.send(message),
@@ -116,7 +118,8 @@ await expect(create).toBeEnabled();
 await attach();
 await expect.poll(() => held.length).toBe(2);
 held[0].finish();
-await expect.poll(async () => (await db("files")).length).toBe(1);
+await expect.poll(() => discards).toBe(1);
+await expect.poll(async () => (await db("files")).length).toBe(0);
 await expect(uploading).toBeDisabled();
 held[1].fail();
 await expect(page.getByText("Try again, or save without it.")).toBeVisible();
@@ -129,6 +132,8 @@ held[2].finish();
 await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
 await create.click();
 await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+expect(await db("invoices")).toHaveLength(8);
+expect(await db("files")).toHaveLength(1);
 const claims = await db("claims");
 expect(claims).toHaveLength(1);
 expect(claims[0]).toMatchObject({ description: "Taxi", amount: 25 });
@@ -136,7 +141,7 @@ expect(claims[0].imageStorageId).toBeTruthy();
 JS
 ```
 
-- **Save during a slow upload, on a phone.** The same holds when editing `INV-1004`. While the invoice saves, the receipt cannot be replaced.
+- **Save during a slow upload, on a phone.** The same holds when editing `INV-1004`. A cancelled upload that fails says nothing, and a failed replacement keeps the current receipt. While the invoice saves, the receipt cannot be replaced.
 
 ```bash
 $V drive receipts/slow-edit <<'JS'
@@ -161,22 +166,37 @@ await goto(`/invoices/${before._id}/edit`, "Edit invoice");
 await page.getByRole("button", { name: "Add expense" }).click();
 await page.getByPlaceholder("Travel or materials").fill("Parking");
 await page.getByRole("spinbutton", { name: "Amount" }).fill("45");
-await page.locator('input[id$="-gallery"]').setInputFiles({ name: "parking.png", mimeType: "image/png", buffer: await page.screenshot() });
+const attach = async (picker) => page.locator(`input[id$="-${picker}"]`).setInputFiles({ name: "parking.png", mimeType: "image/png", buffer: await page.screenshot() });
+const center = (locator) => locator.evaluate((element) => element.scrollIntoView({ block: "center" }));
+const cancelUpload = page.getByRole("button", { name: "Cancel upload" });
+const attached = page.getByText("Receipt attached", { exact: true });
+await attach("gallery");
 await expect.poll(() => held.length).toBe(1);
+await cancelUpload.click();
+await attach("gallery");
+await expect.poll(() => held.length).toBe(2);
 await expect(page.getByRole("button", { name: "Uploading…" })).toBeDisabled();
 await page.getByRole("spinbutton", { name: "Amount" }).press("Enter");
 await page.locator("form").evaluate((form) => form.requestSubmit());
-await page.getByRole("button", { name: "Cancel upload" }).evaluate((button) => button.scrollIntoView({ block: "center" }));
+await center(cancelUpload);
 await shot("uploading");
-expect(await db("claims")).toHaveLength(0);
 held[0].fail();
+held[1].finish();
+await expect(attached).toBeVisible();
+expect(sendSave).toBeUndefined();
+await expect(page.getByText("Couldn't upload the image")).toHaveCount(0);
+await attach("gallery-replace");
+await expect.poll(() => held.length).toBe(3);
+held[2].fail();
+await expect(page.getByText("save with the current one.")).toBeVisible();
+await expect(attached).toBeVisible();
 const retry = page.getByRole("button", { name: "Try again", exact: true });
-await retry.evaluate((button) => button.scrollIntoView({ block: "center" }));
+await center(retry);
 await shot("failed");
 await retry.click();
-await expect.poll(() => held.length).toBe(2);
-held[1].finish();
-await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
+await expect.poll(() => held.length).toBe(4);
+held[3].finish();
+await expect(attached).toBeVisible();
 await page.getByRole("button", { name: "Save changes" }).click();
 await expect.poll(() => Boolean(sendSave)).toBe(true);
 await expect(page.locator('input[id$="-gallery-replace"]')).toBeDisabled();

@@ -28,27 +28,30 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 	const [activeUploads, setActiveUploads] = useState(0);
 
 	const uploadImage = useCallback(
-		async (file: File): Promise<Id<"_storage"> | null> => {
+		async (
+			file: File,
+			/** Once aborted, nothing more is sent or shown. */
+			signal?: AbortSignal,
+		): Promise<Id<"_storage"> | null> => {
+			const showError = (title: string, description: string) => {
+				if (signal?.aborted) return;
+				toast({ title, description, variant: "destructive" });
+			};
 			const isHeic =
 				file.type === "image/heic" ||
 				file.type === "image/heif" ||
 				/\.hei[cf]$/i.test(file.name);
 
 			if (!file.type.startsWith("image/") && !isHeic) {
-				toast({
-					title: "That file isn't an image",
-					description: "Choose a JPEG, PNG, or HEIC file.",
-					variant: "destructive",
-				});
+				showError("That file isn't an image", "Choose a JPEG, PNG, or HEIC file.");
 				return null;
 			}
 
 			if (file.size > maxOriginalBytes) {
-				toast({
-					title: "That image is too large",
-					description: `Choose one under ${Math.round(maxOriginalBytes / (1024 * 1024))} MB.`,
-					variant: "destructive",
-				});
+				showError(
+					"That image is too large",
+					`Choose one under ${Math.round(maxOriginalBytes / (1024 * 1024))} MB.`,
+				);
 				return null;
 			}
 
@@ -62,35 +65,31 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 						});
 					} catch (error) {
 						console.error("Error preparing image:", error);
-						toast({
-							title: "Couldn't read that image",
-							description: "Try saving it as a JPEG or PNG first.",
-							variant: "destructive",
-						});
+						showError(
+							"Couldn't read that image",
+							"Try saving it as a JPEG or PNG first.",
+						);
 						return null;
 					}
 
 					if (uploadFile.size > maxCompressedBytes) {
-						toast({
-							title: "That image is too large",
-							description: `It is still over ${Math.round(maxCompressedBytes / (1024 * 1024))} MB after compression. Choose a smaller one.`,
-							variant: "destructive",
-						});
+						showError(
+							"That image is too large",
+							`It is still over ${Math.round(maxCompressedBytes / (1024 * 1024))} MB after compression. Choose a smaller one.`,
+						);
 						return null;
 					}
 				}
 
+				const bytes = await uploadFile.arrayBuffer();
+				if (signal?.aborted) return null;
 				return await upload({
-					bytes: await uploadFile.arrayBuffer(),
+					bytes,
 					contentType: uploadFile.type,
 				});
 			} catch (error) {
 				console.error("Error uploading image:", error);
-				toast({
-					title: "Couldn't upload the image",
-					description: "Please try again.",
-					variant: "destructive",
-				});
+				showError("Couldn't upload the image", "Please try again.");
 				if (throwOnFailure) throw error;
 				return null;
 			} finally {

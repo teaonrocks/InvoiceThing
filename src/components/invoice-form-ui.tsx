@@ -583,7 +583,9 @@ export function InvoiceClaimsEditor({
 								{uploads.get(claim.id)?.status === "failed" ? (
 									<div className="mb-2 flex items-center justify-between gap-3">
 										<p className="text-sm text-destructive">
-											Couldn't upload the receipt. Try again, or save without it.
+											{claim.imageStorageId
+												? "Couldn't upload the new receipt. Try again, or save with the current one."
+												: "Couldn't upload the receipt. Try again, or save without it."}
 										</p>
 										<Button
 											type="button"

@@ -14,20 +14,28 @@ const receipt = "receipt" as StorageId;
 function setUp() {
 	let uploads: ReceiptUploads = new Map();
 	const attached: [string, StorageId][] = [];
+	const discarded: StorageId[] = [];
 	const tracker = createReceiptUploads(
 		(next) => (uploads = next),
 		(claimId, storageId) => attached.push([claimId, storageId]),
+		(storageId) => discarded.push(storageId),
 	);
 	return {
 		attached,
+		discarded,
 		clear: tracker.clear,
 		isUploading: () => isUploadingReceipt(uploads),
 		status: (claimId: string) => uploads.get(claimId)?.status,
 		/** Starts an upload that stays pending until the test settles it. */
 		start: (claimId: string) => {
 			const reply = Promise.withResolvers<StorageId | null>();
-			const done = tracker.start(claimId, photo, () => reply.promise);
+			let signal: AbortSignal | undefined;
+			const done = tracker.start(claimId, photo, (_, given) => {
+				signal = given;
+				return reply.promise;
+			});
 			return {
+				isAborted: () => signal?.aborted,
 				succeed: (storageId: StorageId | null = receipt) => {
 					reply.resolve(storageId);
 					return done;
@@ -83,26 +91,28 @@ test("a refused file is not offered again", async () => {
 });
 
 test("a cancelled upload stops counting and cannot attach or fail later", async () => {
-	const { start, clear, isUploading, status, attached } = setUp();
+	const { start, clear, isUploading, status, attached, discarded } = setUp();
 	const taxi = start("taxi");
 	const hotel = start("hotel");
 	clear("taxi");
 	clear("hotel");
 	expect(isUploading()).toBe(false);
+	expect([taxi.isAborted(), hotel.isAborted()]).toEqual([true, true]);
 
 	await taxi.succeed();
 	await hotel.fail();
 	expect(attached).toEqual([]);
+	expect(discarded).toEqual([receipt]);
 	expect(status("hotel")).toBeUndefined();
 });
 
-test("a cancelled upload cannot finish the one that replaced it", async () => {
-	const { start, clear, isUploading, attached } = setUp();
+test("a replaced upload cannot finish the one after it", async () => {
+	const { start, isUploading, attached, discarded } = setUp();
 	const first = start("taxi");
-	clear("taxi");
 	const second = start("taxi");
 	await first.succeed("old" as StorageId);
 	expect(isUploading()).toBe(true);
 	await second.succeed();
+	expect(discarded).toEqual(["old"]);
 	expect(attached).toEqual([["taxi", receipt]]);
 });

@@ -125,6 +125,29 @@ describe("receipts and logos", () => {
 		expect(await isStored(second)).toBe(false);
 	});
 
+	test("discarding an upload deletes it only for its owner and while unused", async () => {
+		const { t, as, upload, createInvoice, isStored } = await setup();
+		const [cancelled, used] = [await upload(), await upload()];
+		await createInvoice([used]);
+		const other = t.withIdentity({ subject: "other" });
+		await other.mutation(api.users.store, {
+			clerkId: "other",
+			email: "other@example.com",
+		});
+
+		for (const caller of [t, other]) {
+			await expect(
+				caller.mutation(api.files.discard, { storageId: cancelled }),
+			).rejects.toThrow("File not found");
+		}
+		expect(await isStored(cancelled)).toBe(true);
+
+		await as.mutation(api.files.discard, { storageId: cancelled });
+		await as.mutation(api.files.discard, { storageId: used });
+		expect(await isStored(cancelled)).toBe(false);
+		expect(await isStored(used)).toBe(true);
+	});
+
 	test("an invoice can be deleted when its receipt file is already gone", async () => {
 		const { t, as, upload, createInvoice } = await setup();
 		const receipt = await upload();
