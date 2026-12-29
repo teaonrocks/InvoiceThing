@@ -328,7 +328,7 @@ JS
 
 ## Gotchas
 
-- `INV-1008` appears shortly after the form does. Wait for it, or the form can be submitted without a number.
+- `INV-1008` appears shortly after the form does. Wait for it before submitting, or the form refuses because the number is missing.
 - Saved line items come only from invoices made through the form, so the seeded clients have none.
 - Validation uses a browser alert. The helper records and accepts it.
 - Do not change source files while the form has unsaved changes. A hot reload then opens the browser's own leave message with nothing to answer it, and later `drive` commands hang. Run `stop` and `start` to recover.
