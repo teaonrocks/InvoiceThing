@@ -40,6 +40,30 @@ await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeV
 JS
 ```
 
+- **Tablet widths.** From 768 px to 1440 px the table never scrolls sideways, and each row's status and menu stay in view. At 768 px the issue date sits under the due date and can still be sorted.
+
+```bash
+$V drive invoice-management/tablet <<'JS'
+await page.setViewportSize({ width: 768, height: 1024 });
+await goto("/invoices", "Invoices");
+const row = page.getByRole("row", { name: /INV-1005/ });
+await expect(row).toBeVisible();
+for (const width of [768, 900, 1023, 1024, 1440]) {
+	await page.setViewportSize({ width, height: 1024 });
+	const overflow = await page.locator('[data-slot="table-container"]').evaluate((el) => el.scrollWidth - el.clientWidth);
+	expect(overflow).toBe(0);
+	await expect(row.getByRole("combobox")).toBeInViewport({ ratio: 1 });
+	await expect(row.getByRole("button", { name: /^Actions for/ })).toBeInViewport({ ratio: 1 });
+	await shot(`w${width}`);
+}
+await page.setViewportSize({ width: 768, height: 1024 });
+await page.getByRole("button", { name: "Issued" }).click();
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ }).first()).toHaveAccessibleName("Select invoice INV-1003");
+await page.getByRole("textbox", { name: "Filter by client" }).fill("acme");
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCount(3);
+JS
+```
+
 - **Change one status.** Mark `INV-1005` as paid from its row. The dashboard's outstanding total drops by $890.00.
 
 ```bash
