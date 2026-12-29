@@ -28,8 +28,6 @@ interface ImportMetaEnv {
 	readonly VITE_CLERK_SIGN_IN_URL?: string;
 	readonly VITE_PUBLIC_CLERK_SIGN_UP_URL?: string;
 	readonly VITE_CLERK_SIGN_UP_URL?: string;
-	readonly VITE_PUBLIC_CLERK_AFTER_SIGN_IN_URL?: string;
-	readonly VITE_CLERK_AFTER_SIGN_IN_URL?: string;
 	readonly VITE_PUBLIC_CLERK_AFTER_SIGN_UP_URL?: string;
 	readonly VITE_CLERK_AFTER_SIGN_UP_URL?: string;
 }

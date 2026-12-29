@@ -79,10 +79,10 @@ function Home() {
 				<Logo />
 				<div className="flex items-center gap-1 sm:gap-2">
 					<Button variant="ghost" size="sm" asChild>
-						<Link to="/sign-in">Sign in</Link>
+						<Link to="/sign-in/$" params={{ _splat: "" }}>Sign in</Link>
 					</Button>
 					<Button size="sm" className="hidden sm:inline-flex" asChild>
-						<Link to="/sign-up">Sign up</Link>
+						<Link to="/sign-up/$" params={{ _splat: "" }}>Sign up</Link>
 					</Button>
 				</div>
 			</header>
@@ -100,7 +100,7 @@ function Home() {
 						</p>
 						<div className="mt-8 flex flex-wrap items-center gap-2">
 							<Button size="lg" asChild>
-								<Link to="/sign-up">Get started free</Link>
+								<Link to="/sign-up/$" params={{ _splat: "" }}>Get started free</Link>
 							</Button>
 						</div>
 					</div>
@@ -167,7 +167,7 @@ function Home() {
 							feature is included, with no limits.
 						</p>
 						<Button size="lg" className="mt-6" asChild>
-							<Link to="/sign-up">Get started free</Link>
+							<Link to="/sign-up/$" params={{ _splat: "" }}>Get started free</Link>
 						</Button>
 					</div>
 				</section>
