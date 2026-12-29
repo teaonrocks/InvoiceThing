@@ -18,13 +18,20 @@ function readJourneys() {
 	return fs
 		.readdirSync(features)
 		.filter((file) => file.endsWith(".md") && file !== "README.md")
-		.flatMap((file) =>
-			[
-				...fs
-					.readFileSync(path.join(features, file), "utf8")
-					.matchAll(/^\$V drive (\S+) <<'JS'\n([\s\S]*?)^JS$/gm),
-			].map(([, name, script]) => ({ name, script })),
-		);
+		.flatMap((file) => {
+			const text = fs.readFileSync(path.join(features, file), "utf8");
+			const found = [
+				...text.matchAll(/^\$V drive (\S+) <<'JS'\n([\s\S]*?)^JS$/gm),
+			].map(([, name, script]) => ({ name, script }));
+			// A journey that is empty or cannot be read must not count as passed.
+			if (
+				found.length !== text.match(/^\$V drive /gm)?.length ||
+				found.some(({ script }) => !script.trim())
+			) {
+				throw new Error(`${file} has an empty or unreadable journey.`);
+			}
+			return found;
+		});
 }
 
 /** The journeys for each argument, once each. An argument with none is an error. */
