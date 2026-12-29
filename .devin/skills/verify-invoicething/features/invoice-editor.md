@@ -320,6 +320,7 @@ const sizes = {
 };
 const money = (amount) => `$${amount.toFixed(2)}`;
 const qty = page.getByLabel("Qty");
+const amount = page.locator("form").getByText("Amount", { exact: true }).locator("xpath=following-sibling::*");
 const bar = page.locator("[data-invoice-form-bar]");
 const typeAndSave = async (button, number, { typed, steps, quantity }, total, size) => {
 	await qty.click();
@@ -330,7 +331,7 @@ const typeAndSave = async (button, number, { typed, steps, quantity }, total, si
 		await page.keyboard.type(character);
 		await expect(qty).toHaveValue(steps[index]);
 	}
-	await expect(page.locator("form").getByText(money(total), { exact: true }).first()).toBeVisible();
+	await expect(amount).toHaveText(money(total));
 	await expect(page.getByLabel("Invoice preview")).toContainText(money(total));
 	await shot(`${size}-${button.split(" ")[0]}-${quantity}`);
 	if (size === "phone") await expect(bar).toBeInViewport({ ratio: 1 });
