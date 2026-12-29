@@ -14,6 +14,7 @@ import {
 } from "@/components/line-item-selector";
 import {
 	Popover,
+	PopoverClose,
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
@@ -179,6 +180,7 @@ export function InvoiceDetailsFields({
 	onIssueDateChange,
 	dueDate,
 	onDueDateChange,
+	onDueDateReset,
 }: {
 	clients: Doc<"clients">[] | undefined;
 	selectedClientId: string;
@@ -191,6 +193,7 @@ export function InvoiceDetailsFields({
 	onIssueDateChange: (date: Date) => void;
 	dueDate: Date | undefined;
 	onDueDateChange: (date: Date | undefined) => void;
+	onDueDateReset?: () => void;
 }) {
 	return (
 		<Section title="Invoice details">
@@ -268,13 +271,30 @@ export function InvoiceDetailsFields({
 									)}
 								</Button>
 							</PopoverTrigger>
-							<PopoverContent className="w-auto p-0" align="start">
+							<PopoverContent
+								className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-0"
+								align="start"
+							>
 								<Calendar
 									mode="single"
 									selected={dueDate}
 									onSelect={onDueDateChange}
 									initialFocus
 								/>
+								{onDueDateReset ? (
+									<div className="sticky bottom-0 border-t bg-popover p-2">
+										<PopoverClose asChild>
+											<Button
+												type="button"
+												variant="ghost"
+												className="w-full"
+												onClick={onDueDateReset}
+											>
+												Use automatic date
+											</Button>
+										</PopoverClose>
+									</div>
+								) : null}
 							</PopoverContent>
 						</Popover>
 					</div>

@@ -37,19 +37,17 @@ const signUpUrl =
 	import.meta.env.VITE_PUBLIC_CLERK_SIGN_UP_URL ||
 	import.meta.env.VITE_CLERK_SIGN_UP_URL ||
 	"/sign-up";
-const afterSignInUrl =
-	import.meta.env.VITE_PUBLIC_CLERK_AFTER_SIGN_IN_URL ||
-	import.meta.env.VITE_CLERK_AFTER_SIGN_IN_URL ||
-	"/dashboard";
+const clerkDomainProps = clerkDomain
+	? { domain: clerkDomain, isSatellite: false }
+	: {};
 
 export function Providers({ children }: { children: ReactNode }) {
 	return (
 		<ClerkProvider
 			publishableKey={clerkPubKey}
-			{...(clerkDomain && { domain: clerkDomain })}
+			{...clerkDomainProps}
 			signInUrl={signInUrl}
 			signUpUrl={signUpUrl}
-			fallbackRedirectUrl={afterSignInUrl}
 		>
 			<ConvexClerkProvider client={convex}>
 				<AppDataProvider>

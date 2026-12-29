@@ -9,7 +9,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 - `invoice-inline-client` creates a client without leaving the form.
 - `invoice-saved-items` suggests line items used before for the same client.
 - `invoice-validation` refuses an incomplete invoice.
-- `invoice-due-date` follows the issue date until the user chooses a due date.
+- `invoice-due-date` follows the issue date until the user chooses a due date, and again once they return to the automatic date.
 - `invoice-quantity` accepts a blank or decimal quantity while typing, and refuses to save it blank or zero.
 - `invoice-edit` changes a saved invoice and its total.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
@@ -155,6 +155,106 @@ await expect(due).toHaveText(show(nextMonth(10 + dueDateDays)));
 JS
 ```
 
+- **Return to the automatic due date.** On desktop, a phone, and a small phone, `Use automatic date` is in the due date calendar only after a date has been chosen, even if it is the date already shown. It brings back the date from the payment settings, which follows the issue date again. With nothing else changed, leaving no longer asks. The saved invoice has the automatic date.
+
+```bash
+$V drive invoice-editor/due-date-reset <<'JS'
+const issue = page.locator("#issueDate");
+const due = page.locator("#dueDate");
+const calendar = page.getByRole("dialog");
+const reset = calendar.getByRole("button", { name: "Use automatic date" });
+const ask = page.getByRole("alertdialog");
+const show = (date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const today = new Date();
+const from = (day, extra = 0) => new Date(today.getFullYear(), today.getMonth() + 1, day + extra);
+const pick = async (field, date) => {
+	await field.click();
+	const month = date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+	const months = (date.getFullYear() - today.getFullYear()) * 12 + date.getMonth() - today.getMonth();
+	for (let i = 0; i < months; i++) {
+		await calendar.getByRole("button", { name: "Go to the Next Month" }).click();
+	}
+	await expect(calendar.getByRole("grid", { name: month })).toBeVisible();
+	const label = new RegExp(`${date.toLocaleDateString("en-US", { month: "long" })} ${date.getDate()}(st|nd|rd|th), ${date.getFullYear()}`);
+	await calendar.getByRole("button", { name: label }).click();
+	await page.keyboard.press("Escape");
+	await expect(calendar).toBeHidden();
+};
+const open = async (number) => {
+	await goto("/invoices", "Invoices");
+	await page.getByRole("link", { name: "New invoice" }).click();
+	await expect(page.getByLabel("Invoice number *")).toHaveValue(number);
+};
+await goto("/settings", "Settings");
+await page.getByLabel("Days until due").fill("10");
+await page.getByRole("button", { name: /^Save/ }).click();
+await expect.poll(async () => (await db("settings"))[0].dueDateDays).toBe(10);
+for (const [device, width, height, number] of [["desktop", 1440, 900, "INV-1008"], ["phone", 390, 844, "INV-1009"], ["small phone", 320, 568, "INV-1010"]]) {
+	await page.setViewportSize({ width, height });
+	await open(number);
+	const automatic = await due.textContent();
+	await due.click();
+	await expect(calendar).toBeVisible();
+	await expect(reset).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(calendar).toBeHidden();
+	await pick(due, from(28));
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(ask).toBeVisible();
+	await ask.getByRole("button", { name: "Keep editing" }).click();
+	await due.click();
+	await expect(reset).toBeInViewport({ ratio: 1 });
+	await shot(`${device.replace(" ", "-")}-chosen`);
+	await reset.click();
+	await expect(calendar).toBeHidden();
+	await expect(due).toBeFocused();
+	await expect(due).toHaveText(automatic);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+	await expect(ask).toBeHidden();
+	await open(number);
+	await pick(issue, from(5));
+	await pick(due, from(5, 10));
+	await pick(issue, from(7));
+	await expect(due).toHaveText(show(from(5, 10)));
+	await due.press("Enter");
+	await expect(calendar.getByRole("button", { name: "Go to the Previous Month" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(calendar.getByRole("button", { name: "Go to the Next Month" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(calendar.getByRole("gridcell").locator("button:focus")).toHaveCount(1);
+	await page.keyboard.press("Tab");
+	await expect(reset).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(calendar).toBeHidden();
+	await expect(due).toBeFocused();
+	await expect(due).toHaveText(show(from(7, 10)));
+	await pick(issue, from(9));
+	await expect(due).toHaveText(show(from(9, 10)));
+	await pick(due, from(28));
+	await pick(issue, from(11));
+	await expect(due).toHaveText(show(from(28)));
+	await due.click();
+	await reset.click();
+	await expect(calendar).toBeHidden();
+	await pick(issue, from(12));
+	await expect(due).toHaveText(show(from(12, 10)));
+	await shot(`${device.replace(" ", "-")}-reset`);
+	await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+	await page.getByRole("option", { name: /Acme Studio/ }).click();
+	await page.getByPlaceholder("Service or product description").fill("Stage rig check");
+	await page.getByLabel("Rate").fill("150");
+	await page.getByRole("button", { name: "Create invoice" }).click();
+	await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+	const saved = (await db("invoices")).find((i) => i.invoiceNumber === number);
+	expect([saved.issueDate, saved.dueDate].map((date) => show(new Date(date)))).toEqual([show(from(12)), show(from(12, 10))]);
+	await page.reload();
+	await expect(page.getByText(show(from(12, 10))).first()).toBeVisible();
+	log(device, "saved", show(new Date(saved.dueDate)));
+}
+JS
+```
+
 - **Replace the suggested number.** Clear it. It stays blank while other fields change, and the browser refuses to submit without it. Then type `42`, which is saved as it is.
 
 ```bash
@@ -186,7 +286,7 @@ expect((await db("invoices")).filter((i) => i.invoiceNumber === "42")).toHaveLen
 JS
 ```
 
-- **A late suggestion.** Hold back the suggestion until the user has typed. It replaces neither a typed number nor one that was typed and cleared, but still fills an untouched field.
+- **A late suggestion.** Hold back the suggestion until the user has typed. Then release it and add a client, which shows that it has arrived. It replaces neither a typed number nor one that was typed and cleared, but still fills an untouched field.
 
 ```bash
 $V drive invoice-editor/late-number <<'JS'
@@ -217,7 +317,13 @@ for (const [typed, kept] of [["42", "42"], ["4", ""], [null, "INV-1008"]]) {
 	if (typed) await number.pressSequentially(typed);
 	if (typed && !kept) await number.press("Backspace");
 	release();
-	await expect(page.locator("#dueDate")).not.toHaveText("Pick a date");
+	// Updates arrive in order, so once the new client shows, the suggestion has been handled
+	const client = `Late ${kept || "blank"}`;
+	await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+	await page.getByPlaceholder("Search clients").fill(client);
+	await page.getByRole("button", { name: `Add "${client}"` }).click();
+	await page.getByRole("dialog", { name: "Add client" }).getByRole("button", { name: "Add client" }).click();
+	await expect(page.getByRole("combobox").filter({ hasText: client })).toBeVisible();
 	await expect(number).toHaveValue(kept);
 	await shot(`late-${kept || "blank"}`);
 	log("kept", JSON.stringify(kept));
@@ -303,6 +409,71 @@ await expect(page.getByRole("main")).toContainText("$125.00");
 const edited = await saved("INV-1007");
 expect(edited.invoice).toMatchObject({ subtotal: 125, total: 125 });
 expect(edited.items).toMatchObject([{ quantity: 0.5, total: 125 }]);
+JS
+```
+
+- **Type a quantity one character at a time.** On a computer, then on a phone, type `.5` and `1.05` on a new invoice and on `INV-1007`. The field keeps each character, the amount follows, and saving stores the quantity and totals. On a phone, save from the bottom bar.
+
+```bash
+$V drive invoice-editor/quantity-typing <<'JS'
+const cases = [
+	{ typed: ".5", steps: ["", ".5"], quantity: 0.5, created: 75, edited: 125 },
+	{ typed: "1.05", steps: ["1", "1", "1.0", "1.05"], quantity: 1.05, created: 157.5, edited: 262.5 },
+];
+const sizes = {
+	computer: { width: 1440, height: 1000 },
+	phone: { width: 390, height: 844 },
+};
+const money = (amount) => `$${amount.toFixed(2)}`;
+const qty = page.getByLabel("Qty");
+const amount = page.locator("form").getByText("Amount", { exact: true }).locator("xpath=following-sibling::*");
+const bar = page.locator("[data-invoice-form-bar]");
+const typeAndSave = async (button, number, { typed, steps, quantity }, total, size) => {
+	await qty.click();
+	await page.keyboard.press("Control+a");
+	await page.keyboard.press("Backspace");
+	await expect(qty).toHaveValue("");
+	for (const [index, character] of [...typed].entries()) {
+		await page.keyboard.type(character);
+		await expect(qty).toHaveValue(steps[index]);
+	}
+	await expect(amount).toHaveText(money(total));
+	await expect(page.getByLabel("Invoice preview")).toContainText(money(total));
+	await shot(`${size}-${button.split(" ")[0]}-${quantity}`);
+	if (size === "phone") await expect(bar).toBeInViewport({ ratio: 1 });
+	else await expect(bar).toBeHidden();
+	await (size === "phone" ? bar : page).getByRole("button", { name: button }).click();
+	await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+	await expect(page.getByRole("main")).toContainText(money(total));
+	const invoices = (await db("invoices")).filter((i) => i.invoiceNumber === number);
+	expect(invoices).toMatchObject([{ subtotal: total, total }]);
+	const items = (await db("lineItems")).filter((l) => l.invoiceId === invoices[0]._id);
+	expect(items).toMatchObject([{ quantity, total }]);
+	log(size, button, typed, "saved", quantity, money(total));
+};
+let next = 1008;
+for (const [size, viewport] of Object.entries(sizes)) {
+	await page.setViewportSize(viewport);
+	for (const entry of cases) {
+		const number = `INV-${next++}`;
+		await goto("/invoices/new", "New invoice");
+		await expect(page.getByLabel("Invoice number *")).toHaveValue(number);
+		await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+		await page.getByRole("option", { name: /Acme Studio/ }).click();
+		await page.getByPlaceholder("Service or product description").fill("Half a day");
+		await page.getByLabel("Rate").fill("150");
+		await typeAndSave("Create invoice", number, entry, entry.created, size);
+	}
+	const saved = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1007");
+	for (const entry of cases) {
+		await goto(`/invoices/${saved._id}`);
+		await page.getByRole("link", { name: "Edit" }).click();
+		await expect(page.getByLabel("Rate")).toHaveValue("250");
+		await typeAndSave("Save changes", "INV-1007", entry, entry.edited, size);
+		await page.getByRole("link", { name: "Edit" }).click();
+		await expect(qty).toHaveValue(String(entry.quantity));
+	}
+}
 JS
 ```
 
@@ -591,6 +762,7 @@ JS
 
 ## Gotchas
 
+- `Qty` is a number field, so the browser reports a lone `.` as blank and `1.` as `1`, although both show as typed.
 - `INV-1008` appears shortly after the form does. Wait for it before submitting, or the form refuses because the number is missing.
 - Saved line items come only from invoices made through the form, so the seeded clients have none.
 - Validation uses a browser alert. The helper records and accepts it.

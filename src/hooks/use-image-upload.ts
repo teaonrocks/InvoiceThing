@@ -86,6 +86,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 				return await upload({
 					bytes,
 					contentType: uploadFile.type,
+					isRenewed: true,
 				});
 			} catch (error) {
 				console.error("Error uploading image:", error);
