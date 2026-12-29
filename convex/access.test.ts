@@ -69,7 +69,6 @@ function readDatabase(t: Backend) {
 		claims: await ctx.db.query("claims").collect(),
 		settings: await ctx.db.query("settings").collect(),
 		files: await ctx.db.query("files").collect(),
-		history: await ctx.db.query("clientLineItemHistory").collect(),
 	}));
 }
 

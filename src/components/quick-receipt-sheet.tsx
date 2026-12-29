@@ -133,8 +133,6 @@ export function QuickReceiptSheet({
 				imageStorageId,
 			});
 			posthog.capture("expense_added", {
-				invoice_id: invoiceId,
-				amount: parsedAmount,
 				has_receipt_image: Boolean(imageStorageId),
 			});
 			toast({

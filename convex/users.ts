@@ -2,11 +2,13 @@ import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { getSignedInUser } from "./access";
 
-// Create or update user from Clerk webhook
+// Create the user if they are new. Clerk already holds their name, email and
+// picture, so the copies older versions saved here are cleared.
 export const store = mutation({
 	args: {
 		clerkId: v.string(),
-		email: v.string(),
+		// Ignored. Tabs opened before the update still send these.
+		email: v.optional(v.string()),
 		name: v.optional(v.string()),
 		imageUrl: v.optional(v.string()),
 	},
@@ -19,32 +21,22 @@ export const store = mutation({
 			.withIndex("by_clerk_id", (q) => q.eq("clerkId", args.clerkId))
 			.unique();
 
-		if (existingUser) {
-			// Update existing user
-			if (
-				existingUser.email !== args.email ||
-				existingUser.name !== args.name ||
-				existingUser.imageUrl !== args.imageUrl
-			) {
-				await ctx.db.patch(existingUser._id, {
-					email: args.email,
-					name: args.name,
-					imageUrl: args.imageUrl,
-				});
-			}
-			return existingUser._id;
+		if (!existingUser) {
+			return await ctx.db.insert("users", {
+				clerkId: args.clerkId,
+				createdAt: Date.now(),
+			});
 		}
 
-		// Create new user
-		const userId = await ctx.db.insert("users", {
-			clerkId: args.clerkId,
-			email: args.email,
-			name: args.name,
-			imageUrl: args.imageUrl,
-			createdAt: Date.now(),
-		});
-
-		return userId;
+		const { email, name, imageUrl } = existingUser;
+		if ([email, name, imageUrl].some((value) => value !== undefined)) {
+			await ctx.db.patch(existingUser._id, {
+				email: undefined,
+				name: undefined,
+				imageUrl: undefined,
+			});
+		}
+		return existingUser._id;
 	},
 });
 

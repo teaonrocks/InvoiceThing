@@ -235,7 +235,7 @@ export const useInvoiceColumns = ({
 													Delete invoice #{row.original.invoiceNumber}?
 												</AlertDialogTitle>
 												<AlertDialogDescription>
-													This also deletes its line items and expenses. You
+													This also deletes its line items, expenses, and receipts. You
 													can't undo this.
 												</AlertDialogDescription>
 											</AlertDialogHeader>

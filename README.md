@@ -114,9 +114,10 @@ The Calendar page reads events through the user's Google connection in Clerk.
 3. Create an OAuth client of type **Web application**
 4. In Clerk, open **SSO connections → Google**, turn on **Use custom credentials**, and paste in the client ID and secret. Clerk's shared development credentials cannot request calendar access
 5. Copy Clerk's **Authorized Redirect URI** into the Google OAuth client
-6. Set `CLERK_SECRET_KEY` in `.env` and in your hosting environment. Keep it server-side, without a `VITE_` prefix
+6. In the same Clerk settings, add `https://www.googleapis.com/auth/calendar.events.readonly` under **Scopes**. Without it, signing out and back in drops the calendar. In production, wait until Google has approved the app, or everyone sees a warning at sign-in
+7. Set `CLERK_SECRET_KEY` in `.env` and in your hosting environment. Keep it server-side, without a `VITE_` prefix
 
-Google must verify the app before it can be used publicly with this scope.
+Google must verify the app before it can be used publicly with this scope. Until then, production only shows the Calendar to chosen people. To add someone, open them in Clerk under **Users** and set their public metadata to `{ "calendarAccess": true }`. Once Google approves the app, remove `src/lib/calendar-access.ts` and its uses.
 
 ### 7. Run the app locally
 

@@ -136,6 +136,10 @@ function RootLayout() {
 						ui_host: posthogHost,
 						defaults: "2025-05-24",
 						capture_exceptions: true,
+						// These send what people see or click, such as client names.
+						autocapture: false,
+						capture_heatmaps: false,
+						disable_session_recording: true,
 						debug: import.meta.env.DEV,
 					}}
 				>

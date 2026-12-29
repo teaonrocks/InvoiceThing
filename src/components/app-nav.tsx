@@ -17,7 +17,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { navItems, sectionItems } from "@/lib/nav-items";
+import { useNavItems } from "@/hooks/use-nav-items";
 import { cn } from "@/lib/utils";
 
 export function AppNav({ children }: { children: ReactNode }) {
@@ -114,12 +114,14 @@ function isInSection(path: string, href: string) {
 }
 
 function SectionTabs({ path }: { path: string }) {
+	const tabs = useNavItems().filter((item) => item.href !== "/settings");
+
 	return (
 		<nav
 			aria-label="Main"
 			className="hidden rounded-full bg-foreground/8 p-1 md:flex"
 		>
-			{sectionItems.map((item) => {
+			{tabs.map((item) => {
 				const isActive = isInSection(path, item.href);
 				return (
 					<Link
@@ -143,6 +145,8 @@ function SectionTabs({ path }: { path: string }) {
 }
 
 function PhoneMenu({ path }: { path: string }) {
+	const navItems = useNavItems();
+
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>

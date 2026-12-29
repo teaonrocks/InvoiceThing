@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { requireFiles, requireUser } from "./access";
+import { deleteUnusedFiles } from "./files";
 
 // Get user settings (creates default if not exists)
 export const get = query({
@@ -89,6 +90,9 @@ export const upsert = mutation({
 				...updates,
 				updatedAt: Date.now(),
 			});
+			if ("logoStorageId" in updates) {
+				await deleteUnusedFiles(ctx, [existing.logoStorageId]);
+			}
 			return existing._id;
 		}
 

@@ -5,7 +5,8 @@ export default defineSchema({
 	// Users table - linked with Clerk
 	users: defineTable({
 		clerkId: v.string(),
-		email: v.string(),
+		// No longer saved. Cleared the next time each person signs in.
+		email: v.optional(v.string()),
 		name: v.optional(v.string()),
 		imageUrl: v.optional(v.string()),
 		createdAt: v.number(),
@@ -55,21 +56,6 @@ export default defineSchema({
 		.index("by_user", ["userId"])
 		.index("by_client", ["clientId"])
 		.index("by_invoice_number", ["invoiceNumber"]),
-
-	// Reusable line item history per client
-	clientLineItemHistory: defineTable({
-		userId: v.id("users"),
-		clientId: v.id("clients"),
-		description: v.string(),
-		unitPrice: v.number(),
-		normalizedDescription: v.string(),
-		lastUsedAt: v.number(),
-		usageCount: v.number(),
-		createdAt: v.number(),
-		updatedAt: v.number(),
-	})
-		.index("by_client", ["clientId"])
-		.index("by_user_client", ["userId", "clientId"]),
 
 	// Invoice line items table
 	lineItems: defineTable({

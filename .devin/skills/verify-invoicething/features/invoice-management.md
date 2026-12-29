@@ -9,6 +9,7 @@ The invoice list and invoice page let a user find an invoice, track its status, 
 - `invoice-status` changes one invoice's status, or several at once.
 - `invoice-pdf` downloads one PDF, or several at once.
 - `invoice-delete` removes one invoice, or several at once.
+- `invoice-selection` keeps each tick with its invoice when the list changes.
 
 ## How to get to it (user POV)
 
@@ -106,9 +107,101 @@ expect((await db("lineItems")).some((l) => l.description === "Consultation sessi
 JS
 ```
 
+- **Nothing ticked after deleting several.** Delete `INV-1007` with its tick. No other row becomes ticked. Then tick `INV-1005`, mark it as draft, and delete it. Only that invoice changes.
+
+```bash
+$V drive invoice-management/selection-bulk <<'JS'
+await goto("/invoices", "Invoices");
+const ticked = page.getByRole("checkbox", { name: /^Select invoice/, checked: true });
+const expectGone = (tab, number) => expect(tab.getByText(`#${number}`, { exact: true })).toHaveCount(0);
+const expectNothingTicked = async () => {
+	await expect(page.getByRole("checkbox", { name: "Select all", checked: false })).toBeVisible();
+	await expect(ticked).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeHidden();
+};
+const tick = (number) => page.getByRole("checkbox", { name: `Select invoice ${number}` }).click();
+const remove = async () => {
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+};
+await tick("INV-1007");
+await remove();
+await expectGone(page, "INV-1007");
+await expectNothingTicked();
+await shot("nothing-ticked");
+await tick("INV-1005");
+await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+await page.getByRole("button", { name: "Set status" }).click();
+await page.getByRole("menuitem", { name: "Draft" }).click();
+await expect(page.getByRole("row", { name: /INV-1005/ }).getByRole("combobox")).toHaveText("Draft");
+await expect(page.getByRole("button", { name: "Set status" })).toBeEnabled();
+await expect(ticked).toHaveCount(1);
+expect((await db("invoices")).filter((i) => i.status === "draft").map((i) => i.invoiceNumber)).toEqual(["INV-1005"]);
+await remove();
+await expectGone(page, "INV-1005");
+await expectNothingTicked();
+expect((await db("invoices")).map((i) => i.invoiceNumber).sort()).toEqual(["INV-1001", "INV-1002", "INV-1003", "INV-1004", "INV-1006"]);
+JS
+```
+
+- **Keep the right invoice ticked.** Tick `INV-1005`, then delete one invoice from its menu and another in a second tab. Sort and filter the list. Only `INV-1005` is ever ticked, and it is not counted while the filter hides it. Deleting `INV-1002` under the filter keeps `INV-1005` and clears every tick.
+
+```bash
+$V drive invoice-management/selection-rows <<'JS'
+await goto("/invoices", "Invoices");
+const ticked = page.getByRole("checkbox", { name: /^Select invoice/, checked: true });
+const expectGone = (tab, number) => expect(tab.getByText(`#${number}`, { exact: true })).toHaveCount(0);
+const expectNothingTicked = async () => {
+	await expect(page.getByRole("checkbox", { name: "Select all", checked: false })).toBeVisible();
+	await expect(ticked).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeHidden();
+};
+const expectOnly1005 = async () => {
+	await expect(ticked).toHaveCount(1);
+	await expect(ticked).toHaveAccessibleName("Select invoice INV-1005");
+	await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+};
+const deleteFromMenu = async (tab, number) => {
+	await tab.getByRole("row", { name: new RegExp(number) }).getByRole("button").click();
+	await tab.getByRole("menuitem", { name: "Delete" }).click();
+	await tab.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+	await expectGone(tab, number);
+};
+await page.getByRole("checkbox", { name: "Select invoice INV-1005" }).click();
+await deleteFromMenu(page, "INV-1007");
+await expectOnly1005();
+const other = await context.newPage();
+await other.goto(page.url());
+await deleteFromMenu(other, "INV-1006");
+await other.close();
+await expectGone(page, "INV-1006");
+await expectOnly1005();
+await shot("after-deletes");
+await page.getByRole("button", { name: "Total" }).click();
+await expectOnly1005();
+const filter = page.getByRole("main").getByRole("textbox");
+await filter.fill("acme");
+await expect(page.getByRole("row", { name: /INV-1002/ })).toBeVisible();
+await expectNothingTicked();
+await filter.fill("");
+await expectOnly1005();
+await filter.fill("acme");
+await page.getByRole("checkbox", { name: "Select invoice INV-1002" }).click();
+await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+await page.getByRole("button", { name: "Delete", exact: true }).click();
+await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+await expectGone(page, "INV-1002");
+await filter.fill("");
+await expect(page.getByRole("row", { name: /INV-1005/ })).toBeVisible();
+await expectNothingTicked();
+expect((await db("invoices")).map((i) => i.invoiceNumber).sort()).toEqual(["INV-1001", "INV-1003", "INV-1004", "INV-1005"]);
+JS
+```
+
 ## Gotchas
 
 - Desktop and phone actions are both in the page, with one set hidden. Role locators skip the hidden set. CSS and text locators do not.
 - Status changes show straight away, before they are saved. Wait for the control to be enabled again, then check the database.
 - The first PDF takes longer because its code loads on demand.
 - On a touch device the PDF opens the share menu instead of downloading. This browser has a mouse, so it always downloads.
+- A closing dialog or an open menu hides the page from role locators, so a check that a row or tick is gone can pass too early. Check with text, or check something visible first.

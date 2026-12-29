@@ -25,6 +25,8 @@ import { formatAddressParts } from "@/lib/utils";
 
 export const Route = createFileRoute("/clients/$id")({
 	component: ClientDetailPage,
+	// Start again for another client, or the form would keep this one's details
+	remountDeps: ({ params }) => params,
 });
 
 function ClientDetailPage() {
@@ -96,7 +98,6 @@ function ClientDetailPage() {
 			})
 
 			posthog.capture("client_updated", {
-				client_id: id,
 				has_email: Boolean(email),
 				has_address: Boolean(streetName.trim()),
 			});
@@ -120,9 +121,7 @@ function ClientDetailPage() {
 		try {
 			await deleteClient({ clientId: id as Id<"clients"> });
 
-			posthog.capture("client_deleted", {
-				client_id: id,
-			});
+			posthog.capture("client_deleted");
 
 			toast({
 				title: `${client?.name ?? "Client"} deleted`,

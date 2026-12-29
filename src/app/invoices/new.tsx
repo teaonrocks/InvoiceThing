@@ -351,12 +351,10 @@ function NewInvoicePage() {
 			});
 
 			posthog.capture("invoice_created", {
-				invoice_number: invoiceNumber,
 				line_item_count: lineItems.length,
 				has_claims: claims.length > 0,
 				claim_count: claims.length,
 				has_notes: Boolean(notes),
-				tax_rate: settings?.taxRate ?? 0,
 				source: calendarInvoice ? "calendar" : "manual",
 			});
 

@@ -330,10 +330,7 @@ export function DownloadInvoicePDF({
 				paymentInstructions,
 			);
 			posthog.capture("invoice_pdf_downloaded", {
-				invoice_id: invoice._id,
-				invoice_number: invoice.invoiceNumber,
 				status: invoice.status,
-				total: invoice.total,
 			});
 		} catch (error) {
 			console.error("Failed to generate invoice PDF:", error);

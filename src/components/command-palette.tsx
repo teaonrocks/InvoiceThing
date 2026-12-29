@@ -21,7 +21,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import { useAppData } from "@/context/app-data-provider";
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
-import { navItems } from "@/lib/nav-items";
+import { useNavItems } from "@/hooks/use-nav-items";
 import {
 	matchesText,
 	searchInvoices,
@@ -103,6 +103,7 @@ function PaletteCommands({ onClose }: { onClose: () => void }) {
 	const navigate = useNavigate();
 	const { invoices, clients } = useAppData();
 	const { openReceiptSheet } = useMobileReceipt();
+	const navItems = useNavItems();
 	const [search, setSearch] = useState("");
 	const [selected, setSelected] = useState("");
 
