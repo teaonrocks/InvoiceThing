@@ -216,12 +216,19 @@ expect((await db("clients")).find((c) => c.name === "Acme Studio").contactPerson
 JS
 ```
 
-- **Trying again after a newer change.** The save fails, and another tab then changes the same contact. `Try again` keeps the newer one, and shows what was typed.
+- **Trying again after a newer change.** The save fails, and the tab then stops hearing from the server while another changes the same contact. `Try again` keeps the newer one, and shows what was typed.
 
 ```bash
 $V drive clients/retry-newer <<'JS'
+let held;
+let release;
 await page.routeWebSocket(/\/sync$/, (socket) => {
 	const server = socket.connectToServer();
+	server.onMessage((message) => (held ? held.push(message) : socket.send(message)));
+	release = () => {
+		held.forEach((message) => socket.send(message));
+		held = undefined;
+	};
 	socket.onMessage((message) => {
 		const request = JSON.parse(message);
 		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") {
@@ -238,18 +245,83 @@ await page.getByRole("button", { name: /^Edit Contact person/ }).click();
 await page.getByRole("textbox", { name: "Contact person" }).fill("Riley Chen");
 await page.getByRole("link", { name: "Back to clients" }).click();
 await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+held = [];
 const other = await context.newPage();
 await other.goto(acmeUrl);
 await other.getByRole("button", { name: /^Edit Contact person/ }).click();
 await other.getByRole("textbox", { name: "Contact person" }).fill("Kim Tan");
 await other.keyboard.press("Enter");
-await expect(page.getByText("Kim Tan")).toBeVisible();
+await expect.poll(async () => (await db("clients")).find((c) => c.name === "Acme Studio").contactPerson).toBe("Kim Tan");
 await other.close();
+await expect(page.getByText("Jordan Lee")).toBeVisible();
 await page.getByRole("button", { name: "Try again" }).click();
+release();
 await expect(page.getByText("Acme Studio has newer details", { exact: true })).toBeVisible();
 await expect(page.getByText("They were kept. Yours were: Riley Chen", { exact: true })).toBeVisible();
 await shot("newer");
 expect((await db("clients")).find((c) => c.name === "Acme Studio").contactPerson).toBe("Kim Tan");
+JS
+```
+
+- **Escape keeps the offer.** After a save fails, cancel another edit with Escape. `Try again` is still there. Escape closes it only when it has the focus.
+
+```bash
+$V drive clients/escape-keeps-offer <<'JS'
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") {
+			setTimeout(() => socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] })), 1500);
+		} else {
+			server.send(message);
+		}
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("link", { name: "Acme Studio" }).click();
+await page.getByRole("button", { name: /^Edit Contact person/ }).click();
+await page.getByRole("textbox", { name: "Contact person" }).fill("Riley Chen");
+await page.getByRole("link", { name: "Back to clients" }).click();
+const retry = page.getByRole("button", { name: "Try again" });
+await expect(retry).toBeVisible();
+await page.getByRole("link", { name: "Northwind Design Co." }).click();
+await page.getByRole("button", { name: /^Edit Email/ }).click();
+await page.getByRole("textbox", { name: "Email" }).press("Escape");
+await expect(page.getByRole("button", { name: /^Edit Email/ })).toBeFocused();
+await page.waitForTimeout(500);
+await expect(retry).toBeVisible();
+await retry.focus();
+await page.keyboard.press("Escape");
+await expect(retry).toBeHidden();
+JS
+```
+
+- **Open again while a save is failing.** Save a contact, and choose it again before the save is refused. What was typed comes back.
+
+```bash
+$V drive clients/reopen-refused <<'JS'
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") {
+			setTimeout(() => socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] })), 1500);
+		} else {
+			server.send(message);
+		}
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("link", { name: "Acme Studio" }).click();
+const input = page.getByRole("textbox", { name: "Contact person" });
+await page.getByRole("button", { name: /^Edit Contact person/ }).click();
+await input.fill("Riley Chen");
+await input.press("Enter");
+await page.getByRole("button", { name: /^Edit Contact person/ }).click();
+await expect(input).toBeVisible();
+await expect(page.getByText("Couldn't save the client", { exact: true })).toBeVisible();
+await expect(input).toHaveValue("Riley Chen");
 JS
 ```
 

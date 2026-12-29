@@ -4,7 +4,6 @@ import {
 	getClientChanges,
 	getClientValues,
 	hasClientChanges,
-	hasNewerDetails,
 } from "./client-form";
 
 const client = {
@@ -49,14 +48,4 @@ test("typing the saved value back in is not an edit", () => {
 		email: "new@acme.example",
 	});
 	expect(editClient(client, { unitNumber: "1" }, "unitNumber", "")).toEqual({});
-});
-
-test("a retry gives way only to newer values of the same details", () => {
-	const isNewer = (latest: object) =>
-		hasNewerDetails({ ...client, ...latest }, client, { email: "mine@a.example" });
-	expect(isNewer({})).toBe(false);
-	expect(isNewer({ name: "Acme Studio" })).toBe(false);
-	expect(isNewer({ email: "mine@a.example" })).toBe(false);
-	expect(isNewer({ email: "theirs@a.example" })).toBe(true);
-	expect(isNewer({ email: undefined })).toBe(true);
 });

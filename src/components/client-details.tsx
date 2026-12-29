@@ -105,7 +105,8 @@ export function ClientDetails({
 		if (!(await saveClient(client, draft))) {
 			setDrafts((current) => ({
 				...current,
-				[detail]: current[detail] ?? draft,
+				// The detail may be open again, with newer typing to keep
+				[detail]: { ...draft, ...current[detail] },
 			}));
 		}
 	};

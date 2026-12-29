@@ -7,7 +7,7 @@ import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import {
 	getClientChanges,
-	hasNewerDetails,
+	getClientValues,
 	type ClientValues,
 } from "@/lib/client-form";
 
@@ -71,14 +71,18 @@ export function useSaveClient() {
 			),
 		});
 
+	const recordSave = (client: Doc<"clients">, changes: Partial<ClientValues>) => {
+		const saved = { ...client, ...changes };
+		posthog.capture("client_updated", {
+			has_email: Boolean(saved.email),
+			has_address: Boolean(saved.streetName),
+		});
+	};
+
 	const send = async (client: Doc<"clients">, changes: Partial<ClientValues>) => {
 		try {
 			await updateClient({ clientId: client._id, ...changes });
-			const saved = { ...client, ...changes };
-			posthog.capture("client_updated", {
-				has_email: Boolean(saved.email),
-				has_address: Boolean(saved.streetName),
-			});
+			recordSave(client, changes);
 			return true;
 		} catch (error) {
 			console.error("Error updating client:", error);
@@ -99,30 +103,34 @@ export function useSaveClient() {
 		client: Doc<"clients">,
 		changes: Partial<ClientValues>,
 	) => {
-		let latest: Doc<"clients"> | null;
 		try {
-			latest = await convex.query(api.clients.get, { clientId: client._id });
+			// The server compares, because what this tab knows may be out of date
+			const result = await convex.mutation(api.clients.retryDetails, {
+				clientId: client._id,
+				changes,
+				original: getClientValues(client),
+			});
+			if (result === "saved") {
+				recordSave(client, changes);
+				toast({ title: "Client saved" });
+			} else if (result === "newer") {
+				toast({
+					title: `${client.name} has newer details`,
+					description: `They were kept. Yours were: ${Object.values(changes)
+						.map((value) => value || "blank")
+						.join(", ")}`,
+					duration: Infinity,
+				});
+			} else {
+				toast({
+					title: `Couldn't save ${client.name}`,
+					description: "This client isn't available any more.",
+					variant: "destructive",
+				});
+			}
 		} catch (error) {
-			console.error("Error loading client:", error);
+			console.error("Error updating client:", error);
 			offerRetry(client, changes);
-			return;
-		}
-		if (!latest) {
-			toast({
-				title: `Couldn't save ${client.name}`,
-				description: "This client isn't available any more.",
-				variant: "destructive",
-			});
-		} else if (hasNewerDetails(latest, client, changes)) {
-			toast({
-				title: `${latest.name} has newer details`,
-				description: `They were kept. Yours were: ${Object.values(changes)
-					.map((value) => value || "blank")
-					.join(", ")}`,
-				duration: Infinity,
-			});
-		} else if (await send(client, changes)) {
-			toast({ title: "Client saved" });
 		}
 	};
 

@@ -69,3 +69,34 @@ test("older tabs can still clear part of an address by leaving it out", async ()
 		"streetName",
 	);
 });
+
+test("a retry gives way only to newer values of the same details", async () => {
+	const { as, clientId } = await setup();
+	const retry = (email: string) =>
+		as.mutation(api.clients.retryDetails, {
+			clientId,
+			changes: { email },
+			original: { email: "hello@acme.example" },
+		});
+	const email = async () =>
+		(await as.query(api.clients.get, { clientId }))?.email;
+
+	await as.mutation(api.clients.updateDetails, { clientId, name: "Acme Films" });
+	expect(await retry("mine@acme.example")).toBe("saved");
+	expect(await retry("mine@acme.example")).toBe("saved");
+	expect(await email()).toBe("mine@acme.example");
+
+	await as.mutation(api.clients.updateDetails, {
+		clientId,
+		email: "theirs@acme.example",
+	});
+	expect(await retry("mine@acme.example")).toBe("newer");
+	expect(await email()).toBe("theirs@acme.example");
+
+	await as.mutation(api.clients.updateDetails, { clientId, email: "" });
+	expect(await retry("mine@acme.example")).toBe("newer");
+	expect(await email()).toBeUndefined();
+
+	await as.mutation(api.clients.remove, { clientId });
+	expect(await retry("mine@acme.example")).toBeNull();
+});

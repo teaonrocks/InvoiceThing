@@ -36,22 +36,6 @@ export function editClient(
 	return next;
 }
 
-/** Whether something else changed these details after the edits were made. */
-export function hasNewerDetails(
-	latest: SavedClient,
-	original: SavedClient,
-	changes: Partial<ClientValues>,
-) {
-	return CLIENT_FIELDS.some((field) => {
-		const value = latest[field] ?? "";
-		return (
-			changes[field] !== undefined &&
-			value !== (original[field] ?? "") &&
-			value !== changes[field]
-		);
-	});
-}
-
 /** Only what differs from the saved details, so a save can't undo other edits. */
 export function getClientChanges(
 	client: SavedClient,
