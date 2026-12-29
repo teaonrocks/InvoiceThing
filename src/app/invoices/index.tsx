@@ -511,28 +511,43 @@ function InvoicesPage() {
 	);
 
 	const handleBulkDownload = useCallback(async () => {
-		if (!selectedIds.length) return;
+		if (!selectedInvoices.length) return;
 		setIsDownloading(true);
 		try {
 			const branding = currentUser
 				? await loadInvoicePdfBranding(convex, currentUser._id)
 				: undefined;
-			for (const invoiceId of selectedIds) {
-				await downloadInvoicePdf(
-					convex,
-					invoiceId,
-					settings?.paymentInstructions,
-					{ sharedBranding: branding, share: false },
-				);
+			const failedNumbers: string[] = [];
+			for (const { _id, invoiceNumber } of selectedInvoices) {
+				try {
+					await downloadInvoicePdf(
+						convex,
+						_id,
+						settings?.paymentInstructions,
+						{ sharedBranding: branding, share: false },
+					);
+				} catch (error) {
+					console.error(error);
+					failedNumbers.push(`#${invoiceNumber}`);
+				}
+			}
+			if (failedNumbers.length) {
+				const hiddenCount = failedNumbers.length - 3;
+				toast({
+					title: `Couldn't download ${failedNumbers.length} of ${countLabel(selectedInvoices.length, "invoice")}`,
+					description: `Missing ${failedNumbers.slice(0, 3).join(", ")}${hiddenCount > 0 ? ` and ${hiddenCount} more` : ""}.`,
+					variant: "destructive",
+				});
+				return;
 			}
 			toast({
-				title: `Started ${countLabel(selectedIds.length, "PDF download")}`,
+				title: `Started ${countLabel(selectedInvoices.length, "PDF download")}`,
 			});
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Couldn't download every invoice",
-				description: "Check which PDFs you have, then try again.",
+				title: "Couldn't download the invoices",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -541,7 +556,7 @@ function InvoicesPage() {
 	}, [
 		convex,
 		currentUser,
-		selectedIds,
+		selectedInvoices,
 		toast,
 		settings?.paymentInstructions,
 	]);
