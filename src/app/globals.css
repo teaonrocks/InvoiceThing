@@ -119,6 +119,12 @@
 	html {
 		scroll-padding-top: 5rem;
 	}
+	/* Keeps focused fields clear of the invoice form's bottom bar on phones. */
+	html:has([data-invoice-form-bar]) {
+		@variant max-md {
+			scroll-padding-bottom: calc(5rem + max(1rem, env(safe-area-inset-bottom)));
+		}
+	}
 	body {
 		background-color: var(--color-background);
 		color: var(--color-foreground);

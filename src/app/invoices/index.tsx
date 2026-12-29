@@ -67,7 +67,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
-import { InvoiceStatus, InvoiceRow, useInvoiceColumns } from "./-columns";
+import {
+	INVOICE_COLUMN_CLASS_NAMES,
+	InvoiceStatus,
+	InvoiceRow,
+	useInvoiceColumns,
+} from "./-columns";
 import { useAppData } from "@/context/app-data-provider";
 import {
 	Tooltip,
@@ -601,6 +606,7 @@ function InvoicesPage() {
 						) : (
 							<DataTable
 								columns={columns}
+								columnClassNames={INVOICE_COLUMN_CLASS_NAMES}
 								data={tableData}
 								filterKey="clientName"
 								filterPlaceholder="Filter by client"

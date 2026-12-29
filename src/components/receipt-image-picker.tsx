@@ -11,6 +11,7 @@ type ReceiptImagePickerProps = {
 	onFileSelect: (file: File) => void;
 	disabled?: boolean;
 	isUploading?: boolean;
+	onCancelUpload?: () => void;
 	hasImage?: boolean;
 	onRemove?: () => void;
 	compact?: boolean;
@@ -21,6 +22,7 @@ export function ReceiptImagePicker({
 	onFileSelect,
 	disabled,
 	isUploading,
+	onCancelUpload,
 	hasImage,
 	onRemove,
 	compact,
@@ -37,12 +39,22 @@ export function ReceiptImagePicker({
 		return (
 			<div
 				className={cn(
-					"flex items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-6",
+					"flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-6",
 					compact && "min-h-[88px] py-4",
 				)}
 			>
 				<Spinner className="h-5 w-5" />
 				<span className="text-sm text-muted-foreground">Uploading…</span>
+				{onCancelUpload ? (
+					<Button
+						type="button"
+						variant="ghost"
+						size="sm"
+						onClick={onCancelUpload}
+					>
+						Cancel upload
+					</Button>
+				) : null}
 			</div>
 		);
 	}

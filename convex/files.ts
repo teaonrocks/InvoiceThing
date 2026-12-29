@@ -2,13 +2,14 @@ import {
 	action,
 	internalMutation,
 	internalQuery,
+	mutation,
 	query,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { getFileRecord, getSignedInUser, ownsFile } from "./access";
+import { getFileRecord, getSignedInUser, ownsFile, requireFiles } from "./access";
 
 // Store a file and record who uploaded it. Both happen here, under one login,
 // so the browser never has to say who a file belongs to.
@@ -49,6 +50,15 @@ export const getFileUrl = query({
 	handler: async (ctx, args) => {
 		if (!(await ownsFile(ctx, args.storageId))) return null;
 		return await ctx.storage.getUrl(args.storageId);
+	},
+});
+
+/** Deletes an upload the user cancelled, unless something uses it. */
+export const discard = mutation({
+	args: { storageId: v.id("_storage") },
+	handler: async (ctx, { storageId }) => {
+		await requireFiles(ctx, [storageId]);
+		await deleteUnusedFiles(ctx, [storageId]);
 	},
 });
 

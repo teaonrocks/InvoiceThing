@@ -25,6 +25,7 @@ import {
 	CalendarIcon,
 } from "lucide-react";
 import { ReceiptImagePicker } from "@/components/receipt-image-picker";
+import { isUploadingReceipt, type ReceiptUploads } from "@/lib/receipt-uploads";
 import { cn } from "@/lib/utils";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import {
@@ -266,14 +267,26 @@ export function InvoiceFormActions({
 	cancelLabel = "Cancel",
 	submitLabel,
 	isSubmitting,
+	isUploading,
 	placement,
 }: {
 	onCancel: () => void;
 	cancelLabel?: string;
 	submitLabel: string;
 	isSubmitting: boolean;
+	isUploading: boolean;
 	placement: "header" | "mobile";
 }) {
+	const submitContent =
+		isSubmitting || isUploading ? (
+			<>
+				<Spinner className="h-4 w-4" />
+				{isUploading ? "Uploading" : submitLabel}…
+			</>
+		) : (
+			submitLabel
+		);
+
 	if (placement === "header") {
 		return (
 			<div className="hidden shrink-0 flex-wrap items-center gap-2 sm:gap-3 md:flex">
@@ -290,23 +303,19 @@ export function InvoiceFormActions({
 					type="submit"
 					size="sm"
 					form={INVOICE_EDITOR_FORM_ID}
-					disabled={isSubmitting}
+					disabled={isSubmitting || isUploading}
 				>
-					{isSubmitting ? (
-						<>
-							<Spinner className="h-4 w-4" />
-							{submitLabel}…
-						</>
-					) : (
-						submitLabel
-					)}
+					{submitContent}
 				</Button>
 			</div>
 		);
 	}
 
 	return (
-		<div className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-full p-2 md:hidden">
+		<div
+			data-invoice-form-bar
+			className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-full p-2 md:hidden"
+		>
 			<div className="flex gap-2">
 				<Button
 					type="button"
@@ -319,17 +328,10 @@ export function InvoiceFormActions({
 				</Button>
 				<Button
 					type="submit"
-					disabled={isSubmitting}
+					disabled={isSubmitting || isUploading}
 					className="flex-1"
 				>
-					{isSubmitting ? (
-						<>
-							<Spinner className="h-4 w-4" />
-							{submitLabel}…
-						</>
-					) : (
-						submitLabel
-					)}
+					{submitContent}
 				</Button>
 			</div>
 		</div>
@@ -450,15 +452,19 @@ export function InvoiceLineItemsEditor({
 
 export function InvoiceClaimsEditor({
 	claims,
-	uploadingClaimIds,
+	uploads,
+	disabled,
 	onAdd,
 	onRemove,
 	onUpdate,
 	onImageUpload,
+	onImageUploadCancel,
+	onImageUploadRetry,
 	onImageRemove,
 }: {
 	claims: InvoiceFormClaim[];
-	uploadingClaimIds: Set<string>;
+	uploads: ReceiptUploads;
+	disabled: boolean;
 	onAdd: () => void;
 	onRemove: (id: string) => void;
 	onUpdate: (
@@ -467,6 +473,8 @@ export function InvoiceClaimsEditor({
 		value: string | number | Date,
 	) => void;
 	onImageUpload: (claimId: string, file: File) => void;
+	onImageUploadCancel: (claimId: string) => void;
+	onImageUploadRetry: (claimId: string) => void;
 	onImageRemove: (claimId: string) => void;
 }) {
 	return (
@@ -479,6 +487,11 @@ export function InvoiceClaimsEditor({
 				</Button>
 			}
 		>
+			<p role="status" className="sr-only">
+				{isUploadingReceipt(uploads)
+					? "Uploading receipt. You can save when it finishes."
+					: null}
+			</p>
 			{claims.length === 0 ? (
 				<p className="px-1 text-sm text-muted-foreground">
 					Costs your client pays you back for, such as travel or materials.
@@ -569,12 +582,32 @@ export function InvoiceClaimsEditor({
 
 							<div className="border-t border-border pt-4">
 								<Label className="mb-2 block">Receipt</Label>
+								{uploads.get(claim.id)?.status === "failed" ? (
+									<div className="mb-2 flex items-center justify-between gap-3">
+										<p className="text-sm text-destructive">
+											{claim.imageStorageId
+												? "Couldn't upload the new receipt. Try again, or save with the current one."
+												: "Couldn't upload the receipt. Try again, or save without it."}
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											onClick={() => onImageUploadRetry(claim.id)}
+											disabled={disabled}
+										>
+											Try again
+										</Button>
+									</div>
+								) : null}
 								<ReceiptImagePicker
 									idPrefix={`claim-image-${claim.id}`}
 									compact
-									isUploading={uploadingClaimIds.has(claim.id)}
+									isUploading={uploads.get(claim.id)?.status === "uploading"}
+									onCancelUpload={() => onImageUploadCancel(claim.id)}
 									hasImage={Boolean(claim.imageStorageId)}
-									disabled={uploadingClaimIds.has(claim.id)}
+									disabled={disabled}
 									onFileSelect={(file) => onImageUpload(claim.id, file)}
 									onRemove={() => onImageRemove(claim.id)}
 								/>
@@ -603,6 +636,10 @@ export function InvoiceNotesSection({
 					placeholder="Anything else your client should know"
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
+					// Browsers only scroll to the caret, which can leave the rest behind the bottom bar
+					onKeyUp={(e) => {
+						if (e.key === "Tab") e.currentTarget.scrollIntoView({ block: "nearest" });
+					}}
 					rows={4}
 					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 focus-visible:ring-0"
 				/>
