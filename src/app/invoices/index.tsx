@@ -525,7 +525,7 @@ function InvoicesPage() {
 				);
 			}
 			toast({
-				title: `${countLabel(selectedIds.length, "PDF")} downloaded`,
+				title: `Started ${countLabel(selectedIds.length, "PDF download")}`,
 			});
 		} catch (error) {
 			console.error(error);

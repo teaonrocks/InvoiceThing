@@ -46,6 +46,7 @@ export function searchInvoices<T extends SearchableInvoice>(
 	tokens: SearchToken[],
 ): T[] {
 	const query = tokens.map((token) => token.text).join("");
+	const hasCurrency = tokens.some((token) => token.isCurrency);
 
 	return invoices
 		.flatMap((invoice) => {
@@ -64,7 +65,8 @@ export function searchInvoices<T extends SearchableInvoice>(
 			if (!isMatch) return [];
 
 			const isExactNumber =
-				number === query || number.match(/\d+$/)?.[0] === query;
+				!hasCurrency &&
+				(number === query || number.match(/\d+$/)?.[0] === query);
 			const isExactAmount = tokens.some(
 				({ amount }) =>
 					amount !== undefined && Number(amount) === Number(total),

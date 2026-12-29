@@ -80,7 +80,7 @@ export function CommandPalette({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
 				aria-describedby={undefined}
-				className="top-3 max-w-xl translate-y-0 gap-0 overflow-hidden p-0 [&>button]:hidden"
+				className="ph-no-capture top-3 max-w-xl translate-y-0 gap-0 overflow-hidden p-0 [&>button]:top-2.5 [&>button]:right-2.5"
 				onOpenAutoFocus={() => {
 					previousFocus.current = document.activeElement;
 				}}
@@ -203,7 +203,7 @@ function PaletteCommands({ onClose }: { onClose: () => void }) {
 					setSelected("");
 				}}
 				placeholder="Search invoices, clients, and pages"
-				className="h-14 text-base"
+				className="h-14 pr-9 text-base"
 			/>
 			<CommandList className="max-h-[min(28rem,60vh)] p-2">
 				<CommandEmpty>No matches</CommandEmpty>

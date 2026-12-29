@@ -40,6 +40,20 @@ test("puts an exact amount before amounts and numbers that start the same", () =
 	expect(search("$1")).toEqual(["INV-1004", "INV-10020"]);
 });
 
+test("puts an exact amount before an invoice number when the search has a dollar sign", () => {
+	const colliding = [
+		{ invoiceNumber: "INV-500", status: "sent", total: 5000 },
+		{ invoiceNumber: "INV-2", status: "sent", total: 500 },
+	];
+	const numbers = (query: string) =>
+		searchInvoices(colliding, toSearchTokens(query)).map(
+			(invoice) => invoice.invoiceNumber,
+		);
+
+	expect(numbers("$500")).toEqual(["INV-2", "INV-500"]);
+	expect(numbers("500")).toEqual(["INV-500", "INV-2"]);
+});
+
 test("needs every word to match, in any order", () => {
 	expect(search("acme")).toEqual(["INV-1002", "INV-1004"]);
 	expect(search("paid acme")).toEqual(["INV-1004"]);
