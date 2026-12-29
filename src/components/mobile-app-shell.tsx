@@ -99,9 +99,9 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 				{hasActionBar ? null : (
 					<nav
 						aria-label="Main"
-						className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-between px-5 pb-[max(1rem,env(safe-area-inset-bottom))] *:pointer-events-auto md:hidden"
+						className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] *:pointer-events-auto md:hidden"
 					>
-						<div className="glass flex rounded-full p-1">
+						<div className="glass flex min-w-0 rounded-full p-1">
 							<MobileNavLink
 								to="/dashboard"
 								label="Home"
@@ -124,7 +124,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 								Receipt
 							</button>
 						</div>
-						<Button size="icon" className="size-14 shadow-xl" asChild>
+						<Button size="icon" className="size-14 shrink-0 shadow-xl" asChild>
 							<Link to="/invoices/new" aria-label="New invoice">
 								<Plus className="!size-6" />
 							</Link>
@@ -156,7 +156,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 }
 
 const mobileNavItemClass =
-	"flex h-12 w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+	"flex h-12 w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold transition-colors first:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 function MobileNavLink({
 	to,
