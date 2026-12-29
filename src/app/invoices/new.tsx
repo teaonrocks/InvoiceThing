@@ -296,7 +296,7 @@ function NewInvoicePage() {
 	};
 
 	const removeClaim = (id: string) => {
-		receipts.clear(id);
+		receipts.remove(id);
 		setClaims((current) => current.filter((claim) => claim.id !== id));
 	};
 
@@ -313,6 +313,7 @@ function NewInvoicePage() {
 	};
 
 	const removeClaimImage = (claimId: string) => {
+		receipts.remove(claimId);
 		setClaims((current) =>
 			current.map((claim) =>
 				claim.id === claimId ? { ...claim, imageStorageId: undefined } : claim
@@ -398,11 +399,16 @@ function NewInvoicePage() {
 				source: calendarInvoice ? "calendar" : "manual",
 			});
 
+			receipts.markSaved(claims.map((claim) => claim.imageStorageId));
 			unsavedChanges.allowLeaving();
 			navigate({ to: "/invoices/$id", params: { id: invoiceId } });
 		} catch (error) {
 			console.error("Error creating invoice:", error);
-			alert("Couldn't create the invoice. Please try again.");
+			alert(
+				(await receipts.restoreExpired())
+					? "A receipt had expired and is uploading again. Please try again when it finishes."
+					: "Couldn't create the invoice. Please try again.",
+			);
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -521,7 +527,7 @@ function NewInvoicePage() {
 							onRemove={removeClaim}
 							onUpdate={updateClaim}
 							onImageUpload={receipts.upload}
-							onImageUploadCancel={receipts.clear}
+							onImageUploadCancel={receipts.cancel}
 							onImageUploadRetry={receipts.retry}
 							onImageRemove={removeClaimImage}
 						/>

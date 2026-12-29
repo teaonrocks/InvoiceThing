@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
@@ -28,11 +28,13 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { useReceiptUpload } from "@/hooks/use-receipt-upload";
+import { useUnsavedUploads } from "@/hooks/use-unsaved-uploads";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { CalendarIcon, Upload } from "lucide-react";
 import { ReceiptImagePicker } from "@/components/receipt-image-picker";
+
+const RECEIPT = "receipt";
 
 type InvoiceOption = {
 	_id: Id<"invoices">;
@@ -57,7 +59,6 @@ export function QuickReceiptSheet({
 }: QuickReceiptSheetProps) {
 	const { toast } = useToast();
 	const posthog = usePostHog();
-	const { uploadReceipt, isUploading } = useReceiptUpload();
 	const addClaim = useMutation(api.invoices.addClaimToInvoice);
 
 	const [invoiceId, setInvoiceId] = useState<string>("");
@@ -66,6 +67,15 @@ export function QuickReceiptSheet({
 	const [date, setDate] = useState<Date>(new Date());
 	const [imageStorageId, setImageStorageId] = useState<Id<"_storage"> | undefined>();
 	const [isSaving, setIsSaving] = useState(false);
+	const receipt = useUnsavedUploads((_, storageId) =>
+		setImageStorageId(storageId),
+	);
+	const { isUploading, remove: removeUpload } = receipt;
+
+	const removeReceipt = useCallback(() => {
+		removeUpload(RECEIPT);
+		setImageStorageId(undefined);
+	}, [removeUpload]);
 
 	const sortedInvoices = useMemo(
 		() =>
@@ -79,7 +89,7 @@ export function QuickReceiptSheet({
 		setDescription("");
 		setAmount("");
 		setDate(new Date());
-		setImageStorageId(undefined);
+		removeReceipt();
 		if (!defaultInvoiceId) {
 			setInvoiceId("");
 		}
@@ -96,14 +106,6 @@ export function QuickReceiptSheet({
 			setInvoiceId(sortedInvoices[0]._id);
 		}
 	}, [open, defaultInvoiceId, sortedInvoices]);
-
-	const handleFileChange = async (file: File | undefined) => {
-		if (!file) return;
-		const storageId = await uploadReceipt(file);
-		if (storageId) {
-			setImageStorageId(storageId);
-		}
-	};
 
 	const handleSubmit = async () => {
 		if (!invoiceId) {
@@ -132,6 +134,7 @@ export function QuickReceiptSheet({
 				date: date.getTime(),
 				imageStorageId,
 			});
+			receipt.markSaved([imageStorageId]);
 			posthog.capture("expense_added", {
 				has_receipt_image: Boolean(imageStorageId),
 			});
@@ -145,7 +148,9 @@ export function QuickReceiptSheet({
 			console.error(error);
 			toast({
 				title: "Couldn't add the expense",
-				description: "Please try again.",
+				description: (await receipt.restoreExpired())
+					? "The receipt had expired and is uploading again. Please try again when it finishes."
+					: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -197,8 +202,8 @@ export function QuickReceiptSheet({
 							isUploading={isUploading}
 							hasImage={Boolean(imageStorageId)}
 							disabled={busy}
-							onFileSelect={(file) => void handleFileChange(file)}
-							onRemove={() => setImageStorageId(undefined)}
+							onFileSelect={(file) => receipt.upload(RECEIPT, file)}
+							onRemove={removeReceipt}
 						/>
 						<p className="text-xs text-muted-foreground">
 							JPEG, PNG, or HEIC

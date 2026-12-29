@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { InvoiceDesignPicker } from "@/components/invoice-design-picker";
 import { InvoiceLogoPicker } from "@/components/invoice-logo-picker";
-import { useImageUpload } from "@/hooks/use-image-upload";
+import { useUnsavedUploads } from "@/hooks/use-unsaved-uploads";
 import { useInvoiceBrandingFont } from "@/hooks/use-invoice-branding-font";
 import {
 	DEFAULT_INVOICE_ACCENT_COLOR,
@@ -43,6 +43,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Loader2, Save } from "lucide-react";
 import { useAppData } from "@/context/app-data-provider";
 import { roundToIncrement } from "@/lib/invoice-rounding";
+
+const LOGO = "logo";
 
 export const Route = createFileRoute("/settings/")({
 	component: SettingsPage,
@@ -122,9 +124,18 @@ function SettingsPage() {
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [, startTransition] = useTransition();
 
-	const { uploadImage, isUploading: isUploadingLogo } = useImageUpload({
-		preserveTransparency: true,
-	});
+	const logoUpload = useUnsavedUploads(
+		(_, storageId) => {
+			setLogoStorageId(storageId);
+			if (!storageId) return;
+			setClearLogo(false);
+			toast({
+				title: "Logo uploaded",
+				description: "Save your settings to use it on invoices.",
+			});
+		},
+		{ preserveTransparency: true },
+	);
 	const logoUrl = useQuery(
 		api.files.getFileUrl,
 		logoStorageId && !clearLogo ? { storageId: logoStorageId } : "skip",
@@ -153,18 +164,6 @@ function SettingsPage() {
 		}
 	}, [settings, isLoaded]);
 
-	const handleLogoUpload = async (file: File) => {
-		const storageId = await uploadImage(file);
-		if (storageId) {
-			setLogoStorageId(storageId);
-			setClearLogo(false);
-			toast({
-				title: "Logo uploaded",
-				description: "Save your settings to use it on invoices.",
-			});
-		}
-	};
-
 	const invoiceTheme = {
 		accentColor,
 		secondaryColor,
@@ -180,6 +179,7 @@ function SettingsPage() {
 	};
 
 	const handleRemoveLogo = () => {
+		logoUpload.remove(LOGO);
 		setLogoStorageId(undefined);
 		setClearLogo(true);
 	};
@@ -228,6 +228,7 @@ function SettingsPage() {
 					invoiceDesign,
 				});
 
+				logoUpload.markSaved([logoStorageId]);
 				posthog.capture("settings_saved", {
 					due_date_days: dueDateDays,
 					enable_rounding: enableRounding,
@@ -244,7 +245,9 @@ function SettingsPage() {
 				console.error("Error saving settings:", error);
 				toast({
 					title: "Couldn't save your settings",
-					description: "Please try again.",
+					description: (await logoUpload.restoreExpired())
+						? "Your logo had expired and is uploading again. Please try again when it finishes."
+						: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -395,9 +398,9 @@ function SettingsPage() {
 								<InvoiceLogoPicker
 									idPrefix="settings-logo"
 									logoUrl={clearLogo ? undefined : (logoUrl ?? undefined)}
-									onFileSelect={handleLogoUpload}
+									onFileSelect={(file) => logoUpload.upload(LOGO, file)}
 									onRemove={handleRemoveLogo}
-									isUploading={isUploadingLogo}
+									isUploading={logoUpload.isUploading}
 								/>
 							</div>
 

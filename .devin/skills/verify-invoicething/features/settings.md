@@ -48,6 +48,35 @@ await expect(page.getByRole("main")).toContainText("Pay to account 12345");
 JS
 ```
 
+- **Replace the logo.** A logo that is uploaded and then replaced or left unsaved is deleted. The saved one stays.
+
+```bash
+$V drive settings/logo <<'JS'
+const files = async () => (await db("files")).map((f) => f.storageId);
+const upload = async (name) => {
+	await page.locator('input[id^="settings-logo"]').first().setInputFiles({ name, mimeType: "image/png", buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 100 } }) });
+	await page.getByRole("button", { name: "Use logo" }).click();
+};
+await goto("/settings", "Settings");
+await expect(page.getByLabel("Prefix")).toHaveValue("INV");
+await upload("first.png");
+await expect.poll(async () => (await files()).length).toBe(1);
+const [first] = await files();
+await upload("second.png");
+await expect.poll(async () => { const now = await files(); return now.length === 1 && now[0] !== first; }).toBe(true);
+const [saved] = await files();
+await page.getByRole("button", { name: "Save settings" }).click();
+await expect(page.getByText("Settings saved", { exact: true })).toBeVisible();
+await shot("saved");
+await upload("third.png");
+await expect.poll(async () => (await files()).length).toBe(2);
+await page.getByRole("link", { name: "Dashboard" }).first().click();
+await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+await expect.poll(files).toEqual([saved]);
+expect((await db("settings"))[0].logoStorageId).toBe(saved);
+JS
+```
+
 - **Switch theme.** Choose `Dark`. The page turns dark and stays dark after a reload.
 
 ```bash
@@ -68,4 +97,4 @@ JS
 - The form shows placeholders until settings load. Wait for the prefix before typing, or the loaded values replace yours.
 - The theme applies straight away and is kept in the browser, so `$V reseed` does not reset it.
 - Changing the prefix continues the numbering. The starting number is used only for the first invoice.
-- `settings-branding` has no recipe yet. Report it as not driven.
+- `settings-branding` has a recipe for the logo only. Report the design, colours, and font as not driven.

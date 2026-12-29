@@ -89,6 +89,7 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 		"clients:updateDetails": { clientId, name: "Changed" },
 		"files:discard": { storageId },
 		"files:getFileUrl": { storageId },
+		"files:keep": { storageIds: [storageId] },
 		"files:upload": receipt(),
 		"invoices:addClaimToInvoice": {
 			invoiceId,
@@ -115,8 +116,9 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 	};
 }
 
-// Any signed-in user may upload a file.
-const SIGNED_IN_ONLY = ["files:upload"];
+// Any signed-in user may upload a file. Renewing someone else's file reports it as
+// missing, the same as one that never existed. files.test.ts covers that.
+const SIGNED_IN_ONLY = ["files:upload", "files:keep"];
 
 async function findPublicFunctions() {
 	const found: Record<string, FunctionType> = {};
