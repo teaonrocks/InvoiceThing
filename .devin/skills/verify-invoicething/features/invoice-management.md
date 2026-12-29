@@ -64,6 +64,74 @@ await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCoun
 JS
 ```
 
+- **Client names on a tablet.** Add clients with similar and very long names, a long invoice number, and a large total. Below 1024 px each full name and number shows without choosing anything, and the table still fits. Both headings sort from the keyboard. From 1024 px names stay on one line.
+
+```bash
+$V drive invoice-management/tablet-names <<'JS'
+const names = [
+	"Northwind Design Collective Singapore East",
+	"Northwind Design Collective Singapore West",
+	"Bartholomew Featherstonehaugh International Conservatory of Contemporary Music and Performing Arts",
+	"Konzertveranstaltungsgesellschaftsverwaltung",
+];
+const numbers = ["INV-1008", "INV-1009", "FEST-2026-SUMMER-000123456789", "INV-1011"];
+for (const [i, name] of names.entries()) {
+	await goto("/invoices/new", "New invoice");
+	await expect(page.getByLabel("Invoice number *")).not.toHaveValue("");
+	await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+	await page.getByPlaceholder("Search clients").fill(name);
+	await page.getByRole("button", { name: `Add "${name}"` }).click();
+	const modal = page.getByRole("dialog", { name: "Add client" });
+	await modal.getByLabel("Email").fill(`accounts${i}@a-long-client-domain.example`);
+	await modal.getByRole("button", { name: "Add client" }).click();
+	await expect(page.getByRole("combobox").filter({ hasText: name })).toBeVisible();
+	await page.getByLabel("Invoice number *").fill(numbers[i]);
+	await page.getByPlaceholder("Service or product description").fill("Festival production");
+	await page.getByLabel("Rate").fill(i === 2 ? "1234567.89" : "150");
+	await page.getByRole("button", { name: "Create invoice" }).click();
+	await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+}
+await page.setViewportSize({ width: 768, height: 1024 });
+await goto("/invoices", "Invoices");
+for (const width of [768, 820, 900, 1023, 1024, 1440]) {
+	await page.setViewportSize({ width, height: 1024 });
+	if (width < 1024) expect(await page.locator('[data-slot="table-container"]').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+	for (const [i, name] of names.entries()) {
+		const row = page.getByRole("row", { name: new RegExp(numbers[i]) });
+		const text = row.getByText(name, { exact: true });
+		await expect(text).toBeVisible();
+		const size = await text.evaluate((el) => ({ hidden: el.scrollWidth - el.clientWidth, width: el.clientWidth, height: el.clientHeight }));
+		if (width >= 1024) {
+			expect(size.height).toBeLessThan(24);
+		} else {
+			expect(size.hidden).toBe(0);
+			expect(size.width).toBeGreaterThan(160);
+			const number = row.getByText(`#${numbers[i]}`, { exact: true }).filter({ visible: true });
+			expect(await number.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+		}
+		for (const control of [row.getByRole("combobox"), row.getByRole("button", { name: /^Actions for/ })]) {
+			await control.scrollIntoViewIfNeeded();
+			await expect(control).toBeInViewport({ ratio: 1 });
+		}
+	}
+	await page.getByText("$1,234,567.89", { exact: true }).scrollIntoViewIfNeeded();
+	await expect(page.getByText("$1,234,567.89", { exact: true })).toBeInViewport({ ratio: 1 });
+	await shot(`w${width}`);
+}
+await page.setViewportSize({ width: 768, height: 1024 });
+await page.getByRole("button", { name: "Invoice", exact: true }).focus();
+await page.keyboard.press("Enter");
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ }).first()).toHaveAccessibleName(`Select invoice ${numbers[2]}`);
+await page.getByRole("button", { name: "Client", exact: true }).focus();
+await page.keyboard.press("Enter");
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ }).first()).toHaveAccessibleName("Select invoice INV-1006");
+await page.getByRole("textbox", { name: "Filter by client" }).fill("singapore w");
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCount(1);
+await page.getByText(names[1], { exact: true }).click();
+await expect(page.getByRole("dialog")).toContainText(names[1]);
+JS
+```
+
 - **Long values on desktop.** Create an invoice with a long number, a long client name, and a total of $1,234,567.00. From 1024 px up the table never scrolls sideways and no cell spills over. At 1024 px every heading still sorts, and the row's status and menu still work.
 
 ```bash

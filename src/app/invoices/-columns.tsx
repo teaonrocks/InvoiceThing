@@ -55,10 +55,12 @@ interface InvoiceColumnOptions {
 }
 
 /**
- * Below lg the client column takes the spare width and the issue date moves under the due date.
+ * Below lg the client column takes the spare width, the invoice number moves under the client,
+ * and the issue date moves under the due date.
  * From lg the client column aims for a quarter of the table and gives way to the other columns.
  */
 export const INVOICE_COLUMN_CLASS_NAMES = {
+	invoiceNumber: "max-lg:hidden",
 	clientName: "max-lg:w-full max-lg:max-w-0 lg:w-1/4 lg:max-w-0",
 	issueDate: "max-lg:hidden",
 };
@@ -99,19 +101,31 @@ export const useInvoiceColumns = ({
 					<ColumnHeader title="Invoice" column={column} />
 				),
 				cell: ({ row }) => (
-					<div className="font-number font-medium w-max max-w-28 whitespace-normal break-words lg:max-w-40">
+					<div className="font-number font-medium w-max max-w-40 whitespace-normal break-words">
 						#{row.getValue<string>("invoiceNumber")}
 					</div>
 				),
 			},
 			{
 				accessorKey: "clientName",
-				header: ({ column }) => (
-					<ColumnHeader title="Client" column={column} />
+				header: ({ column, table }) => (
+					<div className="flex flex-col items-start max-lg:py-1.5">
+						<ColumnHeader title="Client" column={column} />
+						<ColumnHeader
+							title="Invoice"
+							column={table.getColumn("invoiceNumber")}
+							className="lg:hidden"
+						/>
+					</div>
 				),
 				cell: ({ row }) => (
 					<div className="flex flex-col">
-						<span className="truncate font-medium">{row.original.clientName}</span>
+						<span className="font-medium max-lg:whitespace-normal max-lg:wrap-break-word lg:truncate">
+							{row.original.clientName}
+						</span>
+						<span className="font-number text-xs whitespace-normal wrap-break-word lg:hidden">
+							#{row.original.invoiceNumber}
+						</span>
 						{row.original.clientEmail ? (
 							<span className="truncate text-xs text-muted-foreground">
 								{row.original.clientEmail}
