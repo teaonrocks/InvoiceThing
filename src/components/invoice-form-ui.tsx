@@ -55,7 +55,7 @@ export function InvoiceFormPage({
 	children: ReactNode;
 }) {
 	return (
-		<div className="px-5 py-4 sm:px-8 sm:py-8">
+		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<h1 className="text-3xl font-bold tracking-tight">
 					{title}
