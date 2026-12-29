@@ -71,6 +71,12 @@ Other commands:
 - `$V reseed` empties the database, except for the test user, and restores the seed.
 - `$V db <table>` prints a table as JSON lines.
 
+### Mobile WebKit
+
+`$V drive --webkit <feature>/<step>` runs a script in Playwright's WebKit as an emulated iPhone with touch, signed in as the same test user. The first run downloads WebKit. On Linux it needs system libraries. If they are missing, Playwright prints the command that installs them. To use another build or a launcher script, set `VERIFY_WEBKIT` to its path.
+
+Report these results as WebKit emulation, never as Safari or iPhone results. See [Limits](#limits).
+
 ## Evidence
 
 Each `drive` saves to `/tmp/verify-invoicething/evidence/<run>/<feature>/<step>/`, and prints the path:
@@ -100,6 +106,7 @@ This stops only the processes that `start` created, deletes the test user, and r
 ## Limits
 
 - **Login is not covered.** The project's Clerk instance offers only Google, which cannot be automated. The verification instance rejects the app's Clerk SDK version on its sign-in form. `start` therefore signs in with a Clerk Agent Task. The session and its tokens are real, but the sign-in and sign-up forms are never submitted.
+- **WebKit is not Safari.** `--webkit` has no on-screen keyboard, browser toolbars, safe areas, or iOS zoom and scrolling. A short viewport only approximates an open keyboard. On an iPhone the keyboard covers the page without shrinking the layout viewport. Check those on a real device or an iOS Simulator.
 - **Clerk settings can differ.** The verification instance has its own `convex` token template. A change to the project's own Clerk settings is not tested.
 - **This is the development build.** Vercel routing, caching headers, and the production bundle need `pnpm build` or a preview deployment.
 - **Clerk limits new instances.** If the first `start` reports `too_many_requests`, wait a minute and try again. Do not delete the cached instance.

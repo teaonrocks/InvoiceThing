@@ -214,9 +214,13 @@ function loadPlaywright() {
 		);
 	}
 	const require = createRequire(path.join(dir, "package.json"));
+	const { chromium, devices, webkit } = require("playwright");
 	return {
-		chromium: require("playwright").chromium,
+		chromium,
+		devices,
+		webkit,
 		expect: require("playwright/test").expect,
+		cli: path.join(path.dirname(require.resolve("playwright/package.json")), "cli.js"),
 	};
 }
 
@@ -227,6 +231,25 @@ async function connect(state) {
 	);
 	const context = browser.contexts()[0];
 	const page = context.pages()[0] ?? (await context.newPage());
+	page.setDefaultTimeout(15_000);
+	return { browser, context, page, expect: expect.configure({ timeout: 15_000 }) };
+}
+
+/** An emulated iPhone in Playwright's WebKit, signed in with Chrome's session. */
+async function connectWebKit(state) {
+	const { cli, devices, expect, webkit } = loadPlaywright();
+	const executablePath = process.env.VERIFY_WEBKIT;
+	if (!executablePath && !fs.existsSync(webkit.executablePath())) {
+		execFileSync(process.execPath, [cli, "install", "webkit"], {
+			stdio: ["ignore", "ignore", "inherit"],
+		});
+	}
+	const chrome = await connect(state);
+	const storageState = await chrome.context.storageState();
+	await chrome.browser.close();
+	const browser = await webkit.launch({ executablePath });
+	const context = await browser.newContext({ ...devices["iPhone 15"], storageState });
+	const page = await context.newPage();
 	page.setDefaultTimeout(15_000);
 	return { browser, context, page, expect: expect.configure({ timeout: 15_000 }) };
 }
@@ -471,11 +494,13 @@ async function doctor() {
 	if (!healthy) process.exitCode = 1;
 }
 
-async function drive([name]) {
+async function drive(args) {
+	const useWebKit = args.includes("--webkit");
+	const name = args.find((arg) => arg !== "--webkit");
 	const state = readState();
 	if (!state?.ready) throw new Error('No ready run. Run "start" first.');
 	if (!/^[\w-]+(\/[\w-]+)*$/.test(name ?? "")) {
-		throw new Error("Usage: drive <feature>/<step> < script.js");
+		throw new Error("Usage: drive [--webkit] <feature>/<step> < script.js");
 	}
 	const script = fs.readFileSync(0, "utf8");
 	const dir = path.join(evidenceDir, name);
@@ -491,7 +516,10 @@ async function drive([name]) {
 		lines.push(line);
 		console.log(line);
 	};
-	const { browser, context, page, expect } = await connect(state);
+	const { browser, context, page, expect } = await (useWebKit
+		? connectWebKit(state)
+		: connect(state));
+	if (useWebKit) log(`Playwright WebKit ${browser.version()}, emulated iPhone, not Safari`);
 	page.on("console", (message) => {
 		if (message.type() === "error") lines.push(`[console] ${message.text()}`);
 	});
@@ -590,7 +618,7 @@ const commands = {
 };
 if (!Object.hasOwn(commands, command ?? "")) {
 	console.error(
-		"Usage: control.mjs start [--empty] | doctor | drive <feature>/<step> < script.js | db <table> | reseed | stop",
+		"Usage: control.mjs start [--empty] | doctor | drive [--webkit] <feature>/<step> < script.js | db <table> | reseed | stop",
 	);
 	process.exit(2);
 }
