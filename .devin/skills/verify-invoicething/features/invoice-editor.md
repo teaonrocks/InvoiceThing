@@ -5,12 +5,14 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 ## Sub-features
 
 - `invoice-create` saves a draft with line items and an expense.
+- `invoice-number` suggests the next number once, and leaves the user's own number or blank alone.
 - `invoice-inline-client` creates a client without leaving the form.
 - `invoice-saved-items` suggests line items used before for the same client.
 - `invoice-validation` refuses an incomplete invoice.
 - `invoice-due-date` follows the issue date until the user chooses a due date.
 - `invoice-edit` changes a saved invoice and its total.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
+- `invoice-phone-focus` keeps the focused field above the bottom bar on a phone.
 
 ## How to get to it (user POV)
 
@@ -152,6 +154,76 @@ await expect(due).toHaveText(show(nextMonth(10 + dueDateDays)));
 JS
 ```
 
+- **Replace the suggested number.** Clear it. It stays blank while other fields change, and the browser refuses to submit without it. Then type `42`, which is saved as it is.
+
+```bash
+$V drive invoice-editor/number <<'JS'
+const number = page.getByLabel("Invoice number *");
+await goto("/invoices", "Invoices");
+await page.getByRole("link", { name: "New invoice" }).click();
+await expect(number).toHaveValue("INV-1008");
+await number.click();
+await page.keyboard.press("ControlOrMeta+a");
+await page.keyboard.press("Backspace");
+await expect(number).toHaveValue("");
+await page.getByRole("textbox", { name: "Notes" }).fill("Still blank");
+await expect(number).toHaveValue("");
+await shot("cleared");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByRole("option", { name: /Acme Studio/ }).click();
+await page.getByPlaceholder("Service or product description").fill("Stage rig check");
+await page.getByLabel("Rate").fill("150");
+await page.getByRole("button", { name: "Create invoice" }).click();
+expect(await number.evaluate((input) => input.matches(":focus:invalid"))).toBe(true);
+expect(await db("invoices")).toHaveLength(7);
+await number.pressSequentially("42");
+await expect(number).toHaveValue("42");
+await shot("typed");
+await page.getByRole("button", { name: "Create invoice" }).click();
+await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+expect((await db("invoices")).filter((i) => i.invoiceNumber === "42")).toHaveLength(1);
+JS
+```
+
+- **A late suggestion.** Hold back the suggestion until the user has typed. It replaces neither a typed number nor one that was typed and cleared, but still fills an untouched field.
+
+```bash
+$V drive invoice-editor/late-number <<'JS'
+const number = page.getByLabel("Invoice number *");
+let held;
+let release;
+await page.routeWebSocket(/\/api\/.*sync/, (socket) => {
+	const server = socket.connectToServer();
+	const queue = [];
+	let holding = false;
+	server.onMessage((message) => {
+		holding ||= !release && String(message).includes("INV-1008");
+		if (!holding) return socket.send(message);
+		queue.push(message);
+		release = () => {
+			holding = false;
+			queue.splice(0).forEach((each) => socket.send(each));
+		};
+		held();
+	});
+});
+for (const [typed, kept] of [["42", "42"], ["4", ""], [null, "INV-1008"]]) {
+	release = undefined;
+	const suggestion = new Promise((resolve) => (held = resolve));
+	await goto("/invoices/new", "New invoice");
+	await suggestion;
+	await expect(number).toHaveValue("");
+	if (typed) await number.pressSequentially(typed);
+	if (typed && !kept) await number.press("Backspace");
+	release();
+	await expect(page.locator("#dueDate")).not.toHaveText("Pick a date");
+	await expect(number).toHaveValue(kept);
+	await shot(`late-${kept || "blank"}`);
+	log("kept", JSON.stringify(kept));
+}
+JS
+```
+
 - **Edit.** Change the quantity on `INV-1007` from its row menu. The total goes from $500.00 to $750.00.
 
 ```bash
@@ -165,6 +237,48 @@ await page.getByRole("button", { name: "Save changes" }).click();
 await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 await expect(page.getByRole("main")).toContainText("$750.00");
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1007").total).toBe(750);
+JS
+```
+
+- **Tab through the form on a phone.** From the top of the page, tab from the first field to the bottom bar, on a new and a saved invoice. Every focused field stays clear of the top bar and the bottom bar.
+
+```bash
+$V drive invoice-editor/phone-focus <<'JS'
+const checkFocus = async (submit) => {
+	await page.getByRole("button", { name: "Add expense" }).click();
+	await page.getByRole("combobox").first().focus();
+	await page.evaluate(() => scrollTo(0, 0));
+	const covered = [];
+	let reachedQty = false;
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Tab");
+		const focus = await page.evaluate(() => {
+			const element = document.activeElement;
+			const bar = document.querySelector("[data-invoice-form-bar]");
+			const { top, bottom } = element.getBoundingClientRect();
+			return {
+				name: element.id || element.getAttribute("aria-label") || element.textContent.trim(),
+				inBar: bar.contains(element),
+				clear: top >= document.querySelector("header").getBoundingClientRect().bottom && bottom <= bar.getBoundingClientRect().top,
+			};
+		});
+		if (focus.inBar) break;
+		if (!focus.clear) covered.push(focus.name);
+		if (!reachedQty && focus.name.startsWith("qty-")) {
+			reachedQty = true;
+			await shot(`qty-${submit}`);
+		}
+	}
+	expect(reachedQty).toBe(true);
+	await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+	expect(covered).toEqual([]);
+};
+await page.setViewportSize({ width: 390, height: 800 });
+await goto("/invoices/new", "New invoice");
+await checkFocus("create");
+const invoice = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1002");
+await goto(`/invoices/${invoice._id}/edit`, "Edit invoice");
+await checkFocus("edit");
 JS
 ```
 
@@ -317,7 +431,7 @@ JS
 
 ## Gotchas
 
-- `INV-1008` appears shortly after the form does. Wait for it, or the form can be submitted without a number.
+- `INV-1008` appears shortly after the form does. Wait for it before submitting, or the form refuses because the number is missing.
 - Saved line items come only from invoices made through the form, so the seeded clients have none.
 - Validation uses a browser alert. The helper records and accepts it.
 - Do not change source files while the form has unsaved changes. A hot reload then opens the browser's own leave message with nothing to answer it, and later `drive` commands hang. Run `stop` and `start` to recover.

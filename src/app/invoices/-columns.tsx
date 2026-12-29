@@ -54,6 +54,12 @@ interface InvoiceColumnOptions {
 	disableStatusChange?: boolean;
 }
 
+/** Below lg the client column takes the spare width and the issue date moves under the due date. */
+export const INVOICE_COLUMN_CLASS_NAMES = {
+	clientName: "max-lg:w-full max-lg:max-w-0",
+	issueDate: "max-lg:hidden",
+};
+
 export const useInvoiceColumns = ({
 	onStatusChange,
 	disableStatusChange,
@@ -90,7 +96,7 @@ export const useInvoiceColumns = ({
 					<ColumnHeader title="Invoice" column={column} />
 				),
 				cell: ({ row }) => (
-					<div className="font-number font-medium">
+					<div className="font-number font-medium max-lg:w-max max-lg:max-w-28 max-lg:whitespace-normal max-lg:break-words">
 						#{row.getValue<string>("invoiceNumber")}
 					</div>
 				),
@@ -101,7 +107,7 @@ export const useInvoiceColumns = ({
 					<ColumnHeader title="Client" column={column} />
 				),
 				cell: ({ row }) => (
-					<div className="flex max-w-52 flex-col">
+					<div className="flex flex-col lg:max-w-52">
 						<span className="truncate font-medium">{row.original.clientName}</span>
 						{row.original.clientEmail ? (
 							<span className="truncate text-xs text-muted-foreground">
@@ -124,11 +130,24 @@ export const useInvoiceColumns = ({
 			},
 			{
 				accessorKey: "dueDate",
-				header: ({ column }) => <ColumnHeader title="Due" column={column} />,
+				header: ({ column, table }) => (
+					<div className="flex flex-col items-start max-lg:py-1.5">
+						<ColumnHeader title="Due" column={column} />
+						<ColumnHeader
+							title="Issued"
+							column={table.getColumn("issueDate")}
+							className="lg:hidden"
+						/>
+					</div>
+				),
 				cell: ({ row }) => (
-					<span className="font-number">
-						{format(row.original.dueDate, "MMM d, yyyy")}
-					</span>
+					<div className="flex flex-col font-number">
+						<span>{format(row.original.dueDate, "MMM d, yyyy")}</span>
+						<span className="text-xs text-muted-foreground lg:hidden">
+							<span className="sr-only">Issued </span>
+							{format(row.original.issueDate, "MMM d, yyyy")}
+						</span>
+					</div>
 				),
 			},
 			{

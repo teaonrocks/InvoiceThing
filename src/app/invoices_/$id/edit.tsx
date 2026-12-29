@@ -26,7 +26,7 @@ import { useAppData } from "@/context/app-data-provider";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
-import { useReceiptUpload } from "@/hooks/use-receipt-upload";
+import { useClaimReceipts } from "@/hooks/use-claim-receipts";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
 export const Route = createFileRoute("/invoices_/$id/edit")({
@@ -52,7 +52,6 @@ function EditInvoicePage() {
 
 	// Update mutation
 	const updateInvoice = useMutation(api.invoices.update);
-	const { uploadReceipt } = useReceiptUpload();
 	const branding = useInvoiceSettingsBranding(currentUser?._id);
 
 	const [selectedClientId, setSelectedClientId] = useState("");
@@ -66,14 +65,12 @@ function EditInvoicePage() {
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [original, setOriginal] = useState<InvoiceFormValues>();
-	const [uploadingClaimIds, setUploadingClaimIds] = useState<Set<string>>(
-		new Set()
-	);
+	const receipts = useClaimReceipts(setClaims);
 
 	const unsavedChanges = useUnsavedChanges(
 		invoice !== null &&
 			original !== undefined &&
-			(uploadingClaimIds.size > 0 ||
+			(receipts.uploads.size > 0 ||
 				hasInvoiceChanges(
 					{
 						clientId: selectedClientId,
@@ -201,6 +198,7 @@ function EditInvoicePage() {
 	}
 
 	const removeClaim = (claimId: string) => {
+		receipts.clear(claimId);
 		setClaims((current) => current.filter((claim) => claim.id !== claimId));
 	}
 
@@ -220,28 +218,6 @@ function EditInvoicePage() {
 			)
 		)
 	}
-
-	const handleClaimImageUpload = async (claimId: string, file: File) => {
-		setUploadingClaimIds((prev) => new Set(prev).add(claimId));
-		try {
-			const storageId = await uploadReceipt(file);
-			if (storageId) {
-				setClaims((current) =>
-					current.map((claim) =>
-						claim.id === claimId
-							? { ...claim, imageStorageId: storageId }
-							: claim,
-					),
-				);
-			}
-		} finally {
-			setUploadingClaimIds((prev) => {
-				const next = new Set(prev);
-				next.delete(claimId);
-				return next;
-			});
-		}
-	};
 
 	const removeClaimImage = (claimId: string) => {
 		setClaims((current) =>
@@ -275,6 +251,7 @@ function EditInvoicePage() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (receipts.isUploading) return;
 
 		if (
 			!currentUser ||
@@ -399,6 +376,7 @@ function EditInvoicePage() {
 					onCancel={() => navigate({ to: "/invoices/$id", params: { id } })}
 					submitLabel="Save changes"
 					isSubmitting={isSubmitting}
+					isUploading={receipts.isUploading}
 				/>
 			}
 		>
@@ -429,11 +407,14 @@ function EditInvoicePage() {
 						/>
 						<InvoiceClaimsEditor
 							claims={claims}
-							uploadingClaimIds={uploadingClaimIds}
+							uploads={receipts.uploads}
+							disabled={isSubmitting}
 							onAdd={addClaim}
 							onRemove={removeClaim}
 							onUpdate={updateClaim}
-							onImageUpload={handleClaimImageUpload}
+							onImageUpload={receipts.upload}
+							onImageUploadCancel={receipts.clear}
+							onImageUploadRetry={receipts.retry}
 							onImageRemove={removeClaimImage}
 						/>
 						<InvoiceNotesSection notes={notes} onNotesChange={setNotes} />
@@ -444,6 +425,7 @@ function EditInvoicePage() {
 							}
 							submitLabel="Save changes"
 							isSubmitting={isSubmitting}
+							isUploading={receipts.isUploading}
 						/>
 					</>
 				}
