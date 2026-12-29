@@ -186,6 +186,9 @@ function Home() {
 
 			<footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-5 py-8 text-sm text-muted-foreground sm:px-8">
 				<span>&copy; 2026 Pare Invoice</span>
+				<Link to="/privacy" className="underline underline-offset-4">
+					Privacy policy
+				</Link>
 				<span>Built because I needed it</span>
 			</footer>
 		</div>
