@@ -37,7 +37,7 @@ import { useAppData } from "@/context/app-data-provider";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
-import { useReceiptUpload } from "@/hooks/use-receipt-upload";
+import { useClaimReceipts } from "@/hooks/use-claim-receipts";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
 export const Route = createFileRoute("/invoices/new")({
@@ -76,7 +76,6 @@ function NewInvoicePage() {
 	);
 	const createInvoice = useMutation(api.invoices.create);
 	const createClient = useMutation(api.clients.create);
-	const { uploadReceipt } = useReceiptUpload();
 	const branding = useInvoiceSettingsBranding(currentUser?._id);
 
 	const [selectedClientId, setSelectedClientId] = useState<string>(
@@ -108,9 +107,7 @@ function NewInvoicePage() {
 		claims,
 	});
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [uploadingClaimIds, setUploadingClaimIds] = useState<Set<string>>(
-		new Set()
-	);
+	const receipts = useClaimReceipts(setClaims);
 
 	// New client modal state
 	const [showNewClientModal, setShowNewClientModal] = useState(false);
@@ -136,7 +133,7 @@ function NewInvoicePage() {
 			},
 			original,
 		) ||
-			uploadingClaimIds.size > 0 ||
+			receipts.uploads.size > 0 ||
 			(showNewClientModal &&
 				[
 					newClientName,
@@ -289,8 +286,8 @@ function NewInvoicePage() {
 	);
 
 	const addClaim = () => {
-		setClaims([
-			...claims,
+		setClaims((current) => [
+			...current,
 			{
 				id: Date.now().toString(),
 				description: "",
@@ -301,7 +298,8 @@ function NewInvoicePage() {
 	};
 
 	const removeClaim = (id: string) => {
-		setClaims(claims.filter((claim) => claim.id !== id));
+		receipts.clear(id);
+		setClaims((current) => current.filter((claim) => claim.id !== id));
 	};
 
 	const updateClaim = (
@@ -309,38 +307,16 @@ function NewInvoicePage() {
 		field: keyof InvoiceFormClaim,
 		value: string | number | Date,
 	) => {
-		setClaims(
-			claims.map((claim) =>
+		setClaims((current) =>
+			current.map((claim) =>
 				claim.id === id ? { ...claim, [field]: value } : claim
 			)
 		);
 	};
 
-	const handleClaimImageUpload = async (claimId: string, file: File) => {
-		setUploadingClaimIds((prev) => new Set(prev).add(claimId));
-		try {
-			const storageId = await uploadReceipt(file);
-			if (storageId) {
-				setClaims((current) =>
-					current.map((claim) =>
-						claim.id === claimId
-							? { ...claim, imageStorageId: storageId }
-							: claim,
-					),
-				);
-			}
-		} finally {
-			setUploadingClaimIds((prev) => {
-				const next = new Set(prev);
-				next.delete(claimId);
-				return next;
-			});
-		}
-	};
-
 	const removeClaimImage = (claimId: string) => {
-		setClaims(
-			claims.map((claim) =>
+		setClaims((current) =>
+			current.map((claim) =>
 				claim.id === claimId ? { ...claim, imageStorageId: undefined } : claim
 			)
 		);
@@ -361,6 +337,7 @@ function NewInvoicePage() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (receipts.isUploading) return;
 
 		if (
 			!currentUser ||
@@ -489,6 +466,7 @@ function NewInvoicePage() {
 					onCancel={handleCancel}
 					submitLabel="Create invoice"
 					isSubmitting={isSubmitting}
+					isUploading={receipts.isUploading}
 				/>
 			}
 		>
@@ -533,11 +511,14 @@ function NewInvoicePage() {
 						/>
 						<InvoiceClaimsEditor
 							claims={claims}
-							uploadingClaimIds={uploadingClaimIds}
+							uploads={receipts.uploads}
+							disabled={isSubmitting}
 							onAdd={addClaim}
 							onRemove={removeClaim}
 							onUpdate={updateClaim}
-							onImageUpload={handleClaimImageUpload}
+							onImageUpload={receipts.upload}
+							onImageUploadCancel={receipts.clear}
+							onImageUploadRetry={receipts.retry}
 							onImageRemove={removeClaimImage}
 						/>
 						<InvoiceNotesSection notes={notes} onNotesChange={setNotes} />
@@ -546,6 +527,7 @@ function NewInvoicePage() {
 							onCancel={handleCancel}
 							submitLabel="Create invoice"
 							isSubmitting={isSubmitting}
+							isUploading={receipts.isUploading}
 						/>
 					</div>
 				}
