@@ -57,10 +57,11 @@ interface InvoiceColumnOptions {
 /**
  * Below lg the client column takes the spare width, the invoice number moves under the client,
  * and the issue date moves under the due date.
+ * From lg the client column aims for a quarter of the table and gives way to the other columns.
  */
 export const INVOICE_COLUMN_CLASS_NAMES = {
 	invoiceNumber: "max-lg:hidden",
-	clientName: "max-lg:w-full max-lg:max-w-0",
+	clientName: "max-lg:w-full max-lg:max-w-0 lg:w-1/4 lg:max-w-0",
 	issueDate: "max-lg:hidden",
 };
 
@@ -100,7 +101,7 @@ export const useInvoiceColumns = ({
 					<ColumnHeader title="Invoice" column={column} />
 				),
 				cell: ({ row }) => (
-					<div className="font-number font-medium">
+					<div className="font-number font-medium w-max max-w-40 whitespace-normal break-words">
 						#{row.getValue<string>("invoiceNumber")}
 					</div>
 				),
@@ -118,7 +119,7 @@ export const useInvoiceColumns = ({
 					</div>
 				),
 				cell: ({ row }) => (
-					<div className="flex flex-col lg:max-w-52">
+					<div className="flex flex-col">
 						<span className="font-medium max-lg:whitespace-normal max-lg:wrap-break-word lg:truncate">
 							{row.original.clientName}
 						</span>

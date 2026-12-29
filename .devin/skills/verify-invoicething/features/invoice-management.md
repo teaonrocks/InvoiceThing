@@ -132,6 +132,58 @@ await expect(page.getByRole("dialog")).toContainText(names[1]);
 JS
 ```
 
+- **Long values on desktop.** Create an invoice with a long number, a long client name, and a total of $1,234,567.00. From 1024 px up the table never scrolls sideways and no cell spills over. At 1024 px every heading still sorts, and the row's status and menu still work.
+
+```bash
+$V drive invoice-management/desktop-long-values <<'JS'
+const number = "INV-2026-INTERNATIONAL-000123";
+const client = "Northwind International Touring Productions Ltd";
+await goto("/invoices/new", "New invoice");
+await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
+await page.getByLabel("Invoice number *").fill(number);
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByPlaceholder("Search clients").fill(client);
+await page.getByRole("button", { name: /^Add "/ }).click();
+await page.getByRole("dialog", { name: "Add client" }).getByRole("button", { name: "Add client" }).click();
+await page.getByPlaceholder("Service or product description").fill("World tour");
+await page.getByLabel("Rate").fill("1234567");
+await page.getByRole("button", { name: "Create invoice" }).click();
+await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible();
+await goto("/invoices", "Invoices");
+const row = page.getByRole("row", { name: new RegExp(number) });
+const status = row.getByRole("combobox", { name: "Invoice status" });
+const actions = row.getByRole("button", { name: /^Actions for/ });
+await expect(row).toContainText("$1,234,567.00");
+for (const width of [1024, 1025, 1151, 1152, 1280, 1440, 1920]) {
+	await page.setViewportSize({ width, height: 1024 });
+	const overflow = await page.locator('[data-slot="table-container"]').evaluate((el) => el.scrollWidth - el.clientWidth);
+	expect(overflow).toBe(0);
+	for (const cell of await row.getByRole("cell").all()) {
+		expect(await cell.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+	}
+	await expect(status).toBeInViewport({ ratio: 1 });
+	await expect(actions).toBeInViewport({ ratio: 1 });
+	await shot(`w${width}`);
+}
+await page.setViewportSize({ width: 1024, height: 1024 });
+const boxes = page.getByRole("checkbox", { name: /^Select invoice/ });
+for (const [heading, first] of [["Invoice", "INV-1001"], ["Client", "INV-1006"], ["Issued", "INV-1003"], ["Due", "INV-1003"], ["Total", "INV-1007"]]) {
+	await page.getByRole("button", { name: heading, exact: true }).click();
+	await expect(boxes.first()).toHaveAccessibleName(`Select invoice ${first}`);
+}
+await page.getByRole("button", { name: "Total", exact: true }).click();
+await expect(boxes.first()).toHaveAccessibleName(`Select invoice ${number}`);
+await status.click();
+await page.getByRole("option", { name: "Sent" }).click();
+await expect(status).toHaveText("Sent");
+await expect(status).toBeEnabled();
+expect((await db("invoices")).find((i) => i.invoiceNumber === number).status).toBe("sent");
+await actions.click();
+await page.getByRole("menuitem", { name: "Open invoice" }).click();
+await expect(page.getByRole("heading", { name: client, level: 1 })).toBeVisible();
+JS
+```
+
 - **Change one status.** Mark `INV-1005` as paid from its row. The dashboard's outstanding total drops by $890.00.
 
 ```bash
