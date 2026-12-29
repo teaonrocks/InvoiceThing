@@ -28,6 +28,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install mobile WebKit and its dependencies
+        run: npx --yes playwright@1.66.1 install --with-deps webkit
       # Uses a local database and a throwaway Clerk instance, so it needs no secrets.
       - name: Start the app
         timeout-minutes: 8

@@ -21,8 +21,8 @@ function readJourneys() {
 		.flatMap((file) => {
 			const text = fs.readFileSync(path.join(features, file), "utf8");
 			const found = [
-				...text.matchAll(/^\$V drive (\S+) <<'JS'\n([\s\S]*?)^JS$/gm),
-			].map(([, name, script]) => ({ name, script }));
+				...text.matchAll(/^\$V drive (--webkit )?(\S+) <<'JS'\n([\s\S]*?)^JS$/gm),
+			].map(([, webkit, name, script]) => ({ name, script, webkit }));
 			// A journey that is empty or cannot be read must not count as passed.
 			if (
 				found.length !== (text.match(/^\$V drive /gm) ?? []).length ||
@@ -63,7 +63,7 @@ function run(args, input = "") {
 		const timer = setTimeout(() => {
 			output += `\n"${args.join(" ")}" was stopped after ${COMMAND_SECONDS}s`;
 			process.kill(-child.pid, "SIGKILL");
-		}, COMMAND_SECONDS * 1000);
+		}, (args.includes("--webkit") ? 300 : COMMAND_SECONDS) * 1000);
 		child.on("close", (code) => {
 			clearTimeout(timer);
 			resolve({
@@ -103,10 +103,10 @@ try {
 
 const failed = [];
 report("| Journey | Result | Time |\n| --- | --- | --- |");
-for (const { name, script } of journeys) {
+for (const { name, script, webkit } of journeys) {
 	const began = Date.now();
 	let result = await run(["reseed"]);
-	if (result.passed) result = await run(["drive", name], script);
+	if (result.passed) result = await run(webkit ? ["drive", "--webkit", name] : ["drive", name], script);
 	const seconds = `${Math.round((Date.now() - began) / 1000)}s`;
 	console.log(`${result.passed ? "PASS" : "FAIL"} ${name} (${seconds})`);
 	report(`| ${name} | ${result.passed ? "pass" : "**fail**"} | ${seconds} |`);

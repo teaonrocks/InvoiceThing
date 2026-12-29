@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { format } from "date-fns";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,18 @@ export function InvoiceFormPage({
 	);
 }
 
+/** Browsers only scroll to the caret, which can leave the rest behind the bottom bar. */
+function revealField({ currentTarget, target }: React.SyntheticEvent) {
+	// Fields in popovers bubble here too, but are not part of the page
+	if (
+		target instanceof Element &&
+		currentTarget.contains(target) &&
+		target.matches("input, textarea")
+	) {
+		target.scrollIntoView({ block: "nearest" });
+	}
+}
+
 export function InvoiceEditorLayout({
 	onSubmit,
 	controls,
@@ -78,11 +90,21 @@ export function InvoiceEditorLayout({
 }) {
 	const isMobile = useIsMobile();
 	const [previewOpen, setPreviewOpen] = useState(false);
+	const isPressing = useRef(false);
 
 	return (
 		<form
 			id={INVOICE_EDITOR_FORM_ID}
 			onSubmit={onSubmit}
+			// Moving the page during a press would select text, so a press waits for its click
+			onMouseDown={() => {
+				isPressing.current = true;
+				setTimeout(() => (isPressing.current = false));
+			}}
+			onFocus={(e) => {
+				if (!isPressing.current) revealField(e);
+			}}
+			onClick={isMobile ? revealField : undefined}
 			className="relative mt-6"
 		>
 			{isMobile ? (
@@ -656,10 +678,6 @@ export function InvoiceNotesSection({
 					placeholder="Anything else your client should know"
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
-					// Browsers only scroll to the caret, which can leave the rest behind the bottom bar
-					onKeyUp={(e) => {
-						if (e.key === "Tab") e.currentTarget.scrollIntoView({ block: "nearest" });
-					}}
 					rows={4}
 					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 focus-visible:ring-0"
 				/>
