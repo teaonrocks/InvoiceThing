@@ -73,7 +73,7 @@ export function LogoBackgroundDialog({
 					<legend className="sr-only">Logo version</legend>
 					<LogoOption
 						name={id}
-						label="Removed"
+						label="No background"
 						pixels={result.pixels}
 						checked={remove}
 						onSelect={() => setRemove(true)}

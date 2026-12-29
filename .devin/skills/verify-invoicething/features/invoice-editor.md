@@ -12,7 +12,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 
 ## How to get to it (user POV)
 
-- Choose `New invoice` on the Invoices page.
+- Choose `New invoice` on the Invoices page, or in the top bar on other pages.
 - On a phone, choose the round `New invoice` button in the bottom bar.
 - Choose `Create invoice` beside a calendar event. This needs a connected Google account.
 - To edit, choose `Edit` on an invoice, `Edit invoice` in its row menu, or the pencil in its preview.
@@ -28,13 +28,13 @@ $V drive invoice-editor/create <<'JS'
 await goto("/invoices", "Invoices");
 await page.getByRole("link", { name: "New invoice" }).click();
 await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
-await page.getByRole("combobox").filter({ hasText: "Select a client..." }).click();
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
 await page.getByRole("option", { name: /Acme Studio/ }).click();
 await page.getByPlaceholder("Service or product description").fill("Stage rig check");
 await page.getByLabel("Qty").fill("2");
 await page.getByLabel("Rate").fill("150");
 await page.getByRole("button", { name: "Add expense" }).click();
-await page.getByPlaceholder("Travel expenses, materials, etc.").fill("Taxi");
+await page.getByPlaceholder("Travel or materials").fill("Taxi");
 await page.getByRole("spinbutton", { name: "Amount" }).fill("24.50");
 await page.getByRole("textbox", { name: "Notes" }).fill("Thanks for the work");
 await shot("form");
@@ -52,21 +52,20 @@ JS
 
 ```bash
 $V drive invoice-editor/inline-client <<'JS'
-await goto("/invoices/new", "Create new invoice");
-await page.getByRole("combobox").filter({ hasText: "Select a client..." }).click();
-await page.getByPlaceholder("Search clients...").fill("Quay Theatre");
-await page.getByRole("button", { name: /Create "Quay Theatre"/ }).click();
-const modal = page.getByRole("dialog", { name: "Create New Client" });
-await expect(modal.getByLabel("Client Name *")).toHaveValue("Quay Theatre");
-await modal.getByLabel("Email").fill("office@quay.example");
-await modal.getByRole("button", { name: "Create Client" }).click();
+await goto("/invoices/new", "New invoice");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByPlaceholder("Search clients").fill("Quay Theatre");
+await page.getByRole("button", { name: /Add "Quay Theatre"/ }).click();
+const modal = page.getByRole("dialog", { name: "Add client" });
+await expect(modal.getByLabel("Name *")).toHaveValue("Quay Theatre");
+await modal.getByRole("button", { name: "Add client" }).click();
 await expect(page.getByRole("combobox").filter({ hasText: "Quay Theatre" })).toBeVisible();
 await page.getByPlaceholder("Service or product description").fill("Monitor mix");
 await page.getByLabel("Rate").fill("320");
 await page.getByRole("button", { name: "Create invoice" }).click();
 await expect(page.getByRole("heading", { name: "Quay Theatre", level: 1 })).toBeVisible();
-await goto("/invoices/new", "Create new invoice");
-await page.getByRole("combobox").filter({ hasText: "Select a client..." }).click();
+await goto("/invoices/new", "New invoice");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
 await page.getByRole("option", { name: /Quay Theatre/ }).click();
 await page.getByRole("button", { name: "Show saved line items" }).click();
 await page.getByRole("option", { name: /Monitor mix/ }).click();
@@ -79,13 +78,13 @@ JS
 
 ```bash
 $V drive invoice-editor/validation <<'JS'
-await goto("/invoices/new", "Create new invoice");
+await goto("/invoices/new", "New invoice");
 await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
 await page.getByPlaceholder("Service or product description").fill("No client yet");
 await page.getByLabel("Rate").fill("10");
 const alert = page.waitForEvent("dialog");
 await page.getByRole("button", { name: "Create invoice" }).click();
-expect((await alert).message()).toBe("Please fill in all required fields");
+expect((await alert).message()).toBe("Select a client first.");
 expect(page.url()).toContain("/invoices/new");
 expect(await db("invoices")).toHaveLength(7);
 JS
@@ -96,11 +95,11 @@ JS
 ```bash
 $V drive invoice-editor/edit <<'JS'
 await goto("/invoices", "Invoices");
-await page.getByRole("row", { name: /INV-1007/ }).getByRole("button", { name: "Open menu" }).click();
+await page.getByRole("row", { name: /INV-1007/ }).getByRole("button", { name: /^Actions for/ }).click();
 await page.getByRole("menuitem", { name: "Edit invoice" }).click();
 await expect(page.getByLabel("Qty")).toHaveValue("2");
 await page.getByLabel("Qty").fill("3");
-await page.getByRole("button", { name: "Update invoice" }).click();
+await page.getByRole("button", { name: "Save changes" }).click();
 await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 await expect(page.getByRole("main")).toContainText("$750.00");
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1007").total).toBe(750);
@@ -109,9 +108,6 @@ JS
 
 ## Gotchas
 
-- The client field's label is not linked to its control. Find it by its text, `Select a client...`.
-- The line item description loses its label once a client is chosen, which is an app bug. Find it by its placeholder.
-- The form's client dialog needs an email address before `Create Client` works. The Clients page does not.
 - `INV-1008` appears shortly after the form does. Wait for it, or the form can be submitted without a number.
 - Saved line items come only from invoices made through the form, so the seeded clients have none.
 - Validation uses a browser alert. The helper records and accepts it.

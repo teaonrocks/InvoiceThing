@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-router";
 import appCss from "./globals.css?url";
 import "./globals.css";
-import { AppSidebar } from "@/components/app-sidebar";
+import { AppNav } from "@/components/app-nav";
 import { AuthGate } from "@/components/auth-gate";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/toaster";
@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/logo";
 import { PostHogProvider } from "@posthog/react";
 import { getClerkOrigin } from "@/lib/clerk-config";
-import { SIDEBAR_HYDRATION_SCRIPT } from "@/lib/sidebar-state";
 import { SIGNED_IN_HINT_SCRIPT } from "@/lib/signed-in-hint";
 
 export const Route = createRootRoute({
@@ -127,9 +126,6 @@ function RootLayout() {
 		<html lang="en" suppressHydrationWarning>
 			<head>
 				<HeadContent />
-				<script
-					dangerouslySetInnerHTML={{ __html: SIDEBAR_HYDRATION_SCRIPT }}
-				/>
 				<script dangerouslySetInnerHTML={{ __html: SIGNED_IN_HINT_SCRIPT }} />
 			</head>
 			<body>
@@ -154,7 +150,7 @@ function RootLayout() {
 	);
 }
 
-const SIDEBAR_ROUTE_PREFIXES = [
+const APP_ROUTE_PREFIXES = [
 	"/dashboard",
 	"/clients",
 	"/invoices",
@@ -162,8 +158,8 @@ const SIDEBAR_ROUTE_PREFIXES = [
 	"/settings",
 ] as const;
 
-function usesAppSidebar(pathname: string) {
-	return SIDEBAR_ROUTE_PREFIXES.some(
+function usesAppNav(pathname: string) {
+	return APP_ROUTE_PREFIXES.some(
 		(path) => pathname === path || pathname.startsWith(`${path}/`),
 	);
 }
@@ -171,15 +167,15 @@ function usesAppSidebar(pathname: string) {
 function AppShell() {
 	// Use the page on screen, because the location changes before it does.
 	const isProtected = useMatches({
-		select: (matches) => usesAppSidebar(matches.at(-1)?.pathname ?? ""),
+		select: (matches) => usesAppNav(matches.at(-1)?.pathname ?? ""),
 	});
 
 	return (
 		<AuthGate isProtected={isProtected}>
 			{isProtected ? (
-				<AppSidebar>
+				<AppNav>
 					<Outlet />
-				</AppSidebar>
+				</AppNav>
 			) : (
 				<Outlet />
 			)}
@@ -193,7 +189,7 @@ function NotFoundPage() {
 			<LogoMark className="size-14" />
 			<h1 className="mt-8 text-4xl font-bold tracking-tight">Page not found</h1>
 			<p className="mt-3 max-w-sm text-muted-foreground">
-				The page you're looking for doesn't exist or has been moved.
+				It may have moved, or the address may be wrong.
 			</p>
 			<Button size="lg" className="mt-8" asChild>
 				<Link to="/">Back to home</Link>

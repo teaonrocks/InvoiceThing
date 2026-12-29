@@ -75,7 +75,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { formatAddressParts } from "@/lib/utils";
+import { countLabel, formatAddressParts } from "@/lib/utils";
 import {
 	MobileInvoiceCardList,
 	type MobileInvoiceCardRow,
@@ -281,13 +281,6 @@ function InvoicesPage() {
 		normalizeFromList,
 	]);
 
-	const previewStatusOption = useMemo(() => {
-		if (!invoiceForPreview) return undefined;
-		return STATUS_OPTIONS.find(
-			(option) => option.value === invoiceForPreview.status,
-		);
-	}, [invoiceForPreview]);
-
 	const previewAddress = useMemo(() => {
 		const client = invoiceForPreview?.client;
 		if (!client) return undefined;
@@ -381,8 +374,7 @@ function InvoicesPage() {
 					current.filter((item) => item._id !== invoice._id),
 				);
 				toast({
-					title: "Invoice deleted",
-					description: `Invoice ${invoice.invoiceNumber} has been removed.`,
+					title: `Invoice #${invoice.invoiceNumber} deleted`,
 				});
 				if (previewInvoiceId === invoice._id) {
 					handlePreviewClose();
@@ -390,8 +382,8 @@ function InvoicesPage() {
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to delete",
-					description: "An error occurred while deleting the invoice.",
+					title: `Couldn't delete invoice #${invoice.invoiceNumber}`,
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -414,16 +406,11 @@ function InvoicesPage() {
 					new_status: newStatus,
 					source: "invoices_list",
 				});
-				toast({
-					title: "Status updated",
-					description: `Invoice status changed to ${newStatus}.`,
-				});
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to update",
-					description:
-						"We couldn't update the invoice status. Please try again.",
+					title: "Couldn't change the status",
+					description: "Please try again.",
 					variant: "destructive",
 				});
 				throw error;
@@ -448,14 +435,13 @@ function InvoicesPage() {
 					new_status: status,
 				});
 				toast({
-					title: "Status updated",
-					description: `Updated ${selectedIds.length} invoice(s).`,
+					title: `${countLabel(selectedIds.length, "invoice")} marked as ${status}`,
 				});
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to update",
-					description: "An error occurred while updating invoice statuses.",
+					title: "Couldn't change the statuses",
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -480,14 +466,13 @@ function InvoicesPage() {
 				handlePreviewClose();
 			}
 			toast({
-				title: "Invoices deleted",
-				description: "Selected invoices have been removed.",
+				title: `${countLabel(selectedIds.length, "invoice")} deleted`,
 			});
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to delete",
-				description: "An error occurred while deleting invoices.",
+				title: "Couldn't delete the invoices",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -513,8 +498,8 @@ function InvoicesPage() {
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to download",
-					description: `We couldn't generate invoice ${invoice.invoiceNumber}. Please try again.`,
+					title: `Couldn't download invoice #${invoice.invoiceNumber}`,
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -540,15 +525,13 @@ function InvoicesPage() {
 				);
 			}
 			toast({
-				title: "Downloads started",
-				description: `Generated ${selectedIds.length} PDF file(s).`,
+				title: `${countLabel(selectedIds.length, "PDF")} downloaded`,
 			});
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to download",
-				description:
-					"We couldn't generate one or more invoices. Please try again.",
+				title: "Couldn't download every invoice",
+				description: "Check which PDFs you have, then try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -603,7 +586,7 @@ function InvoicesPage() {
 					<EmptyState
 						className="min-h-64"
 						message="No invoices yet"
-						description="Create your first invoice to get started."
+						description="The invoices you create will appear here."
 					/>
 				)}
 
@@ -624,7 +607,7 @@ function InvoicesPage() {
 								columns={columns}
 								data={tableData}
 								filterKey="clientName"
-								filterPlaceholder="Filter by client..."
+								filterPlaceholder="Filter by client"
 								enableRowSelection
 								onSelectionChange={setSelectedInvoices}
 								meta={{
@@ -656,7 +639,7 @@ function InvoicesPage() {
 													</Button>
 												</DropdownMenuTrigger>
 												<DropdownMenuContent align="start">
-													<DropdownMenuLabel>Mark selected as</DropdownMenuLabel>
+													<DropdownMenuLabel>Mark as</DropdownMenuLabel>
 													{STATUS_OPTIONS.map((option) => (
 														<DropdownMenuItem
 															key={option.value}
@@ -679,7 +662,7 @@ function InvoicesPage() {
 												) : (
 													<Download className="h-4 w-4" />
 												)}
-												Download
+												Download PDFs
 											</Button>
 											<AlertDialog>
 												<AlertDialogTrigger asChild>
@@ -700,11 +683,11 @@ function InvoicesPage() {
 												<AlertDialogContent>
 													<AlertDialogHeader>
 														<AlertDialogTitle>
-															Delete {selectedCount} invoice(s)?
+															Delete {countLabel(selectedCount, "invoice")}?
 														</AlertDialogTitle>
 														<AlertDialogDescription>
-															This action is permanent and will remove the
-															selected invoices and any related records.
+															This also deletes their line items and expenses. You
+															can't undo this.
 														</AlertDialogDescription>
 													</AlertDialogHeader>
 													<AlertDialogFooter>
@@ -781,7 +764,7 @@ function InvoicesPage() {
 												) : null}
 												{invoiceForPreview.client?.contactPerson ? (
 													<p className="text-sm text-muted-foreground">
-														Contact: {invoiceForPreview.client.contactPerson}
+														{invoiceForPreview.client.contactPerson}
 													</p>
 												) : null}
 												{previewAddress ? (
@@ -818,13 +801,6 @@ function InvoicesPage() {
 														}).format(invoiceForPreview.total)}
 													</p>
 												</div>
-												<div>
-													<p className="text-muted-foreground">Status</p>
-													<p className="font-semibold capitalize">
-														{previewStatusOption?.label ??
-															invoiceForPreview.status}
-													</p>
-												</div>
 											</div>
 										</div>
 										<div>
@@ -846,13 +822,13 @@ function InvoicesPage() {
 															</TableHead>
 															<TableHead className="text-right">
 																<ColumnHeader
-																	title="Unit"
+																	title="Rate"
 																	className="w-full justify-end"
 																/>
 															</TableHead>
 															<TableHead className="text-right">
 																<ColumnHeader
-																	title="Total"
+																	title="Amount"
 																	className="w-full justify-end"
 																/>
 															</TableHead>
@@ -888,7 +864,9 @@ function InvoicesPage() {
 																	className="py-6 text-center text-muted-foreground"
 																	colSpan={4}
 																>
-																	No line items found.
+																	{previewInvoice === undefined
+																		? "Loading line items…"
+																		: "No line items"}
 																</TableCell>
 															</TableRow>
 														)}
@@ -900,7 +878,7 @@ function InvoicesPage() {
 										invoiceForPreview.claims.length > 0 ? (
 											<div>
 												<p className="mb-2 mt-6 text-sm font-medium text-muted-foreground">
-													Reimbursable expenses
+													Expenses
 												</p>
 												<div className="overflow-hidden">
 													<Table>
@@ -980,7 +958,7 @@ function InvoicesPage() {
 																					</span>
 																				</TooltipTrigger>
 																				<TooltipContent side="top">
-																					No receipt uploaded
+																					No receipt
 																				</TooltipContent>
 																			</Tooltip>
 																		)}
@@ -1003,8 +981,8 @@ function InvoicesPage() {
 											</div>
 										) : null}
 									</div>
-									<DialogFooter className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-										<div className="flex w-full gap-2 sm:order-2 sm:w-auto">
+									<DialogFooter>
+										<div className="flex w-full gap-2 sm:w-auto">
 											<Button
 												size="sm"
 												className="h-9 min-w-0 flex-1 px-2 sm:flex-none"
@@ -1015,7 +993,7 @@ function InvoicesPage() {
 													params={{ id: invoiceForPreview._id }}
 													onClick={handlePreviewClose}
 												>
-													<span className="truncate">Open full invoice</span>
+													<span className="truncate">Open invoice</span>
 												</Link>
 											</Button>
 											<Button
@@ -1045,14 +1023,6 @@ function InvoicesPage() {
 												/>
 											) : null}
 										</div>
-										<Button
-											variant="outline"
-											size="sm"
-											className="w-full sm:order-1 sm:w-auto"
-											onClick={handlePreviewClose}
-										>
-											Close
-										</Button>
 									</DialogFooter>
 								</>
 							) : (

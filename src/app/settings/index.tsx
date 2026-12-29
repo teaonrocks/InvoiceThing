@@ -160,7 +160,7 @@ function SettingsPage() {
 			setClearLogo(false);
 			toast({
 				title: "Logo uploaded",
-				description: "Your logo will appear on invoices.",
+				description: "Save your settings to use it on invoices.",
 			});
 		}
 	};
@@ -189,8 +189,8 @@ function SettingsPage() {
 
 		if (!currentUser) {
 			toast({
-				title: "Error",
-				description: "User not found",
+				title: "Couldn't save your settings",
+				description: "Reload the page and try again.",
 				variant: "destructive",
 			});
 			return;
@@ -200,8 +200,8 @@ function SettingsPage() {
 		const normalizedSecondary = normalizeHexColor(secondaryColor);
 		if (!normalizedAccent || !normalizedSecondary) {
 			toast({
-				title: "Invalid colors",
-				description: "Please enter valid hex colors (e.g. #EB3D58).",
+				title: "Couldn't save your settings",
+				description: "Enter both colors as hex codes, such as #EB3D58.",
 				variant: "destructive",
 			});
 			return;
@@ -239,14 +239,13 @@ function SettingsPage() {
 				});
 
 				toast({
-					title: "Success",
-					description: "Settings saved successfully",
+					title: "Settings saved",
 				});
 			} catch (error) {
 				console.error("Error saving settings:", error);
 				toast({
-					title: "Error",
-					description: "Failed to save settings. Please try again.",
+					title: "Couldn't save your settings",
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -257,7 +256,7 @@ function SettingsPage() {
 
 	if (!user || !currentUser) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
+			<div className="flex items-center justify-center min-h-[60vh]">
 				<Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
 			</div>
 		);
@@ -272,15 +271,13 @@ function SettingsPage() {
 			<PageHeader title="Settings" />
 
 				<form onSubmit={handleSubmit} className="space-y-10">
-					{/* Payment Information */}
-					<Section title="Payment Information">
+					{/* Payment instructions */}
+					<Section title="Payment instructions">
 						<div className="space-y-4 rounded-3xl bg-card p-5 sm:p-6">
 							<div className="space-y-2">
-								<Label htmlFor="paymentInstructions">
-									Payment Instructions
-								</Label>
 								<Textarea
 									id="paymentInstructions"
+									aria-label="Payment instructions"
 									value={paymentInstructions}
 									onChange={(e) => setPaymentInstructions(e.target.value)}
 									placeholder="Example:&#10;&#10;Bank Transfer:&#10;Bank: ABC Bank&#10;Account Name: Your Business Name&#10;Account Number: 1234567890&#10;&#10;PayPal: yourname@example.com&#10;&#10;Venmo: @yourname"
@@ -295,11 +292,11 @@ function SettingsPage() {
 					</Section>
 
 					{/* Invoice Defaults */}
-					<Section title="Invoice Defaults">
+					<Section title="Invoice defaults">
 						<div className="space-y-4 rounded-3xl bg-card p-5 sm:p-6">
 							<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 								<div className="space-y-2">
-									<Label htmlFor="dueDateDays">Default Due Date (Days)</Label>
+									<Label htmlFor="dueDateDays">Days until due</Label>
 									<Input
 										id="dueDateDays"
 										type="number"
@@ -314,7 +311,7 @@ function SettingsPage() {
 								</div>
 
 								<div className="space-y-2">
-									<Label htmlFor="taxRate">Default Tax Rate (%)</Label>
+									<Label htmlFor="taxRate">Tax rate (%)</Label>
 									<Input
 										id="taxRate"
 										type="number"
@@ -334,7 +331,7 @@ function SettingsPage() {
 							<div className="border-t pt-4 space-y-4">
 								<div className="flex items-center justify-between">
 									<Label htmlFor="enableRounding">
-										Enable Invoice Rounding
+										Round invoice totals
 									</Label>
 									<Switch
 										id="enableRounding"
@@ -346,7 +343,7 @@ function SettingsPage() {
 								{enableRounding && (
 									<div className="space-y-2">
 										<Label htmlFor="roundingIncrement">
-											Rounding Increment
+											Round to the nearest
 										</Label>
 										<Select
 											value={roundingIncrement.toString()}
@@ -355,29 +352,17 @@ function SettingsPage() {
 											}
 										>
 											<SelectTrigger id="roundingIncrement">
-												<SelectValue placeholder="Select rounding increment" />
+												<SelectValue placeholder="Select an amount" />
 											</SelectTrigger>
 											<SelectContent>
-												<SelectItem value="0.01">
-													$0.01 (Nearest cent)
-												</SelectItem>
-												<SelectItem value="0.05">
-													$0.05 (Nearest nickel)
-												</SelectItem>
-												<SelectItem value="0.1">
-													$0.10 (Nearest dime)
-												</SelectItem>
-												<SelectItem value="0.25">
-													$0.25 (Nearest quarter)
-												</SelectItem>
-												<SelectItem value="0.5">
-													$0.50 (Nearest 50 cents)
-												</SelectItem>
-												<SelectItem value="1">
-													$1.00 (Nearest dollar)
-												</SelectItem>
-												<SelectItem value="5">$5.00 (Nearest $5)</SelectItem>
-												<SelectItem value="10">$10.00 (Nearest $10)</SelectItem>
+												<SelectItem value="0.01">$0.01</SelectItem>
+												<SelectItem value="0.05">$0.05</SelectItem>
+												<SelectItem value="0.1">$0.10</SelectItem>
+												<SelectItem value="0.25">$0.25</SelectItem>
+												<SelectItem value="0.5">$0.50</SelectItem>
+												<SelectItem value="1">$1.00</SelectItem>
+												<SelectItem value="5">$5.00</SelectItem>
+												<SelectItem value="10">$10.00</SelectItem>
 											</SelectContent>
 										</Select>
 										<p className="text-xs text-muted-foreground">
@@ -397,7 +382,7 @@ function SettingsPage() {
 					</Section>
 
 					{/* Invoice Branding */}
-					<Section title="Invoice Branding">
+					<Section title="Invoice branding">
 						<div className="space-y-6 rounded-3xl bg-card p-5 sm:p-6">
 							<InvoiceDesignPicker
 								value={invoiceDesign}
@@ -454,6 +439,7 @@ function SettingsPage() {
 									<div className="flex gap-2">
 										<Input
 											id="accentColorPicker"
+											aria-label="Pick an accent color"
 											type="color"
 											value={accentColor}
 											onChange={(e) => setAccentColor(e.target.value)}
@@ -469,7 +455,7 @@ function SettingsPage() {
 									</div>
 									{!isHexColor(accentColor) ? (
 										<p className="text-xs text-destructive">
-											Enter a valid hex color
+											Enter a hex code, such as #EB3D58
 										</p>
 									) : null}
 								</div>
@@ -478,6 +464,7 @@ function SettingsPage() {
 									<div className="flex gap-2">
 										<Input
 											id="secondaryColorPicker"
+											aria-label="Pick a secondary color"
 											type="color"
 											value={secondaryColor}
 											onChange={(e) => setSecondaryColor(e.target.value)}
@@ -493,14 +480,14 @@ function SettingsPage() {
 									</div>
 									{!isHexColor(secondaryColor) ? (
 										<p className="text-xs text-destructive">
-											Enter a valid hex color
+											Enter a hex code, such as #EB3D58
 										</p>
 									) : null}
 								</div>
 							</div>
 
 							<div className="space-y-2">
-								<Label htmlFor="invoiceFont">Invoice font</Label>
+								<Label htmlFor="invoiceFont">Font</Label>
 								<Select
 									value={invoiceFontFamily}
 									onValueChange={(value) =>
@@ -543,18 +530,18 @@ function SettingsPage() {
 											: DEFAULT_INVOICE_SECONDARY_COLOR,
 									}}
 								>
-									Preview: Invoice #{invoicePrefix}-0001
+									Invoice #{invoicePrefix}-0001
 								</p>
 							</div>
 						</div>
 					</Section>
 
 					{/* Invoice Numbering */}
-					<Section title="Invoice Numbering">
+					<Section title="Invoice numbering">
 						<div className="rounded-3xl bg-card p-5 sm:p-6">
 							<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 								<div className="space-y-2">
-									<Label htmlFor="prefix">Invoice Prefix</Label>
+									<Label htmlFor="prefix">Prefix</Label>
 									<Input
 										id="prefix"
 										value={invoicePrefix}
@@ -567,7 +554,7 @@ function SettingsPage() {
 								</div>
 
 								<div className="space-y-2">
-									<Label htmlFor="startNumber">Starting Invoice Number</Label>
+									<Label htmlFor="startNumber">First number</Label>
 									<Input
 										id="startNumber"
 										type="number"
@@ -590,7 +577,7 @@ function SettingsPage() {
 						</div>
 					</Section>
 
-					<Section title="Appearance">
+					<Section title="App theme">
 						<div className="rounded-3xl bg-card p-5 sm:p-6">
 							<ThemeToggle />
 						</div>
@@ -606,12 +593,12 @@ function SettingsPage() {
 							{isSubmitting ? (
 								<>
 									<Loader2 className="h-4 w-4 animate-spin" />
-									Saving...
+									Saving…
 								</>
 							) : (
 								<>
 									<Save className="h-4 w-4" />
-									Save Settings
+									Save settings
 								</>
 							)}
 						</Button>

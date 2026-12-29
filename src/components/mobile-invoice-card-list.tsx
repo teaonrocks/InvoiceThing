@@ -63,8 +63,8 @@ export function MobileInvoiceCardList({
 			{onFilterChange ? (
 				<Input
 					type="search"
-					placeholder="Filter by client…"
-					aria-label="Filter by client"
+					placeholder="Filter by client or number"
+					aria-label="Filter by client or number"
 					value={filter ?? ""}
 					onChange={(e) => onFilterChange(e.target.value)}
 					className="mb-3 rounded-full border-transparent bg-card px-4"
@@ -73,7 +73,7 @@ export function MobileInvoiceCardList({
 
 			{filtered.length === 0 ? (
 				<p className="py-8 text-center text-sm text-muted-foreground">
-					No invoices match your search.
+					No matches
 				</p>
 			) : (
 				<ul className="divide-y">
@@ -109,8 +109,12 @@ export function MobileInvoiceCardList({
 									Receipt
 								</Button>
 								<Button variant="outline" size="sm" asChild>
-									<Link to="/invoices/$id" params={{ id: invoice._id }}>
-										View
+									<Link
+										to="/invoices/$id"
+										params={{ id: invoice._id }}
+										aria-label={`Open invoice ${invoice.invoiceNumber}`}
+									>
+										Open
 									</Link>
 								</Button>
 							</div>

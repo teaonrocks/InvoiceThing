@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils"
 
 export function EmptyState({
-  message = "No results.",
+  message = "No matches",
   description,
   className,
 }: {

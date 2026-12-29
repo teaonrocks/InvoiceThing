@@ -183,7 +183,9 @@ export const useInvoiceColumns = ({
 										className="h-8 w-8 p-0"
 										data-no-row-click
 									>
-										<span className="sr-only">Open menu</span>
+										<span className="sr-only">
+											Actions for invoice {row.original.invoiceNumber}
+										</span>
 										<MoreHorizontal className="h-4 w-4" />
 									</Button>
 								</DropdownMenuTrigger>
@@ -193,7 +195,7 @@ export const useInvoiceColumns = ({
 											to="/invoices/$id"
 											params={{ id: row.original._id }}
 										>
-											View details
+											Open invoice
 										</Link>
 									</DropdownMenuItem>
 									<DropdownMenuItem asChild data-no-row-click>
@@ -230,11 +232,11 @@ export const useInvoiceColumns = ({
 										<AlertDialogContent>
 											<AlertDialogHeader>
 												<AlertDialogTitle>
-													Delete invoice {row.original.invoiceNumber}?
+													Delete invoice #{row.original.invoiceNumber}?
 												</AlertDialogTitle>
 												<AlertDialogDescription>
-													This action is permanent and will remove the invoice
-													and any related records.
+													This also deletes its line items and expenses. You
+													can't undo this.
 												</AlertDialogDescription>
 											</AlertDialogHeader>
 											<AlertDialogFooter>

@@ -50,19 +50,19 @@ const SAMPLE_INVOICES: InvoiceRowData[] = [
 const FEATURES = [
 	{
 		title: "Invoice creation",
-		desc: "Line items, taxes, and notes in clean, professional documents. Everything you need to get paid, nothing you don't.",
+		desc: "Add line items, tax, and notes, then download a PDF to send.",
 	},
 	{
 		title: "Expense reimbursements",
-		desc: "The first version didn't have this. I built it because I needed it before I could send an invoice. Attach receipts and roll claims into your total.",
+		desc: "The first version didn't have this. I built it because I needed it before I could send an invoice. Attach receipts and add the expenses to your total.",
 	},
 	{
 		title: "Client management",
-		desc: "Keep client details and invoice history in one place. From production companies to students, whoever you bill.",
+		desc: "Save each client's details once and reuse them on every invoice.",
 	},
 	{
 		title: "Payment tracking",
-		desc: "See what's outstanding and what's been paid. Simple status tracking without dashboard overload.",
+		desc: "Mark invoices as sent, paid, or overdue, and see how much you're still owed.",
 	},
 ];
 
@@ -82,7 +82,7 @@ function Home() {
 						<Link to="/sign-in">Sign in</Link>
 					</Button>
 					<Button size="sm" className="hidden sm:inline-flex" asChild>
-						<Link to="/sign-up">Register</Link>
+						<Link to="/sign-up">Sign up</Link>
 					</Button>
 				</div>
 			</header>
@@ -96,19 +96,11 @@ function Home() {
 						<p className="mt-6 max-w-lg text-lg leading-relaxed text-muted-foreground">
 							I freelance as a live sound engineer on weekends and needed a
 							simple way to send and manage invoices. I couldn't find anything I
-							liked, so I built a tool without the bloat or the subscription.
+							liked, so I built my own, without a subscription.
 						</p>
 						<div className="mt-8 flex flex-wrap items-center gap-2">
 							<Button size="lg" asChild>
 								<Link to="/sign-up">Get started free</Link>
-							</Button>
-							<Button
-								variant="ghost"
-								size="lg"
-								className="hidden sm:inline-flex"
-								asChild
-							>
-								<Link to="/sign-in">Already have an account?</Link>
 							</Button>
 						</div>
 					</div>
@@ -143,10 +135,8 @@ function Home() {
 							Features I actually needed
 						</h2>
 						<p className="mt-4 max-w-md leading-relaxed text-muted-foreground">
-							I use this every week, which keeps me shipping things that matter.
-							What started as a tool for my audio work now helps dance
-							instructors, production crews, and anyone who invoices
-							occasionally.
+							I use this every week. It started as a tool for my audio work, and
+							dance instructors and production crews use it now too.
 						</p>
 					</div>
 					<ul className="divide-y">
@@ -163,7 +153,7 @@ function Home() {
 
 				<section className="grid grid-cols-1 gap-8 border-t py-14 lg:grid-cols-2 lg:gap-16 lg:py-20">
 					<h2 className="text-3xl font-bold tracking-tight sm:text-4xl">
-						Simple. Free.
+						Free while in beta
 					</h2>
 					<div>
 						<p className="flex items-baseline gap-2">
@@ -173,12 +163,11 @@ function Home() {
 							<span className="text-muted-foreground">/month</span>
 						</p>
 						<p className="mt-4 max-w-md leading-relaxed text-muted-foreground">
-							I didn't want to pay for invoicing software I'd only use once in a
-							while. Full access to every feature, with no limits and no
-							catches. Free while in beta.
+							I didn't want to pay a monthly fee for invoicing software. Every
+							feature is included, with no limits.
 						</p>
 						<Button size="lg" className="mt-6" asChild>
-							<Link to="/sign-up">Start now</Link>
+							<Link to="/sign-up">Get started free</Link>
 						</Button>
 					</div>
 				</section>
@@ -186,7 +175,6 @@ function Home() {
 
 			<footer className="mx-auto flex max-w-6xl flex-wrap justify-between gap-2 px-5 py-8 text-sm text-muted-foreground sm:px-8">
 				<span>&copy; 2026 Pare Invoice</span>
-				<span>Built because I needed it</span>
 			</footer>
 		</div>
 	);

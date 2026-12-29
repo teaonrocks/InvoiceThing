@@ -131,7 +131,12 @@ export function LineItemSelector({
 
 	return (
 		<Popover open={popoverOpen} onOpenChange={handleOpenChange} modal={false}>
-			<Command shouldFilter={false} loop className="overflow-visible bg-transparent">
+			<Command
+				label="Description"
+				shouldFilter={false}
+				loop
+				className="overflow-visible bg-transparent"
+			>
 				<PopoverAnchor asChild>
 					<div
 						ref={containerRef}

@@ -104,7 +104,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 						<div className="glass flex rounded-full p-1">
 							<MobileNavLink
 								to="/dashboard"
-								label="Home"
+								label="Dashboard"
 								icon={LayoutDashboard}
 								active={isDashboard}
 							/>

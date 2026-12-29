@@ -25,6 +25,7 @@ type Client = {
 };
 
 interface ClientSelectorProps {
+	id?: string;
 	clients: Client[] | undefined;
 	selectedClientId: string;
 	onClientSelect: (clientId: string) => void;
@@ -34,11 +35,12 @@ interface ClientSelectorProps {
 }
 
 export function ClientSelector({
+	id,
 	clients,
 	selectedClientId,
 	onClientSelect,
 	onCreateNewClient,
-	placeholder = "Select a client...",
+	placeholder = "Select a client",
 	showCreateOption = false,
 }: ClientSelectorProps) {
 	const [comboboxOpen, setComboboxOpen] = useState(false);
@@ -52,6 +54,8 @@ export function ClientSelector({
 		client.name.toLowerCase().includes(searchValue.toLowerCase())
 	);
 
+	const emptyMessage = clients?.length ? "No matches" : "No clients yet";
+
 	const handleCreateNew = () => {
 		setComboboxOpen(false);
 		onCreateNewClient?.(searchValue);
@@ -62,6 +66,7 @@ export function ClientSelector({
 		<Popover open={comboboxOpen} onOpenChange={setComboboxOpen}>
 			<PopoverTrigger asChild>
 				<Button
+					id={id}
 					variant="field"
 					role="combobox"
 					aria-expanded={comboboxOpen}
@@ -72,9 +77,9 @@ export function ClientSelector({
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent className="w-full p-0" align="start">
-				<Command shouldFilter={false}>
+				<Command label="Search clients" shouldFilter={false}>
 					<CommandInput
-						placeholder="Search clients..."
+						placeholder="Search clients"
 						value={searchValue}
 						onValueChange={setSearchValue}
 					/>
@@ -83,16 +88,16 @@ export function ClientSelector({
 							{showCreateOption ? (
 								<div className="p-4 text-center">
 									<p className="text-sm text-muted-foreground mb-3">
-										No clients found.
+										{emptyMessage}
 									</p>
 									<Button size="sm" onClick={handleCreateNew}>
 										<Plus className="h-4 w-4" />
-										Create &quot;{searchValue || "New Client"}&quot;
+										{searchValue ? `Add "${searchValue}"` : "Add client"}
 									</Button>
 								</div>
 							) : (
 								<div className="p-4 text-center text-sm text-muted-foreground">
-									No clients found.
+									{emptyMessage}
 								</div>
 							)}
 						</CommandEmpty>
@@ -131,7 +136,7 @@ export function ClientSelector({
 									className="border-t"
 								>
 									<Plus className="h-4 w-4" />
-									<span className="font-medium">Create New Client</span>
+									<span className="font-medium">Add client</span>
 								</CommandItem>
 							)}
 						</CommandGroup>

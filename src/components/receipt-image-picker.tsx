@@ -75,7 +75,7 @@ export function ReceiptImagePicker({
 				) : (
 					<ReceiptPickerButton
 						id={`${idPrefix}-replace`}
-						label="Change receipt"
+						label="Replace receipt"
 						icon={Upload}
 						disabled={disabled}
 						onChange={handleChange}

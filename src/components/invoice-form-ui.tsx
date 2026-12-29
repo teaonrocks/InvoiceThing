@@ -43,19 +43,16 @@ export { formatInvoiceCurrency };
 export const INVOICE_EDITOR_FORM_ID = "invoice-editor-form";
 
 export function InvoiceFormPage({
-	backLink,
 	title,
 	actions,
 	children,
 }: {
-	backLink: ReactNode;
 	title: string;
 	actions?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
 		<div className="px-5 py-4 sm:px-8 sm:py-8">
-			<div className="-ml-3 mb-2">{backLink}</div>
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<h1 className="text-3xl font-bold tracking-tight">
 					{title}
@@ -94,7 +91,7 @@ export function InvoiceEditorLayout({
 								variant="outline"
 								size="sm"
 							>
-								Preview invoice
+								Preview
 							</Button>
 						</SheetTrigger>
 						<SheetContent
@@ -121,7 +118,7 @@ export function InvoiceEditorLayout({
 				<div
 					className={cn(
 						"min-w-0",
-						isMobile ? "hidden" : "lg:sticky lg:top-6 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto",
+						isMobile ? "hidden" : "lg:sticky lg:top-22 lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto",
 					)}
 				>
 					{preview}
@@ -177,6 +174,7 @@ export function InvoiceDetailsFields({
 				<div className="space-y-2">
 					<Label htmlFor="client">Client *</Label>
 					<ClientSelector
+						id="client"
 						clients={clients}
 						selectedClientId={selectedClientId}
 						onClientSelect={onClientSelect}
@@ -474,7 +472,7 @@ export function InvoiceClaimsEditor({
 }) {
 	return (
 		<Section
-			title="Reimbursable expenses"
+			title="Expenses"
 			action={
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>
 					<Plus className="h-4 w-4" />
@@ -483,8 +481,8 @@ export function InvoiceClaimsEditor({
 			}
 		>
 			{claims.length === 0 ? (
-				<p className="text-sm text-muted-foreground">
-					No reimbursable expenses added yet.
+				<p className="px-1 text-sm text-muted-foreground">
+					Costs your client pays you back for, such as travel or materials.
 				</p>
 			) : (
 				<div className="space-y-4">
@@ -500,7 +498,7 @@ export function InvoiceClaimsEditor({
 										<Input
 											id={`claim-desc-${claim.id}`}
 											className="min-w-0 flex-1"
-											placeholder="Travel expenses, materials, etc."
+											placeholder="Travel or materials"
 											value={claim.description}
 											onChange={(e) =>
 												onUpdate(claim.id, "description", e.target.value)
@@ -533,7 +531,7 @@ export function InvoiceClaimsEditor({
 												{claim.date ? (
 													format(claim.date, "MMM d, yyyy")
 												) : (
-													<span>Pick date</span>
+													<span>Pick a date</span>
 												)}
 											</Button>
 										</PopoverTrigger>
@@ -603,7 +601,7 @@ export function InvoiceNotesSection({
 				<Textarea
 					id="notes"
 					aria-label="Notes"
-					placeholder="Additional notes or payment terms…"
+					placeholder="Anything else your client should know"
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
 					rows={4}

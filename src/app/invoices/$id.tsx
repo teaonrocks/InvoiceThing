@@ -121,11 +121,8 @@ function InvoiceDetailPage() {
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Failed to update status",
-				description:
-					error instanceof Error
-						? error.message
-						: "Could not update invoice status.",
+				title: "Couldn't change the status",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 			throw error;
@@ -164,7 +161,7 @@ function InvoiceDetailPage() {
 			<Link to="/invoices">
 				<Button variant="ghost" size="sm" className="-ml-3 mb-4">
 					<ArrowLeft className="h-4 w-4" />
-					Back
+					Back to invoices
 				</Button>
 			</Link>
 
@@ -227,7 +224,8 @@ function InvoiceDetailPage() {
 									Delete invoice #{invoice.invoiceNumber}?
 								</AlertDialogTitle>
 								<AlertDialogDescription>
-									This action is permanent and cannot be undone.
+									This also deletes its line items and expenses. You can't undo
+									this.
 								</AlertDialogDescription>
 							</AlertDialogHeader>
 							<AlertDialogFooter>

@@ -88,13 +88,6 @@ export type InvoicePreviewFallback = Doc<"invoices"> & {
 	client?: Doc<"clients"> | null;
 };
 
-const STATUS_OPTIONS = [
-	{ value: "draft" as const, label: "Draft" },
-	{ value: "sent" as const, label: "Sent" },
-	{ value: "paid" as const, label: "Paid" },
-	{ value: "overdue" as const, label: "Overdue" },
-];
-
 function normalizePreview(invoice: InvoiceWithRelations): InvoicePreview {
 	return {
 		_id: invoice._id,
@@ -211,13 +204,6 @@ export function InvoicePreviewDialog({
 		return null;
 	}, [normalizedPreview, invoiceId, previewInvoice, previewCache, fallbackInvoices]);
 
-	const previewStatusOption = useMemo(() => {
-		if (!invoiceForPreview) return undefined;
-		return STATUS_OPTIONS.find(
-			(option) => option.value === invoiceForPreview.status,
-		);
-	}, [invoiceForPreview]);
-
 	const previewAddress = useMemo(() => {
 		const client = invoiceForPreview?.client;
 		if (!client) return undefined;
@@ -281,7 +267,7 @@ export function InvoicePreviewDialog({
 											) : null}
 											{invoiceForPreview.client?.contactPerson ? (
 												<p className="text-sm text-muted-foreground">
-													Contact: {invoiceForPreview.client.contactPerson}
+													{invoiceForPreview.client.contactPerson}
 												</p>
 											) : null}
 											{previewAddress ? (
@@ -318,13 +304,6 @@ export function InvoicePreviewDialog({
 													}).format(invoiceForPreview.total)}
 												</p>
 											</div>
-											<div>
-												<p className="text-muted-foreground">Status</p>
-												<p className="font-semibold capitalize">
-													{previewStatusOption?.label ??
-														invoiceForPreview.status}
-												</p>
-											</div>
 										</div>
 									</div>
 									<div>
@@ -346,13 +325,13 @@ export function InvoicePreviewDialog({
 														</TableHead>
 														<TableHead className="text-right">
 															<ColumnHeader
-																title="Unit"
+																title="Rate"
 																className="w-full justify-end"
 															/>
 														</TableHead>
 														<TableHead className="text-right">
 															<ColumnHeader
-																title="Total"
+																title="Amount"
 																className="w-full justify-end"
 															/>
 														</TableHead>
@@ -388,7 +367,9 @@ export function InvoicePreviewDialog({
 																className="py-6 text-center text-muted-foreground"
 																colSpan={4}
 															>
-																No line items found.
+																{previewInvoice === undefined
+																	? "Loading line items…"
+																	: "No line items"}
 															</TableCell>
 														</TableRow>
 													)}
@@ -400,7 +381,7 @@ export function InvoicePreviewDialog({
 									invoiceForPreview.claims.length > 0 ? (
 										<div>
 											<p className="mb-2 mt-6 text-sm font-medium text-muted-foreground">
-												Reimbursable expenses
+												Expenses
 											</p>
 											<div className="overflow-hidden">
 												<Table>
@@ -484,7 +465,7 @@ export function InvoicePreviewDialog({
 																				</button>
 																			</TooltipTrigger>
 																			<TooltipContent side="top">
-																				No receipt uploaded
+																				No receipt
 																			</TooltipContent>
 																		</Tooltip>
 																	)}
@@ -507,8 +488,8 @@ export function InvoicePreviewDialog({
 										</div>
 									) : null}
 								</div>
-								<DialogFooter className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-									<div className="flex w-full gap-2 sm:order-2 sm:w-auto">
+								<DialogFooter>
+									<div className="flex w-full gap-2 sm:w-auto">
 										<Button
 											size="sm"
 											className="h-9 min-w-0 flex-1 px-2 sm:flex-none"
@@ -519,7 +500,7 @@ export function InvoicePreviewDialog({
 												params={{ id: invoiceForPreview._id }}
 												onClick={handleClose}
 											>
-												<span className="truncate">Open full invoice</span>
+												<span className="truncate">Open invoice</span>
 											</Link>
 										</Button>
 										<Button
@@ -549,14 +530,6 @@ export function InvoicePreviewDialog({
 											/>
 										) : null}
 									</div>
-									<Button
-										variant="outline"
-										size="sm"
-										className="w-full sm:order-1 sm:w-auto"
-										onClick={handleClose}
-									>
-										Close
-									</Button>
 								</DialogFooter>
 							</>
 						) : (
