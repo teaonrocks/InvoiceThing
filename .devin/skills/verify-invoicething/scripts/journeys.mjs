@@ -63,7 +63,7 @@ function run(args, input = "") {
 		const timer = setTimeout(() => {
 			output += `\n"${args.join(" ")}" was stopped after ${COMMAND_SECONDS}s`;
 			process.kill(-child.pid, "SIGKILL");
-		}, COMMAND_SECONDS * 1000);
+		}, (args.includes("--webkit") ? 300 : COMMAND_SECONDS) * 1000);
 		child.on("close", (code) => {
 			clearTimeout(timer);
 			resolve({

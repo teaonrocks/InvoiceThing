@@ -520,6 +520,7 @@ async function doctor() {
 
 async function drive(args) {
 	const useWebKit = args.includes("--webkit");
+	const driveSeconds = useWebKit ? 240 : DRIVE_SECONDS;
 	const name = args.find((arg) => arg !== "--webkit");
 	const state = readState();
 	if (!state?.ready) throw new Error('No ready run. Run "start" first.');
@@ -584,8 +585,8 @@ async function drive(args) {
 			new AsyncFunction(...Object.keys(scope), script)(...Object.values(scope)),
 			new Promise((_, reject) => {
 				timer = setTimeout(
-					() => reject(new Error(`Not finished after ${DRIVE_SECONDS}s`)),
-					DRIVE_SECONDS * 1000,
+					() => reject(new Error(`Not finished after ${driveSeconds}s`)),
+					driveSeconds * 1000,
 				);
 			}),
 		]);

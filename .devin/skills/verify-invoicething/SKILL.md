@@ -85,7 +85,7 @@ Report these results as WebKit emulation, never as Safari or iPhone results. See
 
 This reseeds and drives each matching journey in `features/`, and exits with an error if any fails. Name a feature or one step. `.github/workflows/browser.yml` runs the invoice journeys this way on every pull request, so a journey added to those files runs there too. Its evidence and server logs are in the run's `browser-evidence` artifact.
 
-A journey fails if it takes longer than two minutes.
+Chrome journeys time out after two minutes. WebKit journeys have four minutes to cover all phone sizes.
 
 ## Evidence
 
