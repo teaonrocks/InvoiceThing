@@ -176,3 +176,25 @@ describe("next invoice number", () => {
 		);
 	});
 });
+
+test("the outstanding total includes overdue invoices", async () => {
+	const { as, userId, createInvoice } = await setup();
+	const add = async (
+		status: "draft" | "sent" | "paid" | "overdue",
+		unitPrice: number,
+	) => {
+		const invoiceId = await createInvoice({
+			lineItems: [{ description: "Design", quantity: 1, unitPrice }],
+		});
+		await as.mutation(api.invoices.updateStatus, { invoiceId, status });
+	};
+	await add("draft", 1);
+	await add("sent", 20);
+	await add("overdue", 300);
+	await add("paid", 4000);
+
+	expect(await as.query(api.invoices.getStats, { userId })).toMatchObject({
+		totalOutstanding: 320,
+		totalOverdue: 300,
+	});
+});

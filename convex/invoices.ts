@@ -601,7 +601,7 @@ export const getStats = query({
 		const overdueInvoices = invoices.filter((inv) => inv.status === "overdue");
 		const billableInvoices = invoices.filter((inv) => inv.status !== "draft");
 
-		const totalOutstanding = sentInvoices.reduce(
+		const totalOutstanding = [...sentInvoices, ...overdueInvoices].reduce(
 			(sum, inv) => sum + inv.total,
 			0,
 		);
