@@ -305,7 +305,10 @@ export function InvoiceFormActions({
 	}
 
 	return (
-		<div className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-full p-2 md:hidden">
+		<div
+			data-invoice-form-bar
+			className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-full p-2 md:hidden"
+		>
 			<div className="flex gap-2">
 				<Button
 					type="button"
@@ -604,6 +607,10 @@ export function InvoiceNotesSection({
 					placeholder="Anything else your client should know"
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
+					// Browsers only scroll to the caret, which can leave the rest behind the bottom bar
+					onKeyUp={(e) => {
+						if (e.key === "Tab") e.currentTarget.scrollIntoView({ block: "nearest" });
+					}}
 					rows={4}
 					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 focus-visible:ring-0"
 				/>

@@ -10,6 +10,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 - `invoice-validation` refuses an incomplete invoice.
 - `invoice-edit` changes a saved invoice and its total.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
+- `invoice-phone-focus` keeps the focused field above the bottom bar on a phone.
 
 ## How to get to it (user POV)
 
@@ -105,6 +106,48 @@ await page.getByRole("button", { name: "Save changes" }).click();
 await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 await expect(page.getByRole("main")).toContainText("$750.00");
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1007").total).toBe(750);
+JS
+```
+
+- **Tab through the form on a phone.** From the top of the page, tab from the first field to the bottom bar, on a new and a saved invoice. Every focused field stays clear of the top bar and the bottom bar.
+
+```bash
+$V drive invoice-editor/phone-focus <<'JS'
+const checkFocus = async (submit) => {
+	await page.getByRole("button", { name: "Add expense" }).click();
+	await page.getByRole("combobox").first().focus();
+	await page.evaluate(() => scrollTo(0, 0));
+	const covered = [];
+	let reachedQty = false;
+	for (let i = 0; i < 40; i++) {
+		await page.keyboard.press("Tab");
+		const focus = await page.evaluate(() => {
+			const element = document.activeElement;
+			const bar = document.querySelector("[data-invoice-form-bar]");
+			const { top, bottom } = element.getBoundingClientRect();
+			return {
+				name: element.id || element.getAttribute("aria-label") || element.textContent.trim(),
+				inBar: bar.contains(element),
+				clear: top >= document.querySelector("header").getBoundingClientRect().bottom && bottom <= bar.getBoundingClientRect().top,
+			};
+		});
+		if (focus.inBar) break;
+		if (!focus.clear) covered.push(focus.name);
+		if (!reachedQty && focus.name.startsWith("qty-")) {
+			reachedQty = true;
+			await shot(`qty-${submit}`);
+		}
+	}
+	expect(reachedQty).toBe(true);
+	await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
+	expect(covered).toEqual([]);
+};
+await page.setViewportSize({ width: 390, height: 800 });
+await goto("/invoices/new", "New invoice");
+await checkFocus("create");
+const invoice = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1002");
+await goto(`/invoices/${invoice._id}/edit`, "Edit invoice");
+await checkFocus("edit");
 JS
 ```
 
