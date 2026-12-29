@@ -26,14 +26,6 @@
 	--border: hsl(0 0% 88%);
 	--input: hsl(0 0% 82%);
 	--ring: hsl(0 0% 45%);
-	--sidebar-background: hsl(0 0% 100%);
-	--sidebar-foreground: hsl(0 0% 4%);
-	--sidebar-primary: hsl(0 0% 4%);
-	--sidebar-primary-foreground: hsl(0 0% 100%);
-	--sidebar-accent: hsl(0 0% 94%);
-	--sidebar-accent-foreground: hsl(0 0% 4%);
-	--sidebar-border: hsl(0 0% 90%);
-	--sidebar-ring: hsl(0 0% 45%);
 	--status-paid: #34c759;
 	--status-sent: #007aff;
 	--status-draft: #8e8e93;
@@ -65,14 +57,6 @@
 	--border: hsl(0 0% 20%);
 	--input: hsl(0 0% 27%);
 	--ring: hsl(0 0% 60%);
-	--sidebar-background: hsl(0 0% 0%);
-	--sidebar-foreground: hsl(0 0% 98%);
-	--sidebar-primary: hsl(0 0% 98%);
-	--sidebar-primary-foreground: hsl(0 0% 0%);
-	--sidebar-accent: hsl(0 0% 15%);
-	--sidebar-accent-foreground: hsl(0 0% 98%);
-	--sidebar-border: hsl(0 0% 17%);
-	--sidebar-ring: hsl(0 0% 60%);
 	--status-paid: #30d158;
 	--status-sent: #0a84ff;
 	--status-draft: #98989d;
@@ -125,19 +109,15 @@
 	--radius-xl: 0.875rem;
 	--radius-2xl: 1.125rem;
 	--radius-3xl: 1.75rem;
-	--color-sidebar: var(--sidebar-background);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
 	* {
 		border-color: var(--color-border);
+	}
+	/* Keeps focused fields clear of the sticky top bar. */
+	html {
+		scroll-padding-top: 5rem;
 	}
 	body {
 		background-color: var(--color-background);

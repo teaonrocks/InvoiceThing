@@ -39,7 +39,7 @@ import { Loader2, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { clientColumns } from "./-columns";
 import { useAppData } from "@/context/app-data-provider";
-import { formatAddressParts } from "@/lib/utils";
+import { countLabel, formatAddressParts } from "@/lib/utils";
 
 export const Route = createFileRoute("/clients/")({
 	component: ClientsPage,
@@ -179,8 +179,7 @@ function ClientsPage() {
 					source: "clients_list",
 				});
 				toast({
-					title: "Client removed",
-					description: `${client.name} has been deleted.`,
+					title: `${client.name} deleted`,
 				});
 				if (previewClientId === client._id) {
 					handlePreviewClose();
@@ -188,8 +187,8 @@ function ClientsPage() {
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to delete",
-					description: "We couldn't delete the client. Please try again.",
+					title: `Couldn't delete ${client.name}`,
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -211,14 +210,13 @@ function ClientsPage() {
 				handlePreviewClose();
 			}
 			toast({
-				title: "Clients deleted",
-				description: `Removed ${selectedIds.length} client(s).`,
+				title: `${countLabel(selectedIds.length, "client")} deleted`,
 			});
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to delete",
-				description: "We couldn't delete one or more clients.",
+				title: "Couldn't delete every client",
+				description: "Check which ones are left, then try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -250,7 +248,7 @@ function ClientsPage() {
 						<DialogContent className="sm:max-w-[520px]" aria-describedby={undefined}>
 							<form onSubmit={handleSubmit} className="space-y-6">
 								<DialogHeader>
-									<DialogTitle>Add New Client</DialogTitle>
+									<DialogTitle>Add client</DialogTitle>
 								</DialogHeader>
 								<div className="grid gap-4">
 									<div className="grid gap-2">
@@ -272,7 +270,7 @@ function ClientsPage() {
 										/>
 									</div>
 									<div className="grid gap-2">
-										<Label htmlFor="client-contact">Contact Person</Label>
+										<Label htmlFor="client-contact">Contact person</Label>
 										<Input
 											id="client-contact"
 											value={contactPerson}
@@ -321,7 +319,7 @@ function ClientsPage() {
 									</div>
 								</div>
 								<DialogFooter>
-									<Button type="submit">Add Client</Button>
+									<Button type="submit">Add client</Button>
 								</DialogFooter>
 							</form>
 						</DialogContent>
@@ -342,7 +340,7 @@ function ClientsPage() {
 					<EmptyState
 						className="min-h-64"
 						message="No clients yet"
-						description="Add your first client to start generating invoices."
+						description="Add a client here, or while you create an invoice."
 					/>
 				)}
 
@@ -351,7 +349,7 @@ function ClientsPage() {
 						columns={clientColumns}
 						data={tableData}
 						filterKey="name"
-						filterPlaceholder="Filter by client..."
+						filterPlaceholder="Filter by name"
 						enableRowSelection
 						onSelectionChange={setSelectedClients}
 						renderToolbar={(table) =>
@@ -379,10 +377,11 @@ function ClientsPage() {
 										<AlertDialogContent>
 											<AlertDialogHeader>
 												<AlertDialogTitle>
-													Delete {selectedCount} client(s)?
+													Delete {countLabel(selectedCount, "client")}?
 												</AlertDialogTitle>
 												<AlertDialogDescription>
-													This action cannot be undone.
+													Their invoices are kept, but will no longer show the
+													client's details. You can't undo this.
 												</AlertDialogDescription>
 											</AlertDialogHeader>
 											<AlertDialogFooter>
@@ -437,25 +436,29 @@ function ClientsPage() {
 								</DialogHeader>
 								<div className="space-y-6">
 									<div className="grid gap-6 md:grid-cols-2">
+										{clientForPreview.contactPerson ? (
+											<div className="space-y-2">
+												<p className="text-sm font-medium text-muted-foreground">
+													Contact person
+												</p>
+												<p className="text-base">
+													{clientForPreview.contactPerson}
+												</p>
+											</div>
+										) : null}
+										{clientForPreview.email ? (
+											<div className="space-y-2">
+												<p className="text-sm font-medium text-muted-foreground">
+													Email
+												</p>
+												<p className="text-base break-words">
+													{clientForPreview.email}
+												</p>
+											</div>
+										) : null}
 										<div className="space-y-2">
 											<p className="text-sm font-medium text-muted-foreground">
-												Primary contact
-											</p>
-											<p className="text-base font-semibold">
-												{clientForPreview.contactPerson ?? "Not provided"}
-											</p>
-										</div>
-										<div className="space-y-2">
-											<p className="text-sm font-medium text-muted-foreground">
-												Email
-											</p>
-											<p className="text-base">
-												{clientForPreview.email ?? "Not provided"}
-											</p>
-										</div>
-										<div className="space-y-2">
-											<p className="text-sm font-medium text-muted-foreground">
-												Created
+												Added
 											</p>
 											<p className="text-base">
 												{format(clientForPreview.createdAt, "MMM d, yyyy")}
@@ -470,25 +473,24 @@ function ClientsPage() {
 											</div>
 										) : null}
 									</div>
-									<div>
-										<p className="mb-2 text-sm font-medium text-muted-foreground">
-											Address
-										</p>
-										<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
-											{previewAddress ?? "No address on file"}
-										</p>
-									</div>
+									{previewAddress ? (
+										<div>
+											<p className="mb-2 text-sm font-medium text-muted-foreground">
+												Address
+											</p>
+											<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
+												{previewAddress}
+											</p>
+										</div>
+									) : null}
 								</div>
 								<DialogFooter className="gap-2">
-									<Button variant="outline" onClick={handlePreviewClose}>
-										Close
-									</Button>
 									<Button asChild>
 										<Link
 											to="/clients/$id"
 											params={{ id: clientForPreview._id }}
 										>
-											Open full profile
+											Open client
 										</Link>
 									</Button>
 								</DialogFooter>

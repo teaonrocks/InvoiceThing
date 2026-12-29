@@ -70,7 +70,7 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 				<span className="truncate font-medium">{row.original.name}</span>
 				{row.original.contactPerson ? (
 					<span className="text-xs text-muted-foreground">
-						Contact: {row.original.contactPerson}
+						{row.original.contactPerson}
 					</span>
 				) : null}
 			</div>
@@ -81,7 +81,7 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		header: ({ column }) => <ColumnHeader title="Email" column={column} />,
 		cell: ({ row }) => (
 			<span className="text-sm text-muted-foreground">
-				{row.original.email || "Not provided"}
+				{row.original.email || "—"}
 			</span>
 		),
 	},
@@ -122,14 +122,16 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 								className="h-8 w-8 p-0"
 								data-no-row-click
 							>
-								<span className="sr-only">Open menu</span>
+								<span className="sr-only">
+									Actions for {row.original.name}
+								</span>
 								<MoreHorizontal className="h-4 w-4" />
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-44">
 							<DropdownMenuItem asChild data-no-row-click>
 								<Link to="/clients/$id" params={{ id: row.original._id }}>
-									View details
+									Open client
 								</Link>
 							</DropdownMenuItem>
 							<DropdownMenuItem asChild data-no-row-click>
@@ -154,11 +156,11 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 								<AlertDialogContent>
 									<AlertDialogHeader>
 										<AlertDialogTitle>
-											Delete client {row.original.name}?
+											Delete {row.original.name}?
 										</AlertDialogTitle>
 										<AlertDialogDescription>
-											This action is permanent. Invoices for this client are kept
-											but will no longer show the client's details.
+											Their invoices are kept, but will no longer show the
+											client's details. You can't undo this.
 										</AlertDialogDescription>
 									</AlertDialogHeader>
 									<AlertDialogFooter>

@@ -12,8 +12,8 @@ Settings lets a user choose the defaults for new invoices, how invoices look, an
 
 ## How to get to it (user POV)
 
-- Choose the gear at the bottom of the sidebar.
-- On a phone, open the sidebar from the top left, then choose the gear.
+- Choose the gear in the top bar.
+- On a phone, open the menu at the top right, then choose `Settings`.
 
 ## Driving it with control.mjs
 
@@ -24,20 +24,20 @@ Preconditions: the seed data is unchanged. The prefix is `INV`, tax is 0%, and i
 ```bash
 $V drive settings/defaults <<'JS'
 await goto("/settings", "Settings");
-await expect(page.getByLabel("Invoice Prefix")).toHaveValue("INV");
-await page.getByLabel("Default Tax Rate (%)").fill("10");
-await page.getByLabel("Invoice Prefix").fill("pare");
-await page.getByLabel("Payment Instructions").fill("Pay to account 12345");
-await page.getByRole("button", { name: "Save Settings" }).click();
-await expect(page.getByText("Settings saved successfully", { exact: true })).toBeVisible();
+await expect(page.getByLabel("Prefix")).toHaveValue("INV");
+await page.getByLabel("Tax rate (%)").fill("10");
+await page.getByLabel("Prefix").fill("pare");
+await page.getByLabel("Payment instructions").fill("Pay to account 12345");
+await page.getByRole("button", { name: "Save settings" }).click();
+await expect(page.getByText("Settings saved", { exact: true })).toBeVisible();
 await shot("saved");
 await goto("/settings", "Settings");
-await expect(page.getByLabel("Invoice Prefix")).toHaveValue("PARE");
-await expect(page.getByLabel("Default Tax Rate (%)")).toHaveValue("10");
+await expect(page.getByLabel("Prefix")).toHaveValue("PARE");
+await expect(page.getByLabel("Tax rate (%)")).toHaveValue("10");
 expect((await db("settings"))[0]).toMatchObject({ taxRate: 0.1, invoicePrefix: "PARE" });
-await goto("/invoices/new", "Create new invoice");
+await goto("/invoices/new", "New invoice");
 await expect(page.getByLabel("Invoice number *")).toHaveValue("PARE-1008");
-await page.getByRole("combobox").filter({ hasText: "Select a client..." }).click();
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
 await page.getByRole("option", { name: /Acme Studio/ }).click();
 await page.getByPlaceholder("Service or product description").fill("Taxed work");
 await page.getByLabel("Rate").fill("100");

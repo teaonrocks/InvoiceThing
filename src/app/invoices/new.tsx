@@ -1,10 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import {
-	Link,
-	createFileRoute,
-	useLocation,
-	useNavigate,
-} from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useUser } from "@clerk/clerk-react";
 import { useMutation, useQuery } from "convex/react";
 import { usePostHog } from "@posthog/react";
@@ -34,7 +29,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeft } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import type { Id } from "@/../convex/_generated/dataModel";
@@ -137,8 +132,7 @@ function NewInvoicePage() {
 	const handleCreateClient = async () => {
 		if (!currentUser || !newClientName) {
 			toast({
-				title: "Error",
-				description: "Please fill in client name",
+				title: "Enter a name",
 				variant: "destructive",
 			});
 			return;
@@ -155,11 +149,6 @@ function NewInvoicePage() {
 				unitNumber: newClientUnitNumber.trim() || undefined,
 				postalCode: newClientPostalCode.trim() || undefined,
 				contactPerson: newClientContactPerson.trim() || undefined,
-			});
-
-			toast({
-				title: "Success",
-				description: "Client created successfully",
 			});
 
 			posthog.capture("client_created", {
@@ -179,8 +168,8 @@ function NewInvoicePage() {
 		} catch (error) {
 			console.error("Error creating client:", error);
 			toast({
-				title: "Error",
-				description: "Failed to create client. Please try again.",
+				title: "Couldn't add the client",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -279,10 +268,6 @@ function NewInvoicePage() {
 							: claim,
 					),
 				);
-				toast({
-					title: "Receipt uploaded",
-					description: "Image attached to this expense.",
-				});
 			}
 		} finally {
 			setUploadingClaimIds((prev) => {
@@ -324,12 +309,16 @@ function NewInvoicePage() {
 			!issueDate ||
 			!dueDate
 		) {
-			alert("Please fill in all required fields");
+			alert(
+				selectedClientId
+					? "Enter an invoice number, an issue date, and a due date."
+					: "Select a client first.",
+			);
 			return;
 		}
 
 		if (lineItems.some((item) => !item.description || item.rate <= 0)) {
-			alert("Please complete all line items");
+			alert("Give every line item a description and a rate above zero.");
 			return;
 		}
 
@@ -372,7 +361,7 @@ function NewInvoicePage() {
 			navigate({ to: "/invoices/$id", params: { id: invoiceId } });
 		} catch (error) {
 			console.error("Error creating invoice:", error);
-			alert("Failed to create invoice. Please try again.");
+			alert("Couldn't create the invoice. Please try again.");
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -419,23 +408,15 @@ function NewInvoicePage() {
 
 	if (!user || !currentUser) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
-				<p>Loading...</p>
+			<div className="flex items-center justify-center min-h-[60vh]">
+				<Spinner className="h-8 w-8 text-muted-foreground" />
 			</div>
 		);
 	}
 
 	return (
 		<InvoiceFormPage
-			title="Create new invoice"
-			backLink={
-				<Link to="/invoices">
-					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4" />
-						Back to Invoices
-					</Button>
-				</Link>
-			}
+			title="New invoice"
 			actions={
 				<InvoiceFormActions
 					placement="header"
@@ -523,11 +504,11 @@ function NewInvoicePage() {
 			>
 				<DialogContent aria-describedby={undefined}>
 					<DialogHeader>
-						<DialogTitle>Create New Client</DialogTitle>
+						<DialogTitle>Add client</DialogTitle>
 					</DialogHeader>
 					<div className="space-y-4 py-4">
 						<div className="space-y-2">
-							<Label htmlFor="newClientName">Client Name *</Label>
+							<Label htmlFor="newClientName">Name *</Label>
 							<Input
 								id="newClientName"
 								placeholder="Acme Corporation"
@@ -557,7 +538,7 @@ function NewInvoicePage() {
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="newClientBuildingName">Building</Label>
+								<Label htmlFor="newClientBuildingName">Building name</Label>
 								<Input
 									id="newClientBuildingName"
 									placeholder="Sunrise Plaza"
@@ -567,7 +548,7 @@ function NewInvoicePage() {
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="newClientUnitNumber">Unit</Label>
+								<Label htmlFor="newClientUnitNumber">Unit number</Label>
 								<Input
 									id="newClientUnitNumber"
 									placeholder="#04-01"
@@ -588,7 +569,7 @@ function NewInvoicePage() {
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="newClientContactPerson">
-								Contact Person (Optional)
+								Contact person
 							</Label>
 							<Input
 								id="newClientContactPerson"
@@ -610,9 +591,9 @@ function NewInvoicePage() {
 						<Button
 							type="button"
 							onClick={handleCreateClient}
-							disabled={isCreatingClient || !newClientName || !newClientEmail}
+							disabled={isCreatingClient || !newClientName}
 						>
-							{isCreatingClient ? "Creating..." : "Create Client"}
+							{isCreatingClient ? "Adding…" : "Add client"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

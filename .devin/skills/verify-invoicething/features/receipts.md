@@ -4,7 +4,7 @@ Receipts let a user add a reimbursable expense to an invoice, with a photo, and 
 
 ## Sub-features
 
-- `receipt-quick` adds an expense from a phone.
+- `receipt-quick` adds an expense from a phone, or from search on any device.
 - `receipt-validation` refuses an expense without an amount.
 - `receipt-editor` attaches a receipt while editing an invoice.
 
@@ -12,6 +12,7 @@ Receipts let a user add a reimbursable expense to an invoice, with a photo, and 
 
 - On a phone, choose `Upload receipt` in the bottom bar.
 - On a phone, choose `Receipt` under an invoice in the list, or on the invoice page.
+- On any device, open search in the top bar, then choose `Upload receipt`.
 - On any device, choose `Add expense` in the invoice form.
 
 ## Driving it with control.mjs
@@ -30,7 +31,7 @@ await sheet.getByRole("combobox", { name: "Invoice" }).click();
 await page.getByRole("option", { name: /INV-1007/ }).click();
 await sheet.getByLabel("Description").fill("Crew meal");
 await sheet.getByRole("button", { name: "Save expense" }).click();
-await expect(page.getByText("Missing details", { exact: true })).toBeVisible();
+await expect(page.getByText("Enter a description and an amount", { exact: true })).toBeVisible();
 const photo = await page.screenshot();
 await sheet.locator("#quick-receipt-gallery").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: photo });
 await expect(sheet.getByText("Receipt attached")).toBeVisible();
@@ -55,15 +56,15 @@ JS
 ```bash
 $V drive receipts/editor <<'JS'
 await goto("/invoices", "Invoices");
-await page.getByRole("row", { name: /INV-1004/ }).getByRole("button", { name: "Open menu" }).click();
+await page.getByRole("row", { name: /INV-1004/ }).getByRole("button", { name: /^Actions for/ }).click();
 await page.getByRole("menuitem", { name: "Edit invoice" }).click();
 await page.getByRole("button", { name: "Add expense" }).click();
-await page.getByPlaceholder("Travel expenses, materials, etc.").fill("Parking");
+await page.getByPlaceholder("Travel or materials").fill("Parking");
 await page.getByRole("spinbutton", { name: "Amount" }).fill("45");
 await page.locator('input[id^="claim-image-"]').setInputFiles({ name: "parking.png", mimeType: "image/png", buffer: await page.screenshot() });
 await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
 await shot("form");
-await page.getByRole("button", { name: "Update invoice" }).click();
+await page.getByRole("button", { name: "Save changes" }).click();
 await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 await expect(page.getByRole("main")).toContainText("$1,545.00");
 expect((await db("claims"))[0].imageStorageId).toBeTruthy();

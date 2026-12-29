@@ -33,8 +33,8 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 
 			if (!file.type.startsWith("image/") && !isHeic) {
 				toast({
-					title: "Invalid file",
-					description: "Please upload an image file.",
+					title: "That file isn't an image",
+					description: "Choose a JPEG, PNG, or HEIC file.",
 					variant: "destructive",
 				});
 				return null;
@@ -42,8 +42,8 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 
 			if (file.size > maxOriginalBytes) {
 				toast({
-					title: "File too large",
-					description: `Images must be ${Math.round(maxOriginalBytes / (1024 * 1024))}MB or smaller.`,
+					title: "That image is too large",
+					description: `Choose one under ${Math.round(maxOriginalBytes / (1024 * 1024))} MB.`,
 					variant: "destructive",
 				});
 				return null;
@@ -58,15 +58,10 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 							preserveTransparency,
 						});
 					} catch (error) {
-						const message =
-							error instanceof Error
-								? error.message
-								: typeof error === "string"
-									? error
-									: "Failed to process image.";
+						console.error("Error preparing image:", error);
 						toast({
-							title: "Upload failed",
-							description: message,
+							title: "Couldn't read that image",
+							description: "Try saving it as a JPEG or PNG first.",
 							variant: "destructive",
 						});
 						return null;
@@ -74,8 +69,8 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 
 					if (uploadFile.size > maxCompressedBytes) {
 						toast({
-							title: "File too large",
-							description: `Compressed image must be ${Math.round(maxCompressedBytes / (1024 * 1024))}MB or smaller.`,
+							title: "That image is too large",
+							description: `It is still over ${Math.round(maxCompressedBytes / (1024 * 1024))} MB after compression. Choose a smaller one.`,
 							variant: "destructive",
 						});
 						return null;
@@ -89,8 +84,8 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 			} catch (error) {
 				console.error("Error uploading image:", error);
 				toast({
-					title: "Upload failed",
-					description: "We couldn't upload that image. Please try again.",
+					title: "Couldn't upload the image",
+					description: "Please try again.",
 					variant: "destructive",
 				});
 				return null;

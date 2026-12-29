@@ -102,10 +102,6 @@ export function QuickReceiptSheet({
 		const storageId = await uploadReceipt(file);
 		if (storageId) {
 			setImageStorageId(storageId);
-			toast({
-				title: "Receipt uploaded",
-				description: "Image attached to this expense.",
-			});
 		}
 	};
 
@@ -113,7 +109,6 @@ export function QuickReceiptSheet({
 		if (!invoiceId) {
 			toast({
 				title: "Select an invoice",
-				description: "Choose which invoice this receipt belongs to.",
 				variant: "destructive",
 			});
 			return;
@@ -122,8 +117,7 @@ export function QuickReceiptSheet({
 		const parsedAmount = parseFloat(amount);
 		if (!description.trim() || !parsedAmount || parsedAmount <= 0) {
 			toast({
-				title: "Missing details",
-				description: "Enter a description and amount greater than zero.",
+				title: "Enter a description and an amount",
 				variant: "destructive",
 			});
 			return;
@@ -143,7 +137,6 @@ export function QuickReceiptSheet({
 			});
 			toast({
 				title: "Expense added",
-				description: "Receipt attached and invoice total updated.",
 			});
 			resetForm();
 			onOpenChange(false);
@@ -151,8 +144,8 @@ export function QuickReceiptSheet({
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to save",
-				description: "We couldn't add this expense. Please try again.",
+				title: "Couldn't add the expense",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -167,7 +160,7 @@ export function QuickReceiptSheet({
 			<SheetContent
 				side="bottom"
 				aria-describedby={undefined}
-				className="max-h-[92vh] overflow-y-auto px-5 pb-8 pt-6 sm:px-6"
+				className="max-h-[92vh] overflow-y-auto px-5 pb-8 pt-6 sm:px-6 md:mx-auto md:max-w-xl"
 			>
 				<SheetHeader className="text-left">
 					<SheetTitle>
@@ -183,13 +176,13 @@ export function QuickReceiptSheet({
 								id="quick-receipt-invoice"
 								className="w-full"
 							>
-								<SelectValue placeholder="Select invoice" />
+								<SelectValue placeholder="Select an invoice" />
 							</SelectTrigger>
 							<SelectContent>
 								{sortedInvoices.map((invoice) => (
 									<SelectItem key={invoice._id} value={invoice._id}>
 										<span className="font-number">#{invoice.invoiceNumber}</span>
-										{" — "}
+										{" · "}
 										{invoice.clientName}
 									</SelectItem>
 								))}
@@ -216,7 +209,7 @@ export function QuickReceiptSheet({
 						<Label htmlFor="quick-receipt-description">Description</Label>
 						<Input
 							id="quick-receipt-description"
-							placeholder="Travel, materials, meals…"
+							placeholder="Travel or materials"
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
 						/>

@@ -1,11 +1,10 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { RecordUnavailable } from "@/components/page";
-import { Button } from "@/components/ui/button";
 import {
 	InvoiceFormPage,
 	InvoiceEditorLayout,
@@ -21,10 +20,8 @@ import {
 	InvoiceEditorPreview,
 	buildInvoiceEditorPreviewData,
 } from "@/components/invoice-editor-preview";
-import { ArrowLeft } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@clerk/clerk-react";
-import { useToast } from "@/hooks/use-toast";
 import { useAppData } from "@/context/app-data-provider";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
@@ -37,7 +34,6 @@ function EditInvoicePage() {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
 	const { user } = useUser();
-	const { toast } = useToast();
 	const posthog = usePostHog();
 
 	const invoice = useQuery(api.invoices.get, {
@@ -210,10 +206,6 @@ function EditInvoicePage() {
 							: claim,
 					),
 				);
-				toast({
-					title: "Receipt uploaded",
-					description: "The receipt image has been attached.",
-				});
 			}
 		} finally {
 			setUploadingClaimIds((prev) => {
@@ -264,12 +256,16 @@ function EditInvoicePage() {
 			!issueDate ||
 			!dueDate
 		) {
-			alert("Please fill in all required fields");
+			alert(
+				selectedClientId
+					? "Enter an invoice number, an issue date, and a due date."
+					: "Select a client first.",
+			);
 			return
 		}
 
 		if (lineItems.some((item) => !item.description || item.rate <= 0)) {
-			alert("Please complete all line items");
+			alert("Give every line item a description and a rate above zero.");
 			return
 		}
 
@@ -311,7 +307,7 @@ function EditInvoicePage() {
 			navigate({ to: "/invoices/$id", params: { id } });
 		} catch (error) {
 			console.error("Error updating invoice:", error);
-			alert("Failed to update invoice. Please try again.");
+			alert("Couldn't save the invoice. Please try again.");
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -360,7 +356,7 @@ function EditInvoicePage() {
 
 	if (!user || !currentUser || !invoice) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
+			<div className="flex items-center justify-center min-h-[60vh]">
 				<Spinner className="h-8 w-8 text-muted-foreground" />
 			</div>
 		);
@@ -369,19 +365,11 @@ function EditInvoicePage() {
 	return (
 		<InvoiceFormPage
 			title="Edit invoice"
-			backLink={
-				<Link to="/invoices/$id" params={{ id }}>
-					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4" />
-						Back to Invoice
-					</Button>
-				</Link>
-			}
 			actions={
 				<InvoiceFormActions
 					placement="header"
 					onCancel={() => navigate({ to: "/invoices/$id", params: { id } })}
-					submitLabel="Update invoice"
+					submitLabel="Save changes"
 					isSubmitting={isSubmitting}
 				/>
 			}
@@ -426,7 +414,7 @@ function EditInvoicePage() {
 							onCancel={() =>
 								navigate({ to: "/invoices/$id", params: { id } })
 							}
-							submitLabel="Update invoice"
+							submitLabel="Save changes"
 							isSubmitting={isSubmitting}
 						/>
 					</>

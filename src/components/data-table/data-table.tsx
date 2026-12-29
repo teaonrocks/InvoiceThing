@@ -48,7 +48,7 @@ export function DataTable<TData extends { _id: string }, TValue>({
 	columns,
 	data,
 	filterKey,
-	filterPlaceholder = "Filter...",
+	filterPlaceholder = "Filter",
 	enableRowSelection = false,
 	onSelectionChange,
 	renderToolbar,
@@ -198,21 +198,11 @@ export function DataTable<TData extends { _id: string }, TValue>({
 					</TableBody>
 				</Table>
 			</div>
-			<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-				{enableRowSelection ? (
-					<div className="text-sm text-muted-foreground">
-						{table.getFilteredSelectedRowModel().rows.length} of{" "}
-						{table.getFilteredRowModel().rows.length} row(s) selected.
-					</div>
-				) : (
-					<div className="text-sm text-muted-foreground">
-						{table.getFilteredRowModel().rows.length} total row(s).
-					</div>
-				)}
-				<div className="flex items-center gap-3">
+			{table.getPageCount() > 1 ? (
+				<div className="flex items-center justify-end gap-3">
 					<span className="font-number text-sm text-muted-foreground">
 						Page {table.getState().pagination.pageIndex + 1} of{" "}
-						{Math.max(1, table.getPageCount())}
+						{table.getPageCount()}
 					</span>
 					<div className="flex rounded-full bg-secondary">
 						<Button
@@ -235,7 +225,7 @@ export function DataTable<TData extends { _id: string }, TValue>({
 						</Button>
 					</div>
 				</div>
-			</div>
+			) : null}
 			{renderFooter ? renderFooter(table) : null}
 		</div>
 	);

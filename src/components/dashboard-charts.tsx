@@ -123,8 +123,8 @@ export function DashboardCharts({ invoices, isLoading }: DashboardChartsProps) {
 	}, [invoiceList]);
 
 	const revenueChartConfig = {
-		paid: { label: "Paid amount", color: PAID_COLOR },
-		unpaid: { label: "Outstanding", color: UNPAID_COLOR },
+		paid: { label: "Paid", color: PAID_COLOR },
+		unpaid: { label: "Unpaid", color: UNPAID_COLOR },
 	} satisfies ChartConfig;
 
 	const largestCount = Math.max(1, ...statusData.map((item) => item.count));
@@ -136,11 +136,11 @@ export function DashboardCharts({ invoices, isLoading }: DashboardChartsProps) {
 	return (
 		<div className="grid min-w-0 gap-10 lg:grid-cols-[2fr_1fr] lg:gap-8">
 			<Section
-				title="Revenue"
+				title="Invoiced by week"
 				action={
 					<div className="flex gap-4 text-sm text-muted-foreground">
 						<LegendItem color="bg-foreground" label="Paid" />
-						<LegendItem color="bg-(--chart-unpaid)" label="Outstanding" />
+						<LegendItem color="bg-(--chart-unpaid)" label="Unpaid" />
 					</div>
 				}
 			>
@@ -222,13 +222,13 @@ export function DashboardCharts({ invoices, isLoading }: DashboardChartsProps) {
 						</ChartContainer>
 					) : (
 						<div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-							Create an invoice to see revenue trends.
+							Invoices from the last 8 weeks will appear here.
 						</div>
 					)}
 				</div>
 			</Section>
 
-			<Section title="By status">
+			<Section title="Invoices by status">
 				<ul className="flex flex-col justify-center gap-5 rounded-3xl bg-card p-6 lg:h-[280px]">
 					{statusData.map((item) => (
 						<li key={item.status}>

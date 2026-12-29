@@ -13,10 +13,10 @@ The invoice list and invoice page let a user find an invoice, track its status, 
 
 ## How to get to it (user POV)
 
-- Choose `Invoices` in the sidebar, or in the bottom bar on a phone.
-- Choose a row to preview it, then `Open full invoice`.
+- Choose `Invoices` in the top bar, or in the bottom bar on a phone.
+- Choose a row to preview it, then `Open invoice`.
 - Change status, download, or delete from the row, its menu, or the invoice page.
-- Tick rows to use `Set status`, `Download`, and `Delete` above the table.
+- Tick rows to use `Set status`, `Download PDFs`, and `Delete` above the table.
 - Choose an invoice under `Recent invoices` on the dashboard.
 
 ## Driving it with control.mjs
@@ -28,14 +28,14 @@ Preconditions: the seed data is unchanged.
 ```bash
 $V drive invoice-management/preview <<'JS'
 await goto("/invoices", "Invoices");
-await page.getByRole("textbox", { name: "Filter by client..." }).fill("acme");
-await expect(page.getByText("0 of 3 row(s) selected.")).toBeVisible();
+await page.getByRole("textbox", { name: "Filter by client" }).fill("acme");
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCount(3);
 await page.getByRole("cell", { name: "#INV-1002" }).click();
 const dialog = page.getByRole("dialog", { name: /INV-1002/ });
 await expect(dialog).toContainText("Website copywriting");
 await expect(dialog).toContainText("SEO audit");
 await shot("preview");
-await dialog.getByRole("link", { name: "Open full invoice" }).click();
+await dialog.getByRole("link", { name: "Open invoice" }).click();
 await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
 JS
 ```
@@ -68,7 +68,7 @@ for (const number of ["INV-1003", "INV-1006"]) {
 }
 await page.getByRole("button", { name: "Set status" }).click();
 await page.getByRole("menuitem", { name: "Paid" }).click();
-await expect(page.getByText("Updated 2 invoice(s).", { exact: true })).toBeVisible();
+await expect(page.getByText("2 invoices marked as paid", { exact: true })).toBeVisible();
 expect((await db("invoices")).filter((i) => i.status === "overdue")).toHaveLength(0);
 JS
 ```
@@ -78,8 +78,8 @@ JS
 ```bash
 $V drive invoice-management/pdf <<'JS'
 await goto("/invoices", "Invoices");
-await page.getByRole("row", { name: /INV-1002/ }).getByRole("button", { name: "Open menu" }).click();
-await page.getByRole("menuitem", { name: "View details" }).click();
+await page.getByRole("row", { name: /INV-1002/ }).getByRole("button", { name: /^Actions for/ }).click();
+await page.getByRole("menuitem", { name: "Open invoice" }).click();
 const download = page.waitForEvent("download", { timeout: 60_000 });
 await page.getByRole("button", { name: "Download PDF" }).click();
 const file = await save(await download);
@@ -96,12 +96,12 @@ JS
 ```bash
 $V drive invoice-management/delete <<'JS'
 await goto("/invoices", "Invoices");
-await page.getByRole("row", { name: /INV-1007/ }).getByRole("button", { name: "Open menu" }).click();
-await page.getByRole("menuitem", { name: "View details" }).click();
+await page.getByRole("row", { name: /INV-1007/ }).getByRole("button", { name: /^Actions for/ }).click();
+await page.getByRole("menuitem", { name: "Open invoice" }).click();
 await page.getByRole("button", { name: "Delete" }).click();
 await page.getByRole("alertdialog", { name: "Delete invoice #INV-1007?" }).getByRole("button", { name: "Delete" }).click();
 await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
-await expect(page.getByText("0 of 6 row(s) selected.")).toBeVisible();
+await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCount(6);
 expect(await db("invoices")).toHaveLength(6);
 expect((await db("lineItems")).some((l) => l.description === "Consultation session")).toBe(false);
 JS

@@ -25,6 +25,8 @@ import { formatAddressParts } from "@/lib/utils";
 
 export const Route = createFileRoute("/clients/$id")({
 	component: ClientDetailPage,
+	// Start again for another client, or the form would keep this one's details
+	remountDeps: ({ params }) => params,
 });
 
 function ClientDetailPage() {
@@ -71,8 +73,7 @@ function ClientDetailPage() {
 
 		if (!name) {
 			toast({
-				title: "Error",
-				description: "Name is required",
+				title: "Enter a name",
 				variant: "destructive",
 			})
 			return
@@ -93,8 +94,7 @@ function ClientDetailPage() {
 			})
 
 			toast({
-				title: "Success",
-				description: "Client updated successfully",
+				title: "Client saved",
 			})
 
 			posthog.capture("client_updated", {
@@ -106,8 +106,8 @@ function ClientDetailPage() {
 		} catch (error) {
 			console.error("Error updating client:", error);
 			toast({
-				title: "Error",
-				description: "Failed to update client. Please try again.",
+				title: "Couldn't save the client",
+				description: "Please try again.",
 				variant: "destructive",
 			})
 		} finally {
@@ -124,16 +124,15 @@ function ClientDetailPage() {
 			posthog.capture("client_deleted");
 
 			toast({
-				title: "Success",
-				description: "Client deleted successfully",
+				title: `${client?.name ?? "Client"} deleted`,
 			})
 
 			navigate({ to: "/clients" });
 		} catch (error) {
 			console.error("Error deleting client:", error);
 			toast({
-				title: "Error",
-				description: "Failed to delete client. Please try again.",
+				title: "Couldn't delete the client",
+				description: "Please try again.",
 				variant: "destructive",
 			})
 			setIsDeleting(false);
@@ -147,7 +146,7 @@ function ClientDetailPage() {
 
 	if (!client) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
+			<div className="flex items-center justify-center min-h-[60vh]">
 				<Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
 			</div>
 		)
@@ -166,7 +165,7 @@ function ClientDetailPage() {
 				<Link to="/clients">
 					<Button variant="ghost" size="sm" className="-ml-3">
 						<ArrowLeft className="h-4 w-4" />
-						Back to Clients
+						Back to clients
 					</Button>
 				</Link>
 			</div>
@@ -204,7 +203,6 @@ function ClientDetailPage() {
 								id="name"
 								value={name}
 								onChange={(e) => setName(e.target.value)}
-								placeholder="Client name"
 								required
 							/>
 						</div>
@@ -260,7 +258,7 @@ function ClientDetailPage() {
 						</div>
 
 						<div className="space-y-2">
-							<Label htmlFor="contactPerson">Contact Person</Label>
+							<Label htmlFor="contactPerson">Contact person</Label>
 							<Input
 								id="contactPerson"
 								value={contactPerson}
@@ -294,19 +292,19 @@ function ClientDetailPage() {
 								{isSubmitting ? (
 									<>
 										<Loader2 className="h-4 w-4 animate-spin" />
-										Saving...
+										Saving…
 									</>
 								) : (
-									"Save Changes"
+									"Save changes"
 								)}
 							</Button>
 						</div>
 					</form>
 				) : (
 					<dl className="-my-4 divide-y">
-						<ClientField label="Email">
-							{client.email || "No email provided"}
-						</ClientField>
+						{client.email && (
+							<ClientField label="Email">{client.email}</ClientField>
+						)}
 						{formattedAddress && (
 							<ClientField label="Address">{formattedAddress}</ClientField>
 						)}
@@ -315,7 +313,7 @@ function ClientDetailPage() {
 								{client.contactPerson}
 							</ClientField>
 						)}
-						<ClientField label="Created">
+						<ClientField label="Added">
 							{new Date(client.createdAt).toLocaleDateString("en-US", {
 								year: "numeric",
 								month: "long",
@@ -330,10 +328,10 @@ function ClientDetailPage() {
 			<Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Delete Client</DialogTitle>
+						<DialogTitle>Delete {client.name}?</DialogTitle>
 						<DialogDescription>
-							Are you sure you want to delete <strong>{client.name}</strong>?
-							This action cannot be undone.
+							Their invoices are kept, but will no longer show the client's
+							details. You can't undo this.
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>
@@ -352,10 +350,10 @@ function ClientDetailPage() {
 							{isDeleting ? (
 								<>
 									<Loader2 className="h-4 w-4 animate-spin" />
-									Deleting...
+									Deleting…
 								</>
 							) : (
-								"Delete Client"
+								"Delete"
 							)}
 						</Button>
 					</DialogFooter>

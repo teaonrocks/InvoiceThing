@@ -336,9 +336,8 @@ export function DownloadInvoicePDF({
 			console.error("Failed to generate invoice PDF:", error);
 			posthog.captureException(error);
 			toast({
-				title: "Unable to download PDF",
-				description:
-					"We couldn't generate this invoice PDF. Please try again.",
+				title: "Couldn't download the PDF",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {

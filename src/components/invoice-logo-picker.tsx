@@ -7,7 +7,7 @@ import {
 } from "@/components/logo-background-dialog";
 import { findBackground, readPixels } from "@/lib/logo-background";
 import { InvoiceLogoImage } from "@/components/invoice-logo-image";
-import { ImageIcon, Upload, X } from "lucide-react";
+import { Upload, X } from "lucide-react";
 import { useState } from "react";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -51,7 +51,7 @@ export function InvoiceLogoPicker({
 			}
 			if (background === "mixed") {
 				setNotice(
-					"No plain background found to remove, so your logo was kept as is.",
+					"Your logo has no plain background to remove, so it stays as it is.",
 				);
 			}
 			onFileSelect(file);
@@ -72,13 +72,13 @@ export function InvoiceLogoPicker({
 		}
 
 		if (file.size > MAX_FILE_SIZE) {
-			setError("File size must be 5MB or smaller");
+			setError("That file is over 5 MB. Choose a smaller one.");
 			e.target.value = "";
 			return;
 		}
 
 		if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-			setError("File must be PNG, JPEG, or SVG");
+			setError("Choose a PNG, JPEG, or SVG file.");
 			e.target.value = "";
 			return;
 		}
@@ -127,12 +127,6 @@ export function InvoiceLogoPicker({
 				{messages}
 				<div className="flex items-center gap-4 rounded-2xl border border-input bg-background p-4">
 					<InvoiceLogoImage src={logoUrl} alt="Invoice logo" align="center" />
-					<div className="min-w-0 flex-1">
-						<div className="flex items-center gap-2">
-							<ImageIcon className="h-4 w-4 shrink-0 text-foreground" />
-							<span className="text-sm font-medium">Logo attached</span>
-						</div>
-					</div>
 				</div>
 				<div className="flex flex-wrap gap-2">
 					<label
@@ -182,7 +176,7 @@ export function InvoiceLogoPicker({
 			>
 				<Upload className="h-5 w-5 text-foreground" />
 				<span className="text-sm font-medium">Upload logo</span>
-				<span className="text-xs text-muted-foreground">PNG, JPG, or SVG recommended</span>
+				<span className="text-xs text-muted-foreground">PNG, JPEG, or SVG, up to 5 MB</span>
 				<input
 					id={`${idPrefix}-file`}
 					type="file"
