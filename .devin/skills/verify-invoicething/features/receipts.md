@@ -8,6 +8,7 @@ Receipts let a user add a reimbursable expense to an invoice, with a photo, and 
 - `receipt-validation` refuses an expense without an amount.
 - `receipt-editor` attaches a receipt while editing an invoice.
 - `receipt-slow` holds back saving while a receipt uploads, and offers another try if it fails.
+- `receipt-unsaved` deletes receipts that are replaced, removed, or left unsaved, and keeps saved ones.
 
 ## How to get to it (user POV)
 
@@ -208,7 +209,108 @@ expect(claim.imageStorageId).toBeTruthy();
 JS
 ```
 
+- **Leave receipts unsaved.** On a new invoice, a replaced receipt, a removed one, and the one attached when the form is discarded are all deleted. So is the one in a closed `Upload receipt` form.
+
+```bash
+$V drive receipts/unsaved <<'JS'
+const files = async () => (await db("files")).map((f) => f.storageId);
+const stored = async () => (await db("_storage")).length;
+const before = await stored();
+const attach = async (input) => page.locator(input).setInputFiles({ name: "taxi.png", mimeType: "image/png", buffer: await page.screenshot() });
+const attached = page.getByText("Receipt attached", { exact: true });
+await goto("/invoices/new", "New invoice");
+await page.getByRole("button", { name: "Add expense" }).click();
+await attach('input[id^="claim-image-"]');
+await expect(attached).toBeVisible();
+const [first] = await files();
+await attach('input[id^="claim-image-"]');
+await expect.poll(async () => { const now = await files(); return now.length === 1 && now[0] !== first; }).toBe(true);
+await page.getByRole("button", { name: "Remove receipt" }).click();
+await expect.poll(files).toEqual([]);
+await attach('input[id^="claim-image-"]');
+await expect(attached).toBeVisible();
+expect(await files()).toHaveLength(1);
+await shot("attached");
+await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
+await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+await expect.poll(files).toEqual([]);
+await page.setViewportSize({ width: 390, height: 844 });
+await page.getByRole("button", { name: "Upload receipt" }).click();
+await attach("#quick-receipt-gallery");
+await expect(attached).toBeVisible();
+expect(await files()).toHaveLength(1);
+await page.keyboard.press("Escape");
+await expect.poll(files).toEqual([]);
+expect(await stored()).toBe(before);
+JS
+```
+
+- **Replace a saved receipt, then leave.** The saved receipt of `INV-1004` is kept and the unsaved replacement is deleted. Leaving while a save is still being sent keeps its receipt.
+
+```bash
+$V drive receipts/keep-saved <<'JS'
+// Hold saves until the journey sends them on, along with anything sent after
+const queue = [];
+let holding = false;
+await page.routeWebSocket(/\/sync/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		if (JSON.parse(String(message)).udfPath === "invoices:update" && holding) queue.push(() => {});
+		if (queue.length) queue.push(() => server.send(message));
+		else server.send(message);
+	});
+});
+const files = async () => (await db("files")).map((f) => f.storageId);
+const attach = async () => page.locator('input[id^="claim-image-"]').setInputFiles({ name: "parking.png", mimeType: "image/png", buffer: await page.screenshot() });
+const attached = page.getByText("Receipt attached", { exact: true });
+const leave = async () => {
+	await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
+	await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+};
+const invoice = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1004");
+await goto(`/invoices/${invoice._id}/edit`, "Edit invoice");
+await page.getByRole("button", { name: "Add expense" }).click();
+await page.getByPlaceholder("Travel or materials").fill("Parking");
+await page.getByRole("spinbutton", { name: "Amount" }).fill("45");
+await attach();
+await expect(attached).toBeVisible();
+await page.getByRole("button", { name: "Save changes" }).click();
+await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+const [saved] = await files();
+await page.getByRole("link", { name: "Edit" }).click();
+await expect(attached).toBeVisible();
+await attach();
+await expect.poll(async () => (await files()).length).toBe(2);
+await expect(attached).toBeVisible();
+await leave();
+await expect.poll(files).toEqual([saved]);
+expect((await db("claims"))[0].imageStorageId).toBe(saved);
+await page.getByRole("link", { name: "Edit" }).click();
+await expect(attached).toBeVisible();
+await attach();
+await expect.poll(async () => (await files()).length).toBe(2);
+await expect(attached).toBeVisible();
+const replacement = (await files()).find((id) => id !== saved);
+holding = true;
+await page.getByRole("button", { name: "Save changes" }).click();
+await expect.poll(() => queue.length).toBeGreaterThan(0);
+await page.getByRole("link", { name: "Invoices", exact: true }).click();
+await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
+await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+await shot("left-while-saving");
+const send = queue.splice(0);
+holding = false;
+send.forEach((next) => next());
+await expect.poll(files).toEqual([replacement]);
+expect((await db("claims"))[0].imageStorageId).toBe(replacement);
+JS
+```
+
 ## Gotchas
+
+- A receipt left by closing the browser is deleted three days later, so its file is still there straight after.
 
 - The bottom bar and its receipt button exist only below 768 px.
 - File inputs are hidden behind styled labels. Set files on the input, do not click it.

@@ -16,6 +16,9 @@ export default defineSchema({
 	files: defineTable({
 		userId: v.id("users"),
 		storageId: v.id("_storage"),
+		// When to delete the file if nothing has saved it. Not set once it is
+		// known to be saved, or on files uploaded before this was recorded.
+		keepUntil: v.optional(v.number()),
 	}).index("by_storage_id", ["storageId"]),
 
 	// Clients table
