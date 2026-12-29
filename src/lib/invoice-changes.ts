@@ -3,6 +3,7 @@ import type {
 	InvoiceFormClaim,
 	InvoiceFormLineItem,
 } from "@/components/invoice-form-ui";
+import { parseQuantity } from "./invoice-quantity";
 
 export type InvoiceFormValues = {
 	clientId: string;
@@ -29,7 +30,11 @@ function visibleValues(form: InvoiceFormValues) {
 		toDay(form.issueDate),
 		toDay(form.dueDate),
 		form.notes,
-		form.lineItems.map((item) => [item.description, item.quantity, item.rate]),
+		form.lineItems.map((item) => [
+			item.description,
+			item.quantity && parseQuantity(item.quantity),
+			item.rate,
+		]),
 		form.claims.map((claim) => [
 			claim.description,
 			claim.amount,

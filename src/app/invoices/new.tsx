@@ -37,6 +37,12 @@ import { useAppData } from "@/context/app-data-provider";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
+import {
+	getLineItemsSubtotal,
+	isValidQuantity,
+	MIN_QUANTITY,
+	parseQuantity,
+} from "@/lib/invoice-quantity";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
@@ -90,7 +96,7 @@ function NewInvoicePage() {
 		{
 			id: "1",
 			description: calendarInvoice?.description ?? "",
-			quantity: calendarInvoice?.quantity ?? 1,
+			quantity: String(calendarInvoice?.quantity ?? 1),
 			rate: 0,
 		},
 	]);
@@ -241,7 +247,7 @@ function NewInvoicePage() {
 			{
 				id: Date.now().toString(),
 				description: "",
-				quantity: 1,
+				quantity: "1",
 				rate: 0,
 			},
 		]);
@@ -345,7 +351,7 @@ function NewInvoicePage() {
 	};
 
 	const calculateSubtotal = () => {
-		return lineItems.reduce((sum, item) => sum + item.quantity * item.rate, 0);
+		return getLineItemsSubtotal(lineItems);
 	};
 
 	const calculateClaimsTotal = () => {
@@ -380,6 +386,11 @@ function NewInvoicePage() {
 			return;
 		}
 
+		if (lineItems.some((item) => !isValidQuantity(item.quantity))) {
+			alert(`Give every line item a quantity of at least ${MIN_QUANTITY}.`);
+			return;
+		}
+
 		setIsSubmitting(true);
 
 		try {
@@ -394,7 +405,7 @@ function NewInvoicePage() {
 				taxRate: settings?.taxRate ?? 0,
 				lineItems: lineItems.map((item) => ({
 					description: item.description,
-					quantity: item.quantity,
+					quantity: parseQuantity(item.quantity),
 					unitPrice: item.rate,
 				})),
 				claims:

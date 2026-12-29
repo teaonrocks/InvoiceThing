@@ -9,7 +9,7 @@ const original: InvoiceFormValues = {
 	issueDate: new Date(2026, 0, 5, 14, 30),
 	dueDate: new Date(2026, 1, 4, 14, 30),
 	notes: "",
-	lineItems: [{ id: "1", description: "Design", quantity: 2, rate: 150 }],
+	lineItems: [{ id: "1", description: "Design", quantity: "2", rate: 150 }],
 	claims: [
 		{ id: "1", description: "Taxi", amount: 24.5, date: new Date(2026, 0, 3) },
 	],
@@ -20,6 +20,7 @@ const [claim] = original.claims;
 test.each<[string, Partial<InvoiceFormValues>]>([
 	["the same values", {}],
 	["the same day at another time", { issueDate: new Date(2026, 0, 5) }],
+	["the same quantity typed differently", { lineItems: [{ ...item, quantity: "2.0" }] }],
 	["a row that was removed and added again", { lineItems: [{ ...item, id: "2" }] }],
 ])("ignores %s", (_, changes) => {
 	expect(hasInvoiceChanges({ ...original, ...changes }, original)).toBe(false);
@@ -32,7 +33,8 @@ test.each<[string, Partial<InvoiceFormValues>]>([
 	["due date", { dueDate: undefined }],
 	["notes", { notes: "Thanks" }],
 	["line item description", { lineItems: [{ ...item, description: "Print" }] }],
-	["line item quantity", { lineItems: [{ ...item, quantity: 3 }] }],
+	["line item quantity", { lineItems: [{ ...item, quantity: "3" }] }],
+	["cleared line item quantity", { lineItems: [{ ...item, quantity: "" }] }],
 	["line item rate", { lineItems: [{ ...item, rate: 151 }] }],
 	["added line item", { lineItems: [item, { ...item, id: "2" }] }],
 	["expense description", { claims: [{ ...claim, description: "Train" }] }],

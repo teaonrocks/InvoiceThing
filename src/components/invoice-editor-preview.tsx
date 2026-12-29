@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import { formatAddressParts } from "@/lib/utils";
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import { parseQuantity } from "@/lib/invoice-quantity";
 import { applyInvoiceTotalRounding } from "@/lib/invoice-rounding";
 import type { InvoiceBranding } from "@/lib/invoice-branding";
 import {
@@ -168,11 +169,12 @@ export function buildInvoiceEditorPreviewData({
 		client,
 		lineItems: lineItems.map((item) => {
 			const description = item.description.trim();
+			const quantity = parseQuantity(item.quantity);
 			return {
 				description: description || "Item description",
-				quantity: item.quantity,
+				quantity,
 				unitPrice: item.rate,
-				total: item.quantity * item.rate,
+				total: quantity * item.rate,
 				isPlaceholder: !description,
 			};
 		}),

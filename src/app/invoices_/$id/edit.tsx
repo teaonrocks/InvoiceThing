@@ -26,6 +26,12 @@ import { useAppData } from "@/context/app-data-provider";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
+import {
+	getLineItemsSubtotal,
+	isValidQuantity,
+	MIN_QUANTITY,
+	parseQuantity,
+} from "@/lib/invoice-quantity";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
@@ -61,7 +67,7 @@ function EditInvoicePage() {
 	const [dueDate, setDueDate] = useState<Date | undefined>();
 	const [notes, setNotes] = useState("");
 	const [lineItems, setLineItems] = useState<InvoiceFormLineItem[]>([
-		{ id: "1", description: "", quantity: 1, rate: 0 },
+		{ id: "1", description: "", quantity: "1", rate: 0 },
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -109,7 +115,7 @@ function EditInvoicePage() {
 						? invoice.lineItems.map((item, index) => ({
 								id: item._id || `item-${index}`,
 								description: item.description,
-								quantity: item.quantity,
+								quantity: String(item.quantity),
 								rate: item.unitPrice,
 							}))
 						: lineItems,
@@ -139,7 +145,7 @@ function EditInvoicePage() {
 			{
 				id: Date.now().toString(),
 				description: "",
-				quantity: 1,
+				quantity: "1",
 				rate: 0,
 			},
 		])
@@ -185,7 +191,7 @@ function EditInvoicePage() {
 	);
 
 	const calculateSubtotal = () => {
-		return lineItems.reduce((sum, item) => sum + item.quantity * item.rate, 0);
+		return getLineItemsSubtotal(lineItems);
 	}
 
 	const addClaim = () => {
@@ -296,6 +302,11 @@ function EditInvoicePage() {
 			return
 		}
 
+		if (lineItems.some((item) => !isValidQuantity(item.quantity))) {
+			alert(`Give every line item a quantity of at least ${MIN_QUANTITY}.`);
+			return
+		}
+
 		setIsSubmitting(true);
 
 		try {
@@ -310,7 +321,7 @@ function EditInvoicePage() {
 				taxRate: getTaxRate(),
 				lineItems: lineItems.map((item) => ({
 					description: item.description,
-					quantity: item.quantity,
+					quantity: parseQuantity(item.quantity),
 					unitPrice: item.rate,
 				})),
 				claims:
