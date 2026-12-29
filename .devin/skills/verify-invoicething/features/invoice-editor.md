@@ -10,6 +10,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 - `invoice-saved-items` suggests line items used before for the same client.
 - `invoice-validation` refuses an incomplete invoice.
 - `invoice-due-date` follows the issue date until the user chooses a due date.
+- `invoice-quantity` accepts a blank or decimal quantity while typing, and refuses to save it blank or zero.
 - `invoice-edit` changes a saved invoice and its total.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
 - `invoice-phone-focus` keeps the focused field above the bottom bar on a phone.
@@ -237,6 +238,71 @@ await page.getByRole("button", { name: "Save changes" }).click();
 await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 await expect(page.getByRole("main")).toContainText("$750.00");
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1007").total).toBe(750);
+JS
+```
+
+- **Type a decimal quantity.** On a new invoice, then on `INV-1007`, clear `Qty` with the keyboard and type `0.5`. A blank quantity counts as nothing and cannot be saved.
+
+```bash
+$V drive invoice-editor/quantity <<'JS'
+const qty = page.getByLabel("Qty");
+const preview = page.getByLabel("Invoice preview");
+const clear = async () => {
+	await qty.click();
+	await page.keyboard.press("Control+a");
+	await page.keyboard.press("Backspace");
+	await expect(qty).toHaveValue("");
+};
+const retype = async (button) => {
+	await clear();
+	await expect(preview).toContainText("$0.00");
+	await shot(`${button}-blank`);
+	for (const invalid of ["", "0"]) {
+		await clear();
+		await page.keyboard.type(invalid);
+		await page.getByRole("button", { name: button }).click();
+		expect(await qty.evaluate((input) => input.validity.valid)).toBe(false);
+		await expect(page.getByRole("button", { name: button })).toBeEnabled();
+	}
+	await clear();
+	await page.keyboard.type("0.5");
+	await expect(qty).toHaveValue("0.5");
+};
+const saved = async (number) => {
+	const invoice = (await db("invoices")).find((i) => i.invoiceNumber === number);
+	const items = invoice && (await db("lineItems")).filter((l) => l.invoiceId === invoice._id);
+	return { invoice, items };
+};
+await goto("/invoices/new", "New invoice");
+await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByRole("option", { name: /Acme Studio/ }).click();
+await page.getByPlaceholder("Service or product description").fill("Half a day");
+await page.getByLabel("Rate").fill("150");
+await retype("Create invoice");
+expect((await saved("INV-1008")).invoice).toBeUndefined();
+await expect(preview).toContainText("$75.00");
+await shot("create");
+await page.getByRole("button", { name: "Create invoice" }).click();
+await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+await expect(page.getByRole("main")).toContainText("$75.00");
+const created = await saved("INV-1008");
+expect(created.invoice).toMatchObject({ subtotal: 75, total: 75 });
+expect(created.items).toMatchObject([{ quantity: 0.5, total: 75 }]);
+await goto("/invoices", "Invoices");
+await page.getByRole("row", { name: /INV-1007/ }).getByRole("button", { name: /^Actions for/ }).click();
+await page.getByRole("menuitem", { name: "Edit invoice" }).click();
+await expect(qty).toHaveValue("2");
+await retype("Save changes");
+expect((await saved("INV-1007")).invoice.total).toBe(500);
+await expect(preview).toContainText("$125.00");
+await shot("edit");
+await page.getByRole("button", { name: "Save changes" }).click();
+await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+await expect(page.getByRole("main")).toContainText("$125.00");
+const edited = await saved("INV-1007");
+expect(edited.invoice).toMatchObject({ subtotal: 125, total: 125 });
+expect(edited.items).toMatchObject([{ quantity: 0.5, total: 125 }]);
 JS
 ```
 

@@ -38,6 +38,7 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import { MIN_QUANTITY, parseQuantity } from "@/lib/invoice-quantity";
 
 export { formatInvoiceCurrency };
 
@@ -132,7 +133,7 @@ export function InvoiceEditorLayout({
 export type InvoiceFormLineItem = {
 	id: string;
 	description: string;
-	quantity: number;
+	quantity: string;
 	rate: number;
 };
 
@@ -408,16 +409,12 @@ export function InvoiceLineItemsEditor({
 							<Input
 								id={`qty-${item.id}`}
 								type="number"
-								min="0.01"
+								min={MIN_QUANTITY}
 								step="any"
 								className="font-number"
 								value={item.quantity}
 								onChange={(e) =>
-									onUpdate(
-										item.id,
-										"quantity",
-										parseFloat(e.target.value) || 1,
-									)
+									onUpdate(item.id, "quantity", e.target.value)
 								}
 								required
 							/>
@@ -441,7 +438,9 @@ export function InvoiceLineItemsEditor({
 						<div className="space-y-2">
 							<Label>Amount</Label>
 							<div className="font-number flex h-10 items-center font-medium tabular-nums">
-								{formatInvoiceCurrency(item.quantity * item.rate)}
+								{formatInvoiceCurrency(
+									parseQuantity(item.quantity) * item.rate,
+								)}
 							</div>
 						</div>
 					</div>
