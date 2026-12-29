@@ -94,7 +94,7 @@ await shot("editing");
 await input("Contact person").press("Enter");
 await expect(detail("Contact person")).toContainText("Riley Chen");
 await detail("Email").click();
-await input("Email").fill("not an email");
+await input("Email").fill("riley@bad_domain");
 await input("Email").press("Enter");
 await expect(page.getByRole("alert")).toHaveText("Enter a valid email address");
 await shot("invalid");
@@ -125,7 +125,7 @@ await page.routeWebSocket(/\/sync$/, (socket) => {
 	const server = socket.connectToServer();
 	socket.onMessage((message) => {
 		const request = JSON.parse(message);
-		if (request.type === "Mutation" && request.udfPath === "clients:update") {
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") {
 			socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] }));
 		} else {
 			server.send(message);
@@ -141,6 +141,129 @@ await expect(page.getByText("Couldn't save the client", { exact: true })).toBeVi
 await expect(page.getByRole("heading", { name: "Acme Studio", exact: true, level: 1 })).toBeVisible();
 await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue("Acme Studios");
 expect((await db("clients")).map((c) => c.name).sort()).toEqual(["Acme Studio", "Northwind Design Co."]);
+JS
+```
+
+- **Two tabs.** One tab stops hearing from the server, and another changes the email. The first then changes the name. Both changes are kept.
+
+```bash
+$V drive clients/two-tabs <<'JS'
+let isStale = false;
+const stale = await context.newPage();
+await stale.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	server.onMessage((message) => {
+		if (!isStale) socket.send(message);
+	});
+});
+const edit = async (tab, name, value) => {
+	await tab.getByRole("button", { name: new RegExp(`^Edit ${name}`) }).click();
+	await tab.getByRole("textbox", { name, exact: true }).fill(value);
+	await tab.keyboard.press("Enter");
+};
+const acme = async () => (await db("clients")).find((c) => c.name.startsWith("Acme"));
+await goto("/clients", "Clients");
+await page.getByRole("link", { name: "Acme Studio" }).click();
+await expect(page.getByRole("button", { name: /^Edit Email/ })).toBeVisible();
+await stale.goto(page.url());
+await expect(stale.getByRole("button", { name: /^Edit Email/ })).toContainText("accounts@acme.example");
+isStale = true;
+await edit(page, "Email", "new@acme.example");
+await expect.poll(async () => (await acme()).email).toBe("new@acme.example");
+await expect(stale.getByRole("button", { name: /^Edit Email/ })).toContainText("accounts@acme.example");
+await edit(stale, "Name", "Acme Studios");
+await expect.poll(async () => (await acme()).name).toBe("Acme Studios");
+expect(await acme()).toMatchObject({ email: "new@acme.example", contactPerson: "Jordan Lee", streetName: "88 Creative Lane", postalCode: "10013" });
+await stale.close();
+JS
+```
+
+- **A save that fails after leaving.** The test refuses the first save. The list shows the old contact and offers `Try again`, which saves what was typed.
+
+```bash
+$V drive clients/leave-refused <<'JS'
+let refused = 0;
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails" && refused++ === 0) {
+			setTimeout(() => socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] })), 1500);
+		} else {
+			server.send(message);
+		}
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("link", { name: "Acme Studio" }).click();
+await page.getByRole("button", { name: /^Edit Contact person/ }).click();
+await page.getByRole("textbox", { name: "Contact person" }).fill("Riley Chen");
+await page.getByRole("link", { name: "Back to clients" }).click();
+await expect(page.getByRole("heading", { name: "Clients", level: 1 })).toBeVisible();
+await expect(page.getByText("Couldn't save Acme Studio", { exact: true })).toBeVisible();
+await expect(page.getByText("Jordan Lee")).toBeVisible();
+await shot("refused");
+await page.getByRole("button", { name: "Try again" }).click();
+await expect(page.getByText("Client saved", { exact: true })).toBeVisible();
+await expect(page.getByText("Riley Chen")).toBeVisible();
+expect((await db("clients")).find((c) => c.name === "Acme Studio").contactPerson).toBe("Riley Chen");
+JS
+```
+
+- **A slow save in the side panel.** The test holds the save back. The fields are locked until it finishes, so nothing typed can be lost.
+
+```bash
+$V drive clients/slow-panel-save <<'JS'
+let release;
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (request.type === "Mutation" && request.udfPath === "clients:updateDetails") release = () => server.send(message);
+		else server.send(message);
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("button", { name: "Actions for Acme Studio" }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+const panel = page.getByRole("dialog");
+await panel.getByLabel("Contact person").fill("Riley Chen");
+await panel.getByRole("button", { name: "Save changes" }).click();
+await expect(panel.getByRole("button", { name: "Saving…" })).toBeVisible();
+await expect(panel.getByLabel("Email")).toBeDisabled();
+await expect(panel.getByLabel("Postal code")).toBeDisabled();
+await page.keyboard.press("Escape");
+await expect(panel).toBeVisible();
+await shot("saving");
+release();
+await expect(panel).toBeHidden();
+expect((await db("clients")).find((c) => c.name === "Acme Studio").contactPerson).toBe("Riley Chen");
+JS
+```
+
+- **Deleted while being edited.** Acme is deleted in another tab while its side panel has unsaved changes. The panel closes, and Northwind's then shows only Northwind's details.
+
+```bash
+$V drive clients/deleted-while-editing <<'JS'
+await goto("/clients", "Clients");
+await page.getByRole("button", { name: "Actions for Acme Studio" }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+const panel = page.getByRole("dialog");
+await panel.getByLabel("Contact person").fill("Riley Chen");
+await panel.getByLabel("Email").fill("riley@acme.example");
+const other = await context.newPage();
+await other.goto(page.url());
+await other.getByRole("button", { name: "Actions for Acme Studio" }).click();
+await other.getByRole("menuitem", { name: "Delete" }).click();
+await other.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+await expect(other.getByText("Acme Studio deleted", { exact: true })).toBeVisible();
+await other.close();
+await expect(panel).toBeHidden();
+await page.getByRole("button", { name: "Actions for Northwind Design Co." }).click();
+await page.getByRole("menuitem", { name: "Edit client" }).click();
+await expect(panel.getByLabel("Name *")).toHaveValue("Northwind Design Co.");
+await expect(panel.getByLabel("Contact person")).toHaveValue("Alex Morgan");
+await expect(panel.getByLabel("Email")).toHaveValue("billing@northwind.example");
 JS
 ```
 

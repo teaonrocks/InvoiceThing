@@ -14,7 +14,6 @@ import { Button } from "@/components/ui/button";
 import { useSaveClient } from "@/hooks/use-save-client";
 import {
 	getClientValues,
-	getFieldError,
 	hasClientChanges,
 	type ClientField,
 	type ClientValues,
@@ -39,6 +38,17 @@ export function hasDraftChanges(client: Doc<"clients">, drafts: ClientDrafts) {
 }
 
 const detailId = (detail: Detail) => `client-detail-${detail}`;
+const inputIdOf = (detail: Detail) => `${detailId(detail)}-input`;
+
+function getError(detail: Detail, draft: Partial<ClientValues>) {
+	if (detail === "name" && !draft.name?.trim()) return "Enter a name";
+	if (detail !== "email") return undefined;
+	// The browser's own check, so the side panel accepts the same addresses
+	const input = document.getElementById(inputIdOf(detail));
+	return input instanceof HTMLInputElement && input.validity.typeMismatch
+		? "Enter a valid email address"
+		: undefined;
+}
 
 export function ClientDetails({
 	client,
@@ -84,13 +94,11 @@ export function ClientDetails({
 			close(detail);
 			return;
 		}
-		if (detail !== "address") {
-			const error = getFieldError(detail, draft[detail] ?? "");
-			if (error) {
-				returnFocusTo.current = null;
-				setErrors((current) => ({ ...current, [detail]: error }));
-				return;
-			}
+		const error = getError(detail, draft);
+		if (error) {
+			returnFocusTo.current = null;
+			setErrors((current) => ({ ...current, [detail]: error }));
+			return;
 		}
 		close(detail);
 		if (!(await saveClient(client, draft))) {
@@ -121,7 +129,7 @@ export function ClientDetails({
 			{TEXT_DETAILS.map(({ field, label, type }) => {
 				const draft = drafts[field];
 				const error = errors[field];
-				const inputId = `${detailId(field)}-input`;
+				const inputId = inputIdOf(field);
 				return draft ? (
 					<form
 						key={field}

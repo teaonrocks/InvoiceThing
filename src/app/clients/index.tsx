@@ -387,6 +387,7 @@ function ClientsPage() {
 			)}
 
 			<ClientEditSheet
+				key={editingClientId}
 				client={clients?.find((client) => client._id === editingClientId)}
 				open={isEditOpen}
 				onClose={() => setIsEditOpen(false)}

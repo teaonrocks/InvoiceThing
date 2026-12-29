@@ -19,7 +19,6 @@ import { useToast } from "@/hooks/use-toast";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import {
 	getClientValues,
-	getFieldError,
 	hasClientChanges,
 	type ClientField,
 	type ClientValues,
@@ -54,9 +53,8 @@ export function ClientEditSheet({
 
 	const handleSubmit = async (event: FormEvent) => {
 		event.preventDefault();
-		const error = getFieldError("name", edits.name ?? client.name);
-		if (error) {
-			toast({ title: error, variant: "destructive" });
+		if (!(edits.name ?? client.name).trim()) {
+			toast({ title: "Enter a name", variant: "destructive" });
 			return;
 		}
 		if (!hasChanges) {
@@ -97,8 +95,10 @@ export function ClientEditSheet({
 						<SheetTitle className="break-words">Edit {client.name}</SheetTitle>
 					</SheetHeader>
 					<form onSubmit={handleSubmit} className="mt-6 space-y-4">
-						<ClientContactFields {...fields} />
-						<ClientAddressFields {...fields} />
+						<fieldset disabled={isSaving} className="space-y-4">
+							<ClientContactFields {...fields} />
+							<ClientAddressFields {...fields} />
+						</fieldset>
 						<SheetFooter className="gap-2 pt-4 sm:space-x-0">
 							<Button
 								type="button"

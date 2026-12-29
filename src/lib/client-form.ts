@@ -24,31 +24,24 @@ export function getClientValues(
 	) as ClientValues;
 }
 
-/** Every detail, because the server clears any part of the address left out. */
-export function mergeClientValues(
+/** Only what differs from the saved details, so a save can't undo other edits. */
+export function getClientChanges(
 	client: SavedClient,
 	edits: Partial<ClientValues>,
 ) {
-	const values = getClientValues(client, edits);
-	for (const field of CLIENT_FIELDS) values[field] = values[field].trim();
-	return values;
+	const changes: Partial<ClientValues> = {};
+	for (const field of CLIENT_FIELDS) {
+		const value = edits[field]?.trim();
+		if (value !== undefined && value !== (client[field] ?? "").trim()) {
+			changes[field] = value;
+		}
+	}
+	return changes;
 }
 
 export function hasClientChanges(
 	client: SavedClient,
 	edits: Partial<ClientValues>,
 ) {
-	const values = mergeClientValues(client, edits);
-	return CLIENT_FIELDS.some(
-		(field) => values[field] !== (client[field] ?? "").trim(),
-	);
-}
-
-export function getFieldError(field: ClientField, value: string) {
-	const text = value.trim();
-	if (field === "name" && !text) return "Enter a name";
-	if (field === "email" && text && !/^[^\s@]+@[^\s@]+$/.test(text)) {
-		return "Enter a valid email address";
-	}
-	return undefined;
+	return Object.keys(getClientChanges(client, edits)).length > 0;
 }

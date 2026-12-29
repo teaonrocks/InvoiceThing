@@ -19,9 +19,26 @@ async function setup() {
 	return { as, clientId };
 }
 
-test("blank details are removed from a client", async () => {
+test("changing one detail keeps the others", async () => {
 	const { as, clientId } = await setup();
-	await as.mutation(api.clients.update, {
+	await as.mutation(api.clients.updateDetails, {
+		clientId,
+		email: " new@acme.example ",
+	});
+	await as.mutation(api.clients.updateDetails, { clientId, unitNumber: "12" });
+
+	expect(await as.query(api.clients.get, { clientId })).toMatchObject({
+		name: "Acme",
+		email: "new@acme.example",
+		contactPerson: "Jordan",
+		streetName: "1 Main Street",
+		unitNumber: "12",
+	});
+});
+
+test("blank details are removed", async () => {
+	const { as, clientId } = await setup();
+	await as.mutation(api.clients.updateDetails, {
 		clientId,
 		email: "",
 		contactPerson: " ",
@@ -35,13 +52,20 @@ test("blank details are removed from a client", async () => {
 	expect(client).not.toHaveProperty("streetName");
 });
 
-test("an email and contact person that are left out are kept", async () => {
+test("a client keeps its name when a blank one is sent", async () => {
 	const { as, clientId } = await setup();
-	await as.mutation(api.clients.update, { clientId, name: "Acme Studio" });
-
+	await expect(
+		as.mutation(api.clients.updateDetails, { clientId, name: " " }),
+	).rejects.toThrow("A client needs a name");
 	expect(await as.query(api.clients.get, { clientId })).toMatchObject({
-		name: "Acme Studio",
-		email: "hello@acme.example",
-		contactPerson: "Jordan",
+		name: "Acme",
 	});
+});
+
+test("older tabs can still clear part of an address by leaving it out", async () => {
+	const { as, clientId } = await setup();
+	await as.mutation(api.clients.update, { clientId, name: "Acme" });
+	expect(await as.query(api.clients.get, { clientId })).not.toHaveProperty(
+		"streetName",
+	);
 });
