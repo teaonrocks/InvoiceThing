@@ -410,7 +410,6 @@ function InvoicesPage() {
 					status: newStatus,
 				});
 				posthog.capture("invoice_status_updated", {
-					invoice_id: invoiceId,
 					new_status: newStatus,
 					source: "invoices_list",
 				});

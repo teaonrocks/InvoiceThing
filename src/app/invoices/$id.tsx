@@ -96,10 +96,7 @@ function InvoiceDetailPage() {
 	useEffect(() => {
 		if (!invoice) return;
 		posthog.capture("invoice_viewed", {
-			invoice_id: invoice._id,
-			invoice_number: invoice.invoiceNumber,
 			status: invoice.status,
-			total: invoice.total,
 		});
 	}, [invoice?._id]);
 
@@ -113,8 +110,6 @@ function InvoiceDetailPage() {
 				status: newStatus,
 			});
 			posthog.capture("invoice_status_updated", {
-				invoice_id: invoice._id,
-				invoice_number: invoice.invoiceNumber,
 				previous_status: previousStatus,
 				new_status: newStatus,
 			});
@@ -139,10 +134,7 @@ function InvoiceDetailPage() {
 		try {
 			await deleteInvoice({ invoiceId: invoice._id });
 			posthog.capture("invoice_deleted", {
-				invoice_id: invoice._id,
-				invoice_number: invoice.invoiceNumber,
 				status: invoice.status,
-				total: invoice.total,
 			});
 			await navigate({ to: "/invoices" });
 		} finally {

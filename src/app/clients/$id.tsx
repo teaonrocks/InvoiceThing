@@ -98,7 +98,6 @@ function ClientDetailPage() {
 			})
 
 			posthog.capture("client_updated", {
-				client_id: id,
 				has_email: Boolean(email),
 				has_address: Boolean(streetName.trim()),
 			});
@@ -122,9 +121,7 @@ function ClientDetailPage() {
 		try {
 			await deleteClient({ clientId: id as Id<"clients"> });
 
-			posthog.capture("client_deleted", {
-				client_id: id,
-			});
+			posthog.capture("client_deleted");
 
 			toast({
 				title: "Success",

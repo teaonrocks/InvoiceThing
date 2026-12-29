@@ -5,7 +5,8 @@ export default defineSchema({
 	// Users table - linked with Clerk
 	users: defineTable({
 		clerkId: v.string(),
-		email: v.string(),
+		// No longer saved. Cleared the next time each person signs in.
+		email: v.optional(v.string()),
 		name: v.optional(v.string()),
 		imageUrl: v.optional(v.string()),
 		createdAt: v.number(),
