@@ -82,7 +82,9 @@ function NewInvoicePage() {
 	const [selectedClientId, setSelectedClientId] = useState<string>(
 		calendarInvoice?.clientId ?? "",
 	);
-	const [invoiceNumber, setInvoiceNumber] = useState("");
+	// Undefined until it is suggested or typed, so a cleared number stays blank
+	const [enteredInvoiceNumber, setInvoiceNumber] = useState<string>();
+	const invoiceNumber = enteredInvoiceNumber ?? "";
 	const [issueDate, setIssueDate] = useState<Date>(new Date());
 	const [dueDate, setDueDate] = useState<Date | undefined>();
 	const [notes, setNotes] = useState("");
@@ -163,14 +165,14 @@ function NewInvoicePage() {
 
 	// Auto-populate invoice number and due date from settings
 	useEffect(() => {
-		if (nextInvoiceNumber && !invoiceNumber) {
+		if (nextInvoiceNumber && enteredInvoiceNumber === undefined) {
 			setInvoiceNumber(nextInvoiceNumber);
 			setOriginal((current) => ({
 				...current,
 				invoiceNumber: nextInvoiceNumber,
 			}));
 		}
-	}, [nextInvoiceNumber, invoiceNumber]);
+	}, [nextInvoiceNumber, enteredInvoiceNumber]);
 
 	useEffect(() => {
 		if (settings && issueDate && !dueDate) {

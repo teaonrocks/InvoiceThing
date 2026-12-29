@@ -5,6 +5,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 ## Sub-features
 
 - `invoice-create` saves a draft with line items and an expense.
+- `invoice-number` suggests the next number once, and leaves the user's own number or blank alone.
 - `invoice-inline-client` creates a client without leaving the form.
 - `invoice-saved-items` suggests line items used before for the same client.
 - `invoice-validation` refuses an incomplete invoice.
@@ -89,6 +90,76 @@ await page.getByRole("button", { name: "Create invoice" }).click();
 expect((await alert).message()).toBe("Select a client first.");
 expect(page.url()).toContain("/invoices/new");
 expect(await db("invoices")).toHaveLength(7);
+JS
+```
+
+- **Replace the suggested number.** Clear it. It stays blank while other fields change, and the browser refuses to submit without it. Then type `42`, which is saved as it is.
+
+```bash
+$V drive invoice-editor/number <<'JS'
+const number = page.getByLabel("Invoice number *");
+await goto("/invoices", "Invoices");
+await page.getByRole("link", { name: "New invoice" }).click();
+await expect(number).toHaveValue("INV-1008");
+await number.click();
+await page.keyboard.press("ControlOrMeta+a");
+await page.keyboard.press("Backspace");
+await expect(number).toHaveValue("");
+await page.getByRole("textbox", { name: "Notes" }).fill("Still blank");
+await expect(number).toHaveValue("");
+await shot("cleared");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByRole("option", { name: /Acme Studio/ }).click();
+await page.getByPlaceholder("Service or product description").fill("Stage rig check");
+await page.getByLabel("Rate").fill("150");
+await page.getByRole("button", { name: "Create invoice" }).click();
+expect(await number.evaluate((input) => input.matches(":focus:invalid"))).toBe(true);
+expect(await db("invoices")).toHaveLength(7);
+await number.pressSequentially("42");
+await expect(number).toHaveValue("42");
+await shot("typed");
+await page.getByRole("button", { name: "Create invoice" }).click();
+await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+expect((await db("invoices")).filter((i) => i.invoiceNumber === "42")).toHaveLength(1);
+JS
+```
+
+- **A late suggestion.** Hold back the suggestion until the user has typed. It replaces neither a typed number nor one that was typed and cleared, but still fills an untouched field.
+
+```bash
+$V drive invoice-editor/late-number <<'JS'
+const number = page.getByLabel("Invoice number *");
+let held;
+let release;
+await page.routeWebSocket(/\/api\/.*sync/, (socket) => {
+	const server = socket.connectToServer();
+	const queue = [];
+	let holding = false;
+	server.onMessage((message) => {
+		holding ||= !release && String(message).includes("INV-1008");
+		if (!holding) return socket.send(message);
+		queue.push(message);
+		release = () => {
+			holding = false;
+			queue.splice(0).forEach((each) => socket.send(each));
+		};
+		held();
+	});
+});
+for (const [typed, kept] of [["42", "42"], ["4", ""], [null, "INV-1008"]]) {
+	release = undefined;
+	const suggestion = new Promise((resolve) => (held = resolve));
+	await goto("/invoices/new", "New invoice");
+	await suggestion;
+	await expect(number).toHaveValue("");
+	if (typed) await number.pressSequentially(typed);
+	if (typed && !kept) await number.press("Backspace");
+	release();
+	await expect(page.locator("#dueDate")).not.toHaveText("Pick a date");
+	await expect(number).toHaveValue(kept);
+	await shot(`late-${kept || "blank"}`);
+	log("kept", JSON.stringify(kept));
+}
 JS
 ```
 
