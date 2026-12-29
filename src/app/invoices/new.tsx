@@ -36,6 +36,7 @@ import type { Id } from "@/../convex/_generated/dataModel";
 import { useAppData } from "@/context/app-data-provider";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { resolveDueDate } from "@/lib/due-date";
 import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
 import {
 	getLineItemsSubtotal,
@@ -91,7 +92,11 @@ function NewInvoicePage() {
 	const [enteredInvoiceNumber, setInvoiceNumber] = useState<string>();
 	const invoiceNumber = enteredInvoiceNumber ?? "";
 	const [issueDate, setIssueDate] = useState<Date>(new Date());
-	const [dueDate, setDueDate] = useState<Date | undefined>();
+	const [chosenDueDate, setChosenDueDate] = useState<Date | undefined>();
+	const dueDate = useMemo(
+		() => resolveDueDate(issueDate, settings?.dueDateDays, chosenDueDate),
+		[issueDate, settings?.dueDateDays, chosenDueDate],
+	);
 	const [notes, setNotes] = useState("");
 	const [lineItems, setLineItems] = useState<InvoiceFormLineItem[]>([
 		{
@@ -103,11 +108,10 @@ function NewInvoicePage() {
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	// What the form filled in by itself, which does not count as a change
-	const [original, setOriginal] = useState<InvoiceFormValues>({
+	const [original, setOriginal] = useState<Omit<InvoiceFormValues, "dueDate">>({
 		clientId: selectedClientId,
 		invoiceNumber,
 		issueDate,
-		dueDate,
 		notes,
 		lineItems,
 		claims,
@@ -137,7 +141,10 @@ function NewInvoicePage() {
 				lineItems,
 				claims,
 			},
-			original,
+			{
+				...original,
+				dueDate: resolveDueDate(issueDate, settings?.dueDateDays),
+			},
 		) ||
 			receipts.uploads.size > 0 ||
 			(showNewClientModal &&
@@ -166,7 +173,7 @@ function NewInvoicePage() {
 		}
 	}, [linkedClientId]);
 
-	// Auto-populate invoice number and due date from settings
+	// Auto-populate invoice number from settings
 	useEffect(() => {
 		if (nextInvoiceNumber && enteredInvoiceNumber === undefined) {
 			setInvoiceNumber(nextInvoiceNumber);
@@ -176,21 +183,6 @@ function NewInvoicePage() {
 			}));
 		}
 	}, [nextInvoiceNumber, enteredInvoiceNumber]);
-
-	useEffect(() => {
-		if (settings && issueDate && !dueDate) {
-			const due = new Date(issueDate);
-			due.setDate(due.getDate() + settings.dueDateDays);
-			setDueDate(due);
-			setOriginal((current) => ({ ...current, dueDate: due }));
-		}
-	}, [settings, issueDate, dueDate]);
-
-	// Clearing the due date makes the effect above work it out again
-	const handleIssueDateChange = (date: Date) => {
-		setIssueDate(date);
-		setDueDate(undefined);
-	};
 
 	const handleCreateClient = async () => {
 		if (!currentUser || !newClientName) {
@@ -507,9 +499,10 @@ function NewInvoicePage() {
 							invoiceNumber={invoiceNumber}
 							onInvoiceNumberChange={setInvoiceNumber}
 							issueDate={issueDate}
-							onIssueDateChange={handleIssueDateChange}
+							onIssueDateChange={setIssueDate}
 							dueDate={dueDate}
-							onDueDateChange={setDueDate}
+							// The calendar sends nothing when the date already shown is chosen
+							onDueDateChange={(date) => setChosenDueDate(date ?? dueDate)}
 						/>
 						<InvoiceLineItemsEditor
 							lineItems={lineItems}
