@@ -11,6 +11,8 @@ import {
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { MobileAppShell } from "@/components/mobile-app-shell";
+import { useAppData } from "@/context/app-data-provider";
+import { hasCalendarAccess } from "@/lib/calendar-access";
 import {
 	Sidebar,
 	SidebarContent,
@@ -56,6 +58,11 @@ function SidebarNav() {
 	const pathname = location.pathname;
 	const isSettings = pathname.startsWith("/settings");
 	const { setOpenMobile } = useSidebar();
+	const { clerkUser } = useAppData();
+	const visibleItems = navItems.filter(
+		(item) =>
+			item.href !== "/calendar" || hasCalendarAccess(clerkUser?.publicMetadata),
+	);
 
 	useEffect(() => {
 		setOpenMobile(false);
@@ -73,7 +80,7 @@ function SidebarNav() {
 				<SidebarGroup>
 					<SidebarGroupContent>
 						<SidebarMenu>
-							{navItems.map((item) => {
+							{visibleItems.map((item) => {
 								const isActive =
 									pathname === item.href ||
 									(item.href !== "/dashboard" &&

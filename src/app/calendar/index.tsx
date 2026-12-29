@@ -19,6 +19,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { useAppData } from "@/context/app-data-provider";
 import { useToast } from "@/hooks/use-toast";
+import { hasCalendarAccess } from "@/lib/calendar-access";
 import {
 	getCalendarEvents,
 	type CalendarEventsResult,
@@ -37,7 +38,7 @@ export const Route = createFileRoute("/calendar/")({
 	validateSearch: (search: Record<string, unknown>): { week?: string } => ({
 		week: isWeek(search.week) ? search.week : undefined,
 	}),
-	component: CalendarPage,
+	component: CalendarRoute,
 });
 
 function isWeek(value: unknown): value is string {
@@ -95,6 +96,22 @@ function useCalendarEvents(week: string) {
 		result: sessionId && loaded?.key === key ? loaded.result : undefined,
 		retry: () => setAttempt((current) => current + 1),
 	};
+}
+
+function CalendarRoute() {
+	const { clerkUser } = useAppData();
+	if (hasCalendarAccess(clerkUser?.publicMetadata)) return <CalendarPage />;
+
+	return (
+		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
+			<PageHeader title="Calendar" />
+			<EmptyState
+				className="py-12"
+				message="Google Calendar isn't available yet"
+				description="You'll be able to create invoices from your events once Google has approved it."
+			/>
+		</div>
+	);
 }
 
 function CalendarPage() {
@@ -334,10 +351,7 @@ function EventList({
 											}}
 											aria-label={`Create invoice from ${event.title}`}
 											onClick={() =>
-												posthog.capture("calendar_event_selected", {
-													client_matched: Boolean(client),
-													all_day: event.allDay,
-												})
+												posthog.capture("calendar_event_selected")
 											}
 										>
 											Create invoice
