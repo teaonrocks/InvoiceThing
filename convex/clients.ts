@@ -93,6 +93,12 @@ export const update = mutation({
 		const normalizedAddress = normalizeClientAddress(updates);
 		await ctx.db.patch(clientId, {
 			...updates,
+			...(updates.email !== undefined && {
+				email: normalizeField(updates.email),
+			}),
+			...(updates.contactPerson !== undefined && {
+				contactPerson: normalizeField(updates.contactPerson),
+			}),
 			...normalizedAddress,
 			updatedAt: Date.now(),
 		});

@@ -44,7 +44,8 @@ export type InvoiceRowData = {
 	total: number;
 	issueDate: number;
 	dueDate: number;
-	clientName: string;
+	/** Leave out where every invoice is for the same client. */
+	clientName?: string;
 };
 
 export function InvoiceRow({
@@ -54,6 +55,7 @@ export function InvoiceRow({
 	invoice: InvoiceRowData;
 	detail?: string;
 }) {
+	const number = `#${invoice.invoiceNumber}`;
 	return (
 		<span className="flex w-full items-start gap-3 py-3 text-left sm:gap-4">
 			<span className="font-number w-20 sm:w-24 shrink-0 space-y-1 text-sm">
@@ -65,7 +67,9 @@ export function InvoiceRow({
 			<StatusRail status={invoice.status} />
 			<span className="min-w-0 flex-1 space-y-1">
 				<span className="flex items-baseline justify-between gap-3 font-semibold">
-					<span className="truncate">{invoice.clientName}</span>
+					<span className="font-number truncate">
+						{invoice.clientName ?? number}
+					</span>
 					<span className="font-number shrink-0">
 						{formatInvoiceCurrency(invoice.total)}
 					</span>
@@ -73,7 +77,7 @@ export function InvoiceRow({
 				<span className="font-number block truncate text-sm text-muted-foreground">
 					{[
 						INVOICE_STATUS_LABELS[invoice.status],
-						`#${invoice.invoiceNumber}`,
+						invoice.clientName && number,
 						detail,
 					]
 						.filter(Boolean)

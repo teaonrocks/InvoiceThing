@@ -44,7 +44,7 @@ Each feature file has an H1, one paragraph, and exactly four H2 sections in this
 Sweep in this order:
 
 - [Dashboard](./dashboard.md) covers the totals, recent invoices, and navigation.
-- [Clients](./clients.md) covers adding, previewing, editing, and deleting clients.
+- [Clients](./clients.md) covers adding, editing, and deleting clients.
 - [Create and edit an invoice](./invoice-editor.md) covers the invoice form, inline client creation, saved line items, and validation.
 - [Manage invoices](./invoice-management.md) covers the list, status changes, PDFs, and deletion.
 - [Receipts and expenses](./receipts.md) covers the mobile receipt form and receipt uploads.

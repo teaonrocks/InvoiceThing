@@ -42,6 +42,8 @@ interface DataTableProps<TData, TValue> {
 	meta?: TableMeta<TData>;
 	onRowClick?: (row: TData) => void;
 	pageSize?: number;
+	/** Classes for a column's heading and cells, by column id. */
+	columnClassNames?: Record<string, string>;
 }
 
 export function DataTable<TData extends { _id: string }, TValue>({
@@ -56,6 +58,7 @@ export function DataTable<TData extends { _id: string }, TValue>({
 	meta,
 	onRowClick,
 	pageSize = 10,
+	columnClassNames,
 }: DataTableProps<TData, TValue>) {
 	const [sorting, setSorting] = React.useState<SortingState>([]);
 	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
@@ -150,7 +153,10 @@ export function DataTable<TData extends { _id: string }, TValue>({
 							<TableRow key={headerGroup.id} className="hover:bg-transparent">
 								{headerGroup.headers.map((header) => {
 									return (
-										<TableHead key={header.id}>
+										<TableHead
+											key={header.id}
+											className={columnClassNames?.[header.column.id]}
+										>
 											{header.isPlaceholder
 												? null
 												: flexRender(
@@ -176,7 +182,10 @@ export function DataTable<TData extends { _id: string }, TValue>({
 									)}
 								>
 									{row.getVisibleCells().map((cell) => (
-										<TableCell key={cell.id}>
+										<TableCell
+											key={cell.id}
+											className={columnClassNames?.[cell.column.id]}
+										>
 											{flexRender(
 												cell.column.columnDef.cell,
 												cell.getContext()

@@ -41,6 +41,9 @@ import { useReceiptUpload } from "@/hooks/use-receipt-upload";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
 export const Route = createFileRoute("/invoices/new")({
+	validateSearch: (search: Record<string, unknown>): { client?: string } => ({
+		client: typeof search.client === "string" ? search.client : undefined,
+	}),
 	component: NewInvoicePage,
 });
 
@@ -59,6 +62,10 @@ function NewInvoicePage() {
 	const posthog = usePostHog();
 
 	const { currentUser, clients } = useAppData();
+	const { client: requestedClientId } = Route.useSearch();
+	const linkedClientId = clients?.find(
+		(client) => client._id === requestedClientId,
+	)?._id;
 	const settings = useQuery(
 		api.settings.get,
 		currentUser ? { userId: currentUser._id } : "skip"
@@ -146,6 +153,13 @@ function NewInvoicePage() {
 			? { userId: currentUser._id, clientId: selectedClientId as Id<"clients"> }
 			: "skip",
 	);
+
+	useEffect(() => {
+		if (linkedClientId) {
+			setSelectedClientId(linkedClientId);
+			setOriginal((current) => ({ ...current, clientId: linkedClientId }));
+		}
+	}, [linkedClientId]);
 
 	// Auto-populate invoice number and due date from settings
 	useEffect(() => {
@@ -412,6 +426,11 @@ function NewInvoicePage() {
 		}
 	};
 
+	const handleCancel = () =>
+		linkedClientId
+			? navigate({ to: "/clients/$id", params: { id: linkedClientId } })
+			: navigate({ to: "/invoices" });
+
 	const taxRate = settings?.taxRate ?? 0;
 
 	const previewData = useMemo(
@@ -465,7 +484,7 @@ function NewInvoicePage() {
 			actions={
 				<InvoiceFormActions
 					placement="header"
-					onCancel={() => navigate({ to: "/invoices" })}
+					onCancel={handleCancel}
 					submitLabel="Create invoice"
 					isSubmitting={isSubmitting}
 				/>
@@ -522,7 +541,7 @@ function NewInvoicePage() {
 						<InvoiceNotesSection notes={notes} onNotesChange={setNotes} />
 						<InvoiceFormActions
 							placement="mobile"
-							onCancel={() => navigate({ to: "/invoices" })}
+							onCancel={handleCancel}
 							submitLabel="Create invoice"
 							isSubmitting={isSubmitting}
 						/>
@@ -530,7 +549,7 @@ function NewInvoicePage() {
 				}
 			/>
 
-			<UnsavedChangesDialog {...unsavedChanges} />
+			<UnsavedChangesDialog {...unsavedChanges} record="invoice" />
 
 			{/* New Client Modal */}
 			<Dialog
