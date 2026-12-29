@@ -39,6 +39,9 @@ import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { useAppData } from "@/context/app-data-provider";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
@@ -90,6 +93,16 @@ function NewInvoicePage() {
 		},
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
+	// What the form filled in by itself, which does not count as a change
+	const [original, setOriginal] = useState<InvoiceFormValues>({
+		clientId: selectedClientId,
+		invoiceNumber,
+		issueDate,
+		dueDate,
+		notes,
+		lineItems,
+		claims,
+	});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [uploadingClaimIds, setUploadingClaimIds] = useState<Set<string>>(
 		new Set()
@@ -106,6 +119,32 @@ function NewInvoicePage() {
 	const [newClientContactPerson, setNewClientContactPerson] = useState("");
 	const [isCreatingClient, setIsCreatingClient] = useState(false);
 
+	const unsavedChanges = useUnsavedChanges(
+		hasInvoiceChanges(
+			{
+				clientId: selectedClientId,
+				invoiceNumber,
+				issueDate,
+				dueDate,
+				notes,
+				lineItems,
+				claims,
+			},
+			original,
+		) ||
+			uploadingClaimIds.size > 0 ||
+			(showNewClientModal &&
+				[
+					newClientName,
+					newClientEmail,
+					newClientStreetName,
+					newClientBuildingName,
+					newClientUnitNumber,
+					newClientPostalCode,
+					newClientContactPerson,
+				].some(Boolean)),
+	);
+
 	const lineItemHistory = useQuery(
 		api.invoices.getLineItemHistoryByClient,
 		currentUser && selectedClientId
@@ -117,6 +156,10 @@ function NewInvoicePage() {
 	useEffect(() => {
 		if (nextInvoiceNumber && !invoiceNumber) {
 			setInvoiceNumber(nextInvoiceNumber);
+			setOriginal((current) => ({
+				...current,
+				invoiceNumber: nextInvoiceNumber,
+			}));
 		}
 	}, [nextInvoiceNumber, invoiceNumber]);
 
@@ -125,6 +168,7 @@ function NewInvoicePage() {
 			const due = new Date(issueDate);
 			due.setDate(due.getDate() + settings.dueDateDays);
 			setDueDate(due);
+			setOriginal((current) => ({ ...current, dueDate: due }));
 		}
 	}, [settings, issueDate, dueDate]);
 
@@ -371,6 +415,7 @@ function NewInvoicePage() {
 				source: calendarInvoice ? "calendar" : "manual",
 			});
 
+			unsavedChanges.allowLeaving();
 			navigate({ to: "/invoices/$id", params: { id: invoiceId } });
 		} catch (error) {
 			console.error("Error creating invoice:", error);
@@ -505,6 +550,8 @@ function NewInvoicePage() {
 					</div>
 				}
 			/>
+
+			<UnsavedChangesDialog {...unsavedChanges} />
 
 			{/* New Client Modal */}
 			<Dialog

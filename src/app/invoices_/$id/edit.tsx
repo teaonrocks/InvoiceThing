@@ -26,11 +26,16 @@ import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@clerk/clerk-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAppData } from "@/context/app-data-provider";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
 import { useReceiptUpload } from "@/hooks/use-receipt-upload";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
 export const Route = createFileRoute("/invoices_/$id/edit")({
 	component: EditInvoicePage,
+	// Start again for another invoice, or it would open with this one's details
+	remountDeps: ({ params }) => params,
 });
 
 function EditInvoicePage() {
@@ -64,9 +69,27 @@ function EditInvoicePage() {
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [isLoaded, setIsLoaded] = useState(false);
+	const [original, setOriginal] = useState<InvoiceFormValues>();
 	const [uploadingClaimIds, setUploadingClaimIds] = useState<Set<string>>(
 		new Set()
+	);
+
+	const unsavedChanges = useUnsavedChanges(
+		invoice !== null &&
+			original !== undefined &&
+			(uploadingClaimIds.size > 0 ||
+				hasInvoiceChanges(
+					{
+						clientId: selectedClientId,
+						invoiceNumber,
+						issueDate,
+						dueDate,
+						notes,
+						lineItems,
+						claims,
+					},
+					original,
+				)),
 	);
 
 	const lineItemHistory = useQuery(
@@ -78,37 +101,41 @@ function EditInvoicePage() {
 
 	// Load invoice data when available
 	useEffect(() => {
-		if (invoice && clients && !isLoaded) {
-			setSelectedClientId(invoice.clientId);
-			setInvoiceNumber(invoice.invoiceNumber);
-			setIssueDate(new Date(invoice.issueDate));
-			setDueDate(new Date(invoice.dueDate));
-			setNotes(invoice.notes || "");
-
-			if (invoice.lineItems && invoice.lineItems.length > 0) {
-				setLineItems(
-					invoice.lineItems.map((item, index) => ({
-						id: item._id || `item-${index}`,
-						description: item.description,
-						quantity: item.quantity,
-						rate: item.unitPrice,
-					}))
-				)
-			}
-
-			setClaims(
-				(invoice.claims ?? []).map((claim, index) => ({
+		if (invoice && clients && !original) {
+			const loaded: InvoiceFormValues = {
+				clientId: invoice.clientId,
+				invoiceNumber: invoice.invoiceNumber,
+				issueDate: new Date(invoice.issueDate),
+				dueDate: new Date(invoice.dueDate),
+				notes: invoice.notes || "",
+				lineItems:
+					invoice.lineItems && invoice.lineItems.length > 0
+						? invoice.lineItems.map((item, index) => ({
+								id: item._id || `item-${index}`,
+								description: item.description,
+								quantity: item.quantity,
+								rate: item.unitPrice,
+							}))
+						: lineItems,
+				claims: (invoice.claims ?? []).map((claim, index) => ({
 					id: claim._id || `claim-${index}`,
 					description: claim.description,
 					amount: claim.amount,
 					date: new Date(claim.date),
 					imageStorageId: claim.imageStorageId ?? undefined,
-				}))
-			)
+				})),
+			};
 
-			setIsLoaded(true);
+			setSelectedClientId(loaded.clientId);
+			setInvoiceNumber(loaded.invoiceNumber);
+			setIssueDate(loaded.issueDate);
+			setDueDate(loaded.dueDate);
+			setNotes(loaded.notes);
+			setLineItems(loaded.lineItems);
+			setClaims(loaded.claims);
+			setOriginal(loaded);
 		}
-	}, [invoice, clients, isLoaded]);
+	}, [invoice, clients, original, lineItems]);
 
 	const addLineItem = () => {
 		setLineItems([
@@ -310,6 +337,7 @@ function EditInvoicePage() {
 				has_notes: Boolean(notes),
 			});
 
+			unsavedChanges.allowLeaving();
 			navigate({ to: "/invoices/$id", params: { id } });
 		} catch (error) {
 			console.error("Error updating invoice:", error);
@@ -434,6 +462,7 @@ function EditInvoicePage() {
 					</>
 				}
 			/>
+			<UnsavedChangesDialog {...unsavedChanges} />
 		</InvoiceFormPage>
 	);
 }
