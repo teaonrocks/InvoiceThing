@@ -503,6 +503,11 @@ function NewInvoicePage() {
 							dueDate={dueDate}
 							// The calendar sends nothing when the date already shown is chosen
 							onDueDateChange={(date) => setChosenDueDate(date ?? dueDate)}
+							onDueDateReset={
+								chosenDueDate && settings
+									? () => setChosenDueDate(undefined)
+									: undefined
+							}
 						/>
 						<InvoiceLineItemsEditor
 							lineItems={lineItems}

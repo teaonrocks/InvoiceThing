@@ -9,7 +9,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 - `invoice-inline-client` creates a client without leaving the form.
 - `invoice-saved-items` suggests line items used before for the same client.
 - `invoice-validation` refuses an incomplete invoice.
-- `invoice-due-date` follows the issue date until the user chooses a due date.
+- `invoice-due-date` follows the issue date until the user chooses a due date, and again once they return to the automatic date.
 - `invoice-quantity` accepts a blank or decimal quantity while typing, and refuses to save it blank or zero.
 - `invoice-edit` changes a saved invoice and its total.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
@@ -152,6 +152,106 @@ await pick(issue, nextMonth(10));
 await pick(due, nextMonth(10 + dueDateDays));
 await pick(issue, nextMonth(12));
 await expect(due).toHaveText(show(nextMonth(10 + dueDateDays)));
+JS
+```
+
+- **Return to the automatic due date.** On desktop, a phone, and a small phone, `Use automatic date` is in the due date calendar only after a date has been chosen, even if it is the date already shown. It brings back the date from the payment settings, which follows the issue date again. With nothing else changed, leaving no longer asks. The saved invoice has the automatic date.
+
+```bash
+$V drive invoice-editor/due-date-reset <<'JS'
+const issue = page.locator("#issueDate");
+const due = page.locator("#dueDate");
+const calendar = page.getByRole("dialog");
+const reset = calendar.getByRole("button", { name: "Use automatic date" });
+const ask = page.getByRole("alertdialog");
+const show = (date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const today = new Date();
+const from = (day, extra = 0) => new Date(today.getFullYear(), today.getMonth() + 1, day + extra);
+const pick = async (field, date) => {
+	await field.click();
+	const month = date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+	const months = (date.getFullYear() - today.getFullYear()) * 12 + date.getMonth() - today.getMonth();
+	for (let i = 0; i < months; i++) {
+		await calendar.getByRole("button", { name: "Go to the Next Month" }).click();
+	}
+	await expect(calendar.getByRole("grid", { name: month })).toBeVisible();
+	const label = new RegExp(`${date.toLocaleDateString("en-US", { month: "long" })} ${date.getDate()}(st|nd|rd|th), ${date.getFullYear()}`);
+	await calendar.getByRole("button", { name: label }).click();
+	await page.keyboard.press("Escape");
+	await expect(calendar).toBeHidden();
+};
+const open = async (number) => {
+	await goto("/invoices", "Invoices");
+	await page.getByRole("link", { name: "New invoice" }).click();
+	await expect(page.getByLabel("Invoice number *")).toHaveValue(number);
+};
+await goto("/settings", "Settings");
+await page.getByLabel("Days until due").fill("10");
+await page.getByRole("button", { name: /^Save/ }).click();
+await expect.poll(async () => (await db("settings"))[0].dueDateDays).toBe(10);
+for (const [device, width, height, number] of [["desktop", 1440, 900, "INV-1008"], ["phone", 390, 844, "INV-1009"], ["small phone", 320, 568, "INV-1010"]]) {
+	await page.setViewportSize({ width, height });
+	await open(number);
+	const automatic = await due.textContent();
+	await due.click();
+	await expect(calendar).toBeVisible();
+	await expect(reset).toHaveCount(0);
+	await page.keyboard.press("Escape");
+	await expect(calendar).toBeHidden();
+	await pick(due, from(28));
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(ask).toBeVisible();
+	await ask.getByRole("button", { name: "Keep editing" }).click();
+	await due.click();
+	await expect(reset).toBeInViewport({ ratio: 1 });
+	await shot(`${device.replace(" ", "-")}-chosen`);
+	await reset.click();
+	await expect(calendar).toBeHidden();
+	await expect(due).toBeFocused();
+	await expect(due).toHaveText(automatic);
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+	await expect(ask).toBeHidden();
+	await open(number);
+	await pick(issue, from(5));
+	await pick(due, from(5, 10));
+	await pick(issue, from(7));
+	await expect(due).toHaveText(show(from(5, 10)));
+	await due.press("Enter");
+	await expect(calendar.getByRole("button", { name: "Go to the Previous Month" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(calendar.getByRole("button", { name: "Go to the Next Month" })).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(calendar.getByRole("gridcell").locator("button:focus")).toHaveCount(1);
+	await page.keyboard.press("Tab");
+	await expect(reset).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(calendar).toBeHidden();
+	await expect(due).toBeFocused();
+	await expect(due).toHaveText(show(from(7, 10)));
+	await pick(issue, from(9));
+	await expect(due).toHaveText(show(from(9, 10)));
+	await pick(due, from(28));
+	await pick(issue, from(11));
+	await expect(due).toHaveText(show(from(28)));
+	await due.click();
+	await reset.click();
+	await expect(calendar).toBeHidden();
+	await pick(issue, from(12));
+	await expect(due).toHaveText(show(from(12, 10)));
+	await shot(`${device.replace(" ", "-")}-reset`);
+	await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+	await page.getByRole("option", { name: /Acme Studio/ }).click();
+	await page.getByPlaceholder("Service or product description").fill("Stage rig check");
+	await page.getByLabel("Rate").fill("150");
+	await page.getByRole("button", { name: "Create invoice" }).click();
+	await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+	const saved = (await db("invoices")).find((i) => i.invoiceNumber === number);
+	expect([saved.issueDate, saved.dueDate].map((date) => show(new Date(date)))).toEqual([show(from(12)), show(from(12, 10))]);
+	await page.reload();
+	await expect(page.getByText(show(from(12, 10))).first()).toBeVisible();
+	log(device, "saved", show(new Date(saved.dueDate)));
+}
 JS
 ```
 
