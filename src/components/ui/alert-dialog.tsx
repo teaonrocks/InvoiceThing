@@ -15,7 +15,7 @@ const AlertDialogPortal = AlertDialogPrimitive.Portal;
 const AlertDialogOverlay = React.forwardRef<
 	React.ElementRef<typeof AlertDialogPrimitive.Overlay>,
 	React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>
->(({ className, onPointerDown, onClick, onPointerDownCapture, onClickCapture, ...props }, ref) => (
+>(({ className, onClick, onPointerDownCapture, ...props }, ref) => (
 	<AlertDialogPrimitive.Overlay
 		ref={ref}
 		className={cn(
@@ -26,12 +26,10 @@ const AlertDialogOverlay = React.forwardRef<
 			onPointerDownCapture?.(event);
 			event.stopPropagation();
 		}}
-		onClickCapture={(event) => {
-			onClickCapture?.(event);
+		onClick={(event) => {
+			onClick?.(event);
 			event.stopPropagation();
 		}}
-		onPointerDown={onPointerDown}
-		onClick={onClick}
 		{...props}
 	/>
 ));
@@ -43,18 +41,9 @@ const AlertDialogContent = React.forwardRef<
 >(({ className, children, ...props }, ref) => {
 	const overlayDismissRef = React.useRef<HTMLButtonElement>(null);
 
-	const dismissFromOverlay = React.useCallback(
-		(event: React.PointerEvent<HTMLDivElement>) => {
-			if (event.target !== event.currentTarget) return;
-			event.preventDefault();
-			overlayDismissRef.current?.click();
-		},
-		[]
-	);
-
 	return (
 		<AlertDialogPortal>
-			<AlertDialogOverlay onPointerDown={dismissFromOverlay} />
+			<AlertDialogOverlay onClick={() => overlayDismissRef.current?.click()} />
 			<AlertDialogPrimitive.Content
 				ref={ref}
 				className={cn(
