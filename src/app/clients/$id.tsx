@@ -24,6 +24,9 @@ import { useToast } from "@/hooks/use-toast";
 import { formatAddressParts } from "@/lib/utils";
 
 export const Route = createFileRoute("/clients/$id")({
+	validateSearch: (search: Record<string, unknown>): { mode?: "edit" } => ({
+		mode: search.mode === "edit" ? "edit" : undefined,
+	}),
 	component: ClientDetailPage,
 	// Start again for another client, or the form would keep this one's details
 	remountDeps: ({ params }) => params,
@@ -32,6 +35,7 @@ export const Route = createFileRoute("/clients/$id")({
 function ClientDetailPage() {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
+	const { mode } = Route.useSearch();
 	const { toast } = useToast();
 	const posthog = usePostHog();
 
@@ -48,11 +52,23 @@ function ClientDetailPage() {
 	const [unitNumber, setUnitNumber] = useState("");
 	const [postalCode, setPostalCode] = useState("");
 	const [contactPerson, setContactPerson] = useState("");
-	const [isEditing, setIsEditing] = useState(false);
+	const [isEditing, setIsEditing] = useState(mode === "edit");
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [isLoaded, setIsLoaded] = useState(false);
+
+	// Drop the mode once it is used, so reloading or going back doesn't edit again
+	useEffect(() => {
+		if (mode) {
+			navigate({
+				to: ".",
+				search: (prev) => ({ ...prev, mode: undefined }),
+				replace: true,
+				resetScroll: false,
+			});
+		}
+	}, [mode, navigate]);
 
 	// Load client data when available
 	useEffect(() => {
