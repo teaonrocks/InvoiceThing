@@ -22,7 +22,7 @@ type DashboardStats = {
 	totalOutstanding: number;
 	totalOverdue: number;
 	averageInvoiceValue: number;
-	sentInvoices: number;
+	unpaidInvoices: number;
 	overdueInvoices: number;
 	totalInvoices: number;
 };
@@ -35,11 +35,13 @@ type InvoiceForStats = {
 function computeStatsFromInvoices(
 	invoices: InvoiceForStats[],
 ): DashboardStats {
-	const sentInvoices = invoices.filter((inv) => inv.status === "sent");
+	const unpaidInvoices = invoices.filter(
+		(inv) => inv.status === "sent" || inv.status === "overdue",
+	);
 	const overdueInvoices = invoices.filter((inv) => inv.status === "overdue");
 	const billableInvoices = invoices.filter((inv) => inv.status !== "draft");
 
-	const totalOutstanding = sentInvoices.reduce(
+	const totalOutstanding = unpaidInvoices.reduce(
 		(sum, inv) => sum + inv.total,
 		0,
 	);
@@ -57,7 +59,7 @@ function computeStatsFromInvoices(
 		totalOutstanding,
 		totalOverdue,
 		averageInvoiceValue,
-		sentInvoices: sentInvoices.length,
+		unpaidInvoices: unpaidInvoices.length,
 		overdueInvoices: overdueInvoices.length,
 		totalInvoices: billableInvoices.length,
 	};
@@ -84,9 +86,9 @@ function DashboardPage() {
 						label="Outstanding"
 						value={displayStats?.totalOutstanding}
 						detail={
-							displayStats?.sentInvoices === 1
-								? "1 sent invoice"
-								: `${displayStats?.sentInvoices} sent invoices`
+							displayStats?.unpaidInvoices === 1
+								? "1 unpaid invoice"
+								: `${displayStats?.unpaidInvoices} unpaid invoices`
 						}
 					/>
 					<Stat

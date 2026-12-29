@@ -53,8 +53,8 @@ await expect(status).toBeEnabled();
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1005").status).toBe("paid");
 await shot("list");
 await goto("/dashboard", "Dashboard");
-await expect(page.getByText("1 sent invoice", { exact: true })).toBeVisible();
-await expect(page.getByRole("definition").filter({ hasText: "$4,500.00" })).toBeVisible();
+await expect(page.getByText("3 unpaid invoices", { exact: true })).toBeVisible();
+await expect(page.getByRole("definition").filter({ hasText: "$8,600.00" })).toBeVisible();
 JS
 ```
 

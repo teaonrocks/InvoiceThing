@@ -25,8 +25,8 @@ Preconditions: the seed data is unchanged.
 $V drive dashboard/overview <<'JS'
 await goto("/dashboard", "Dashboard");
 const main = page.getByRole("main");
-await expect(main.getByText("$5,390.00")).toBeVisible();
-await expect(main.getByText("2 sent invoices")).toBeVisible();
+await expect(main.getByText("$9,490.00")).toBeVisible();
+await expect(main.getByText("4 unpaid invoices")).toBeVisible();
 await expect(main.getByText("$4,100.00")).toBeVisible();
 await expect(main.getByText("$2,365.00")).toBeVisible();
 await shot("totals");
@@ -74,5 +74,6 @@ JS
 
 ## Gotchas
 
+- The outstanding total covers sent and overdue invoices, so it includes the overdue total next to it.
 - Drafts count towards neither the outstanding total nor the average.
 - The chart loads after the totals, so wait for it before taking a screenshot of it.
