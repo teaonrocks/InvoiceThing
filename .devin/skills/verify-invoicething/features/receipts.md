@@ -7,6 +7,7 @@ Receipts let a user add a reimbursable expense to an invoice, with a photo, and 
 - `receipt-quick` adds an expense from a phone, or from search on any device.
 - `receipt-validation` refuses an expense without an amount.
 - `receipt-editor` attaches a receipt while editing an invoice.
+- `receipt-slow` holds back saving while a receipt uploads, and offers another try if it fails.
 
 ## How to get to it (user POV)
 
@@ -68,6 +69,122 @@ await page.getByRole("button", { name: "Save changes" }).click();
 await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 await expect(page.getByRole("main")).toContainText("$1,545.00");
 expect((await db("claims"))[0].imageStorageId).toBeTruthy();
+JS
+```
+
+- **Save during a slow upload.** While a receipt uploads on a new invoice, the button, Enter, and a direct submit all save nothing. A cancelled upload never attaches. A failed one can be tried again, and the receipt is then saved.
+
+```bash
+$V drive receipts/slow-create <<'JS'
+// Hold each upload until the journey sends it on or fails it
+const held = [];
+await page.routeWebSocket(/\/sync/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const { type, udfPath, requestId } = JSON.parse(String(message));
+		if (type !== "Action" || udfPath !== "files:upload") return server.send(message);
+		held.push({
+			finish: () => server.send(message),
+			fail: () => socket.send(JSON.stringify({ type: "ActionResponse", requestId, success: false, result: "offline", logLines: [] })),
+		});
+	});
+});
+await goto("/invoices/new", "New invoice");
+await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByRole("option", { name: /Acme Studio/ }).click();
+await page.getByPlaceholder("Service or product description").fill("Stage lighting");
+await page.getByLabel("Rate").fill("150");
+await page.getByRole("button", { name: "Add expense" }).click();
+await page.getByPlaceholder("Travel or materials").fill("Taxi");
+const amount = page.getByRole("spinbutton", { name: "Amount" });
+await amount.fill("24.50");
+const attach = async () => page.locator('input[id^="claim-image-"]').setInputFiles({ name: "taxi.png", mimeType: "image/png", buffer: await page.screenshot() });
+const uploading = page.getByRole("button", { name: "Uploading…" });
+const create = page.getByRole("button", { name: "Create invoice" });
+await attach();
+await expect.poll(() => held.length).toBe(1);
+await expect(uploading).toBeDisabled();
+await expect(page.getByText("You can save when it finishes.")).toBeAttached();
+await amount.press("Enter");
+await page.locator("form").evaluate((form) => form.requestSubmit());
+await amount.fill("25");
+await shot("uploading");
+expect(await db("invoices")).toHaveLength(7);
+await page.getByRole("button", { name: "Cancel upload" }).click();
+await expect(create).toBeEnabled();
+await attach();
+await expect.poll(() => held.length).toBe(2);
+held[0].finish();
+await expect.poll(async () => (await db("files")).length).toBe(1);
+await expect(uploading).toBeDisabled();
+held[1].fail();
+await expect(page.getByText("Try again, or save without it.")).toBeVisible();
+await expect(create).toBeEnabled();
+await shot("failed");
+await page.getByRole("button", { name: "Try again", exact: true }).click();
+await expect.poll(() => held.length).toBe(3);
+await expect(uploading).toBeDisabled();
+held[2].finish();
+await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
+await create.click();
+await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+const claims = await db("claims");
+expect(claims).toHaveLength(1);
+expect(claims[0]).toMatchObject({ description: "Taxi", amount: 25 });
+expect(claims[0].imageStorageId).toBeTruthy();
+JS
+```
+
+- **Save during a slow upload, on a phone.** The same holds when editing `INV-1004`. While the invoice saves, the receipt cannot be replaced.
+
+```bash
+$V drive receipts/slow-edit <<'JS'
+// Hold each upload and the save until the journey sends them on
+const held = [];
+let sendSave;
+await page.routeWebSocket(/\/sync/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const { type, udfPath, requestId } = JSON.parse(String(message));
+		if (udfPath === "invoices:update") return (sendSave = () => server.send(message));
+		if (type !== "Action" || udfPath !== "files:upload") return server.send(message);
+		held.push({
+			finish: () => server.send(message),
+			fail: () => socket.send(JSON.stringify({ type: "ActionResponse", requestId, success: false, result: "offline", logLines: [] })),
+		});
+	});
+});
+await page.setViewportSize({ width: 320, height: 700 });
+const before = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1004");
+await goto(`/invoices/${before._id}/edit`, "Edit invoice");
+await page.getByRole("button", { name: "Add expense" }).click();
+await page.getByPlaceholder("Travel or materials").fill("Parking");
+await page.getByRole("spinbutton", { name: "Amount" }).fill("45");
+await page.locator('input[id$="-gallery"]').setInputFiles({ name: "parking.png", mimeType: "image/png", buffer: await page.screenshot() });
+await expect.poll(() => held.length).toBe(1);
+await expect(page.getByRole("button", { name: "Uploading…" })).toBeDisabled();
+await page.getByRole("spinbutton", { name: "Amount" }).press("Enter");
+await page.locator("form").evaluate((form) => form.requestSubmit());
+await page.getByRole("button", { name: "Cancel upload" }).evaluate((button) => button.scrollIntoView({ block: "center" }));
+await shot("uploading");
+expect(await db("claims")).toHaveLength(0);
+held[0].fail();
+const retry = page.getByRole("button", { name: "Try again", exact: true });
+await retry.evaluate((button) => button.scrollIntoView({ block: "center" }));
+await shot("failed");
+await retry.click();
+await expect.poll(() => held.length).toBe(2);
+held[1].finish();
+await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
+await page.getByRole("button", { name: "Save changes" }).click();
+await expect.poll(() => Boolean(sendSave)).toBe(true);
+await expect(page.locator('input[id$="-gallery-replace"]')).toBeDisabled();
+sendSave();
+await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
+const [claim] = await db("claims");
+expect(claim).toMatchObject({ invoiceId: before._id, amount: 45 });
+expect(claim.imageStorageId).toBeTruthy();
 JS
 ```
 

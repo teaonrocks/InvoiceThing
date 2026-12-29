@@ -11,6 +11,8 @@ type UseImageUploadOptions = {
 	compress?: boolean;
 	/** Preserve PNG/WebP transparency when compressing (for logos). */
 	preserveTransparency?: boolean;
+	/** Throw if the upload fails, so the caller can offer to try again. */
+	throwOnFailure?: boolean;
 };
 
 export function useImageUpload(options: UseImageUploadOptions = {}) {
@@ -19,6 +21,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 		maxCompressedBytes = 5 * 1024 * 1024,
 		compress = true,
 		preserveTransparency = false,
+		throwOnFailure = false,
 	} = options;
 	const { toast } = useToast();
 	const upload = useAction(api.files.upload);
@@ -88,6 +91,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 					description: "Please try again.",
 					variant: "destructive",
 				});
+				if (throwOnFailure) throw error;
 				return null;
 			} finally {
 				setActiveUploads((n) => n - 1);
@@ -96,6 +100,7 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 		[
 			compress,
 			preserveTransparency,
+			throwOnFailure,
 			upload,
 			maxCompressedBytes,
 			maxOriginalBytes,
