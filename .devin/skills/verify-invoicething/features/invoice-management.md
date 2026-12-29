@@ -333,10 +333,11 @@ expect(await db("invoices")).toEqual(before);
 JS
 ```
 
-- **Download several, with one that fails.** Delete Northwind, then download three invoices at 768 px. The one with no client fails and is named. The two around it still download.
+- **Download several, with one that fails.** Delete Northwind, then download three invoices at 768 px. The one with no client fails and is named. The two around it still download, with the right contents. This needs `pdftotext` too.
 
 ```bash
 $V drive invoice-management/tablet-bulk-pdf-partial <<'JS'
+const { execFileSync } = await import("node:child_process");
 await page.setViewportSize({ width: 768, height: 1024 });
 await goto("/clients", "Clients");
 await page.getByRole("checkbox", { name: "Select client Northwind Design Co." }).click();
@@ -345,14 +346,22 @@ await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).clic
 await expect(page.getByText("Northwind Design Co.", { exact: true })).toHaveCount(0);
 await goto("/invoices", "Invoices");
 const before = await db("invoices");
-const names = [];
-page.on("download", (download) => names.push(download.suggestedFilename()));
+const downloads = [];
+page.on("download", (download) => downloads.push(download));
 for (const number of ["INV-1006", "INV-1005", "INV-1002"]) await page.getByRole("checkbox", { name: `Select invoice ${number}` }).click();
 await page.getByRole("button", { name: "Download PDFs" }).click();
 await expect(page.getByText("Couldn't download 1 of 3 invoices", { exact: true })).toBeVisible({ timeout: 60_000 });
 await expect(page.getByText("Missing #INV-1005.", { exact: true })).toBeVisible();
 await expect(page.getByRole("button", { name: "Download PDFs" })).toBeEnabled();
-await expect.poll(() => names.toSorted()).toEqual(["invoice-INV-1002.pdf", "invoice-INV-1006.pdf"]);
+const contents = {
+	"invoice-INV-1002.pdf": ["Acme Studio", "Website copywriting", "SEO audit", "4,500.00"],
+	"invoice-INV-1006.pdf": ["Acme Studio", "Product photography", "Retouching", "1,300.00"],
+};
+await expect.poll(() => downloads.map((d) => d.suggestedFilename()).sort()).toEqual(Object.keys(contents));
+for (const download of downloads) {
+	const text = execFileSync("pdftotext", ["-layout", await save(download), "-"], { encoding: "utf8" });
+	for (const expected of contents[download.suggestedFilename()]) expect(text).toContain(expected);
+}
 await expect(page.getByRole("checkbox", { name: /^Select invoice/, checked: true })).toHaveCount(3);
 expect(await db("invoices")).toEqual(before);
 await shot("one-missing");
@@ -386,6 +395,7 @@ for (const [name, cancel] of Object.entries(cancels)) {
 	await open();
 	await shot(`confirm-${name}`);
 	await cancel();
+	await expect(page.getByRole("alertdialog")).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await expect(ticked).toHaveCount(2);
