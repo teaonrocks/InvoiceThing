@@ -3,7 +3,7 @@ import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { UNSAVED_FILE_LIFETIME } from "./files";
+import { UNRENEWED_FILE_LIFETIME, UNSAVED_FILE_LIFETIME } from "./files";
 import schema from "./schema";
 
 const modules = import.meta.glob(["./**/*.*s", "!./**/*.test.ts"]);
@@ -27,8 +27,9 @@ async function setup() {
 		userId,
 		name: "Client",
 	});
-	const upload = () =>
+	const upload = (options: { isRenewed?: boolean } = { isRenewed: true }) =>
 		as.action(api.files.upload, {
+			...options,
 			bytes: new TextEncoder().encode("image").buffer as ArrayBuffer,
 			contentType: "image/png",
 		});
@@ -252,6 +253,16 @@ describe("uploads nobody saved", () => {
 		expect(await isStored(receipt)).toBe(true);
 	});
 
+	test("a tab from before uploads were renewed has longer to save", async () => {
+		const { upload, createInvoice, isStored, pass } = await setupWithClock();
+		const [late, abandoned] = [await upload({}), await upload({})];
+		await pass(UNRENEWED_FILE_LIFETIME - HOUR);
+		await createInvoice([late]);
+		await pass(HOUR);
+		expect(await isStored(late)).toBe(true);
+		expect(await isStored(abandoned)).toBe(false);
+	});
+
 	test("only the owner can renew an upload", async () => {
 		const { t, upload, isStored, pass } = await setupWithClock();
 		const receipt = await upload();
@@ -299,6 +310,7 @@ describe("uploads nobody saved", () => {
 		await t.mutation(internal.files.recordOwner, {
 			...started!,
 			storageId: slow,
+			isRenewed: true,
 		});
 		await pass(HOUR);
 		expect(await exists(context, interrupted)).toBe(false);

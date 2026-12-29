@@ -176,6 +176,29 @@ test("renewing uploads a deleted receipt again", async () => {
 	expect(discarded).toEqual([]);
 });
 
+test("a receipt that expires while being replaced can still be restored", async () => {
+	const { start, tracker, attached, discarded, status } = setUp();
+	const keep = async () => [receipt];
+	const send = vi.fn(async () => "again" as StorageId);
+	await start("taxi").succeed();
+
+	const cancelled = start("taxi");
+	expect(await tracker.renew(keep, send, { replaceFailed: true })).toBe(false);
+	tracker.cancel("taxi");
+	await cancelled.fail();
+	await start("taxi").fail();
+	expect(await tracker.renew(keep, send)).toBe(false);
+	expect(status("taxi")).toBe("failed");
+	expect(attached).toEqual([["taxi", receipt]]);
+	expect(send).not.toHaveBeenCalled();
+
+	expect(await tracker.renew(keep, send, { replaceFailed: true })).toBe(true);
+	await vi.waitFor(() => expect(status("taxi")).toBeUndefined());
+	expect(send).toHaveBeenCalledWith(photo, expect.any(AbortSignal));
+	expect(attached.at(-1)).toEqual(["taxi", "again"]);
+	expect(discarded).toEqual([]);
+});
+
 test("a receipt removed or replaced while renewing is not uploaded again", async () => {
 	const { start, tracker, isUploading } = setUp();
 	await start("taxi").succeed("removed" as StorageId);

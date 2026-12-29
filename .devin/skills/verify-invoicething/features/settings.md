@@ -48,10 +48,20 @@ await expect(page.getByRole("main")).toContainText("Pay to account 12345");
 JS
 ```
 
-- **Replace the logo.** A logo that is uploaded and then replaced or left unsaved is deleted. The saved one stays.
+- **Replace the logo.** A logo that is uploaded and then replaced or left unsaved is deleted. The saved one stays. Settings cannot be saved while a logo uploads.
 
 ```bash
 $V drive settings/logo <<'JS'
+// Hold each upload while asked to
+let holding = false;
+let sendUpload;
+await page.routeWebSocket(/\/sync/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		if (holding && JSON.parse(String(message)).udfPath === "files:upload") sendUpload = () => server.send(message);
+		else server.send(message);
+	});
+});
 const files = async () => (await db("files")).map((f) => f.storageId);
 const upload = async (name) => {
 	await page.locator('input[id^="settings-logo"]').first().setInputFiles({ name, mimeType: "image/png", buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 100 } }) });
@@ -68,7 +78,15 @@ const [saved] = await files();
 await page.getByRole("button", { name: "Save settings" }).click();
 await expect(page.getByText("Settings saved", { exact: true })).toBeVisible();
 await shot("saved");
+holding = true;
 await upload("third.png");
+await expect.poll(() => Boolean(sendUpload)).toBe(true);
+await expect(page.getByRole("button", { name: "Save settings" })).toBeDisabled();
+await page.locator("form").evaluate((form) => form.requestSubmit());
+await shot("uploading");
+sendUpload();
+await expect(page.getByRole("button", { name: "Save settings" })).toBeEnabled();
+expect((await db("settings"))[0].logoStorageId).toBe(saved);
 await expect.poll(async () => (await files()).length).toBe(2);
 await page.getByRole("link", { name: "Dashboard" }).first().click();
 await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();

@@ -89,23 +89,29 @@ export function createReceiptUploads(
 		},
 		/**
 		 * Renews unsaved receipts with `keep`, which returns the ones already
-		 * deleted, and uploads those again. Returns whether there were any.
+		 * deleted, and uploads those again. Returns whether it did. One being
+		 * replaced stays attached, in case the new receipt fails or is cancelled.
+		 * `replaceFailed` gives up on failed replacements and restores the current
+		 * receipt.
 		 */
 		renew: async (
 			keep: (storageIds: StorageId[]) => Promise<StorageId[]>,
 			send: Send,
+			{ replaceFailed = false } = {},
 		) => {
 			if (unsaved.size === 0) return false;
 			const missing = await keep(
 				[...unsaved.values()].map(({ storageId }) => storageId),
 			);
-			const lost = [...unsaved].filter(([, { storageId }]) =>
-				missing.includes(storageId),
-			);
+			const lost = [...unsaved].filter(([claimId, { storageId }]) => {
+				const status = uploads.get(claimId)?.status;
+				const canRestore = !status || (replaceFailed && status === "failed");
+				return canRestore && missing.includes(storageId);
+			});
 			for (const [claimId, { file }] of lost) {
 				unsaved.delete(claimId);
 				onAttached(claimId);
-				if (!uploads.has(claimId)) void start(claimId, file, send);
+				void start(claimId, file, send);
 			}
 			return lost.length > 0;
 		},

@@ -41,11 +41,12 @@ export function useUnsavedUploads(
 				),
 		),
 	);
-	const [renew] = useState(() => async () => {
+	const [renew] = useState(() => async (replaceFailed = false) => {
 		try {
 			return await tracker.renew(
 				(storageIds) => keep({ storageIds }),
 				(file, signal) => latest.current.uploadImage(file, signal),
+				{ replaceFailed },
 			);
 		} catch (error) {
 			console.error("Error keeping unsaved uploads:", error);
@@ -82,6 +83,6 @@ export function useUnsavedUploads(
 		remove: tracker.remove,
 		markSaved: tracker.markSaved,
 		/** After a failed save, uploads anything that has expired. Returns whether it had to. */
-		restoreExpired: renew,
+		restoreExpired: () => renew(true),
 	};
 }

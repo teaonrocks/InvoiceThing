@@ -15,13 +15,21 @@ const MINUTE = 60 * 1000;
 /** How long an upload is kept without being saved or renewed by an open form. */
 export const UNSAVED_FILE_LIFETIME = 3 * 24 * 60 * MINUTE;
 
+/** Tabs opened before uploads could be renewed get longer to save them. */
+export const UNRENEWED_FILE_LIFETIME = 21 * 24 * 60 * MINUTE;
+
 /** Convex stops an action after this long. */
 const ACTION_TIME_LIMIT = 10 * MINUTE;
 
 // Store a file and record who uploaded it. Both happen here, under one login,
 // so the browser never has to say who a file belongs to.
 export const upload = action({
-	args: { bytes: v.bytes(), contentType: v.string() },
+	args: {
+		bytes: v.bytes(),
+		contentType: v.string(),
+		/** Whether the form calls `keep` while it is open. */
+		isRenewed: v.optional(v.boolean()),
+	},
 	handler: async (ctx, args): Promise<Id<"_storage">> => {
 		const started = await ctx.runMutation(internal.files.startUpload, {
 			size: args.bytes.byteLength,
@@ -35,6 +43,7 @@ export const upload = action({
 			await ctx.runMutation(internal.files.recordOwner, {
 				...started,
 				storageId,
+				isRenewed: args.isRenewed ?? false,
 			});
 		} catch (error) {
 			await ctx.storage.delete(storageId);
@@ -70,9 +79,12 @@ export const recordOwner = internalMutation({
 		userId: v.id("users"),
 		storageId: v.id("_storage"),
 		recoveryId: v.id("_scheduled_functions"),
+		isRenewed: v.boolean(),
 	},
-	handler: async (ctx, { userId, storageId, recoveryId }) => {
-		const keepUntil = Date.now() + UNSAVED_FILE_LIFETIME;
+	handler: async (ctx, { userId, storageId, recoveryId, isRenewed }) => {
+		const keepUntil =
+			Date.now() +
+			(isRenewed ? UNSAVED_FILE_LIFETIME : UNRENEWED_FILE_LIFETIME);
 		await ctx.db.insert("files", { userId, storageId, keepUntil });
 		await ctx.scheduler.runAt(keepUntil, internal.files.deleteIfUnsaved, {
 			storageId,

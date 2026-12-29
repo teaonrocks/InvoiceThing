@@ -186,6 +186,7 @@ function SettingsPage() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (logoUpload.isUploading) return;
 
 		if (!currentUser) {
 			toast({
@@ -589,7 +590,7 @@ function SettingsPage() {
 					<div className="pointer-events-none sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-end *:pointer-events-auto md:bottom-6">
 						<Button
 							type="submit"
-							disabled={isSubmitting}
+							disabled={isSubmitting || logoUpload.isUploading}
 							className="shadow-xl disabled:opacity-100"
 						>
 							{isSubmitting ? (
