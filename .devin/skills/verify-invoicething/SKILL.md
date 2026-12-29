@@ -71,6 +71,16 @@ Other commands:
 - `$V reseed` empties the database, except for the test user, and restores the seed.
 - `$V db <table>` prints a table as JSON lines.
 
+### Run the written journeys
+
+```bash
+.devin/skills/verify-invoicething/scripts/journeys.mjs invoice-editor/number invoice-management
+```
+
+This reseeds and drives each matching journey in `features/`, and exits with an error if any fails. Name a feature or one step. `.github/workflows/browser.yml` runs the invoice journeys this way on every pull request, so a journey added to those files runs there too. Its evidence and server logs are in the run's `browser-evidence` artifact.
+
+A journey fails if it takes longer than two minutes.
+
 ## Evidence
 
 Each `drive` saves to `/tmp/verify-invoicething/evidence/<run>/<feature>/<step>/`, and prints the path:
@@ -102,4 +112,4 @@ This stops only the processes that `start` created, deletes the test user, and r
 - **Login is not covered.** The project's Clerk instance offers only Google, which cannot be automated. The verification instance rejects the app's Clerk SDK version on its sign-in form. `start` therefore signs in with a Clerk Agent Task. The session and its tokens are real, but the sign-in and sign-up forms are never submitted.
 - **Clerk settings can differ.** The verification instance has its own `convex` token template. A change to the project's own Clerk settings is not tested.
 - **This is the development build.** Vercel routing, caching headers, and the production bundle need `pnpm build` or a preview deployment.
-- **Clerk limits new instances.** If the first `start` reports `too_many_requests`, wait a minute and try again. Do not delete the cached instance.
+- **Clerk limits new instances.** `start` retries for 90 seconds. If it still reports `too_many_requests`, wait a minute and try again. Do not delete the cached instance.

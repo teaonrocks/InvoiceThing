@@ -286,7 +286,7 @@ expect((await db("invoices")).filter((i) => i.invoiceNumber === "42")).toHaveLen
 JS
 ```
 
-- **A late suggestion.** Hold back the suggestion until the user has typed. It replaces neither a typed number nor one that was typed and cleared, but still fills an untouched field.
+- **A late suggestion.** Hold back the suggestion until the user has typed. Then release it and add a client, which shows that it has arrived. It replaces neither a typed number nor one that was typed and cleared, but still fills an untouched field.
 
 ```bash
 $V drive invoice-editor/late-number <<'JS'
@@ -317,7 +317,13 @@ for (const [typed, kept] of [["42", "42"], ["4", ""], [null, "INV-1008"]]) {
 	if (typed) await number.pressSequentially(typed);
 	if (typed && !kept) await number.press("Backspace");
 	release();
-	await expect(page.locator("#dueDate")).not.toHaveText("Pick a date");
+	// Updates arrive in order, so once the new client shows, the suggestion has been handled
+	const client = `Late ${kept || "blank"}`;
+	await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+	await page.getByPlaceholder("Search clients").fill(client);
+	await page.getByRole("button", { name: `Add "${client}"` }).click();
+	await page.getByRole("dialog", { name: "Add client" }).getByRole("button", { name: "Add client" }).click();
+	await expect(page.getByRole("combobox").filter({ hasText: client })).toBeVisible();
 	await expect(number).toHaveValue(kept);
 	await shot(`late-${kept || "blank"}`);
 	log("kept", JSON.stringify(kept));

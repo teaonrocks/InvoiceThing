@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* global Buffer, console, fetch, process, setTimeout, window */
+/* global Buffer, clearTimeout, console, fetch, process, setTimeout, window */
 // Launches and drives an isolated Pare Invoice for verification. See ../SKILL.md.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -12,6 +12,10 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
 const PLAYWRIGHT_VERSION = "1.66.1";
+// Pinned so runs are repeatable. Finding the newest one also uses GitHub's
+// anonymous API, whose limit is shared by everyone on the same CI address.
+const CONVEX_BACKEND_VERSION = "precompiled-2026-12-21-26984c6";
+const DRIVE_SECONDS = 120;
 const SEED = "migrations/seedMockDashboardData:seedMockDashboardData";
 const DEPLOYMENT = "anonymous-agent";
 
@@ -25,6 +29,7 @@ const root = path.join(os.tmpdir(), "verify-invoicething");
 const runDir = path.join(root, "runs", runId);
 const evidenceDir = path.join(root, "evidence", runId);
 const cacheDir = path.join(os.homedir(), ".cache", "verify-invoicething");
+const clerkFile = path.join(cacheDir, "clerk.json");
 const stateFile = path.join(runDir, "state.json");
 const externalId = `verify-invoicething-${runId}`;
 const testEmail = `verify-${runId}+clerk_test@example.com`;
@@ -75,17 +80,16 @@ async function clerkApi(clerk, method, route, body) {
  * keys and never touch the project's own users. It is created once and cached.
  */
 async function loadClerk() {
-	const file = path.join(cacheDir, "clerk.json");
-	let clerk = fs.existsSync(file)
-		? JSON.parse(fs.readFileSync(file, "utf8"))
-		: await createClerkInstance(file);
+	let clerk = fs.existsSync(clerkFile)
+		? JSON.parse(fs.readFileSync(clerkFile, "utf8"))
+		: await createClerkInstance();
 	let templates;
 	try {
 		templates = await clerkApi(clerk, "GET", "/jwt_templates");
 	} catch (error) {
 		// Clerk removes unclaimed instances. Anything else is worth stopping for.
 		if (![401, 403, 404].includes(error.status)) throw error;
-		clerk = await createClerkInstance(file);
+		clerk = await createClerkInstance();
 		templates = [];
 	}
 	if (!templates.some(({ name }) => name === "convex")) {
@@ -99,8 +103,17 @@ async function loadClerk() {
 }
 
 /** Saved straight away, because Clerk limits how often these can be created. */
-async function createClerkInstance(file) {
-	const instance = await clerkApi(null, "POST", "/accountless_applications");
+async function createClerkInstance() {
+	let instance;
+	for (let attempt = 1; !instance; attempt++) {
+		try {
+			instance = await clerkApi(null, "POST", "/accountless_applications");
+		} catch (error) {
+			if (error.status !== 429 || attempt === 4) throw error;
+			console.log("Clerk is limiting new instances. Trying again in 30s.");
+			await sleep(30_000);
+		}
+	}
 	const host = Buffer.from(instance.publishable_key.split("_")[2], "base64")
 		.toString()
 		.replace("$", "");
@@ -110,7 +123,7 @@ async function createClerkInstance(file) {
 		issuer: `https://${host}`,
 	};
 	fs.mkdirSync(cacheDir, { recursive: true });
-	fs.writeFileSync(file, JSON.stringify(clerk, null, 2), { mode: 0o600 });
+	fs.writeFileSync(clerkFile, JSON.stringify(clerk, null, 2), { mode: 0o600 });
 	return clerk;
 }
 
@@ -290,7 +303,15 @@ async function start(args) {
 		// create it with an empty folder and link the checkout's functions after.
 		const functions = path.join(project, "convex");
 		fs.mkdirSync(functions);
-		convex("dev", "--once", "--typecheck", "disable");
+		convex(
+			"dev",
+			"--once",
+			"--typecheck",
+			"disable",
+			"--local",
+			"--local-backend-version",
+			CONVEX_BACKEND_VERSION,
+		);
 		fs.rmSync(functions, { recursive: true });
 		fs.symlinkSync(path.join(repo, "convex"), functions);
 		launch(
@@ -306,6 +327,9 @@ async function start(args) {
 				"disable",
 				"--tail-logs",
 				"always",
+				"--local",
+				"--local-backend-version",
+				CONVEX_BACKEND_VERSION,
 			],
 			{ cwd: project, env: convexEnv() },
 		);
@@ -524,15 +548,28 @@ async function drive([name]) {
 	};
 
 	let failure;
+	let timer;
 	try {
 		const AsyncFunction = (async () => {}).constructor;
 		const scope = { page, context, expect, goto, shot, db, save, log, dir };
-		await new AsyncFunction(...Object.keys(scope), script)(
-			...Object.values(scope),
-		);
+		await Promise.race([
+			new AsyncFunction(...Object.keys(scope), script)(...Object.values(scope)),
+			new Promise((_, reject) => {
+				timer = setTimeout(
+					() => reject(new Error(`Not finished after ${DRIVE_SECONDS}s`)),
+					DRIVE_SECONDS * 1000,
+				);
+			}),
+		]);
 	} catch (error) {
-		failure = error;
-		lines.push(`FAILED ${error.message}`);
+		failure = error instanceof Error ? error : new Error(String(error));
+		// The function that wraps the script adds two lines above it.
+		const line = Number(failure.stack.match(/<anonymous>:(\d+):\d+/)?.[1]) - 2;
+		const source = script.split("\n")[line - 1]?.trim();
+		if (source) failure.message += `\nat script.js:${line}: ${source}`;
+		lines.push(`FAILED ${failure.message}`);
+	} finally {
+		clearTimeout(timer);
 	}
 	await shot(failure ? "failure" : "final").catch(() => {});
 	lines.push(failure ? "RESULT fail" : "RESULT pass");
@@ -561,10 +598,13 @@ async function stop() {
 			() => process.kill(-proc.pid, "SIGKILL"),
 		);
 	}
-	try {
-		console.log(`Deleted ${await deleteTestUsers(await loadClerk())} Clerk test user(s)`);
-	} catch (error) {
-		problems.push(`Clerk test user not deleted: ${error.message}`);
+	// Without a cached instance there is no user to delete.
+	if (fs.existsSync(clerkFile)) {
+		try {
+			console.log(`Deleted ${await deleteTestUsers(await loadClerk())} Clerk test user(s)`);
+		} catch (error) {
+			problems.push(`Clerk test user not deleted: ${error.message}`);
+		}
 	}
 	fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 5 });
 	console.log(`Stopped. Evidence kept in ${evidenceDir}`);
