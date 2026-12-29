@@ -9,6 +9,7 @@ Clients lets a user keep the people and companies they bill, with contact detail
 - `client-preview` shows a client's details in a dialog.
 - `client-edit` changes a client's details.
 - `client-delete` removes one client, or several at once.
+- `client-selection` keeps each tick with its client when the list changes.
 
 ## How to get to it (user POV)
 
@@ -110,9 +111,98 @@ expect(await db("clients")).toHaveLength(0);
 JS
 ```
 
+- **Keep the right client ticked.** Tick `Acme Studio`, add a client in another tab, then delete `Northwind Design Co.` from its menu. Only Acme stays ticked, and `Delete` removes only Acme.
+
+```bash
+$V drive clients/selection <<'JS'
+const add = async (tab, name) => {
+	await tab.getByRole("button", { name: "Add client" }).click();
+	await tab.getByLabel("Name *").fill(name);
+	await tab.getByLabel("Name *").press("Enter");
+	await expect(tab.getByRole("dialog")).toBeHidden();
+};
+await goto("/clients", "Clients");
+const ticked = page.getByRole("checkbox", { name: /^Select client/, checked: true });
+const expectGone = (name) => expect(page.getByText(name, { exact: true })).toHaveCount(0);
+const expectNothingTicked = async () => {
+	await expect(page.getByRole("checkbox", { name: "Select all", checked: false })).toBeVisible();
+	await expect(ticked).toHaveCount(0);
+	await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeHidden();
+};
+const expectOnlyAcme = async () => {
+	await expect(ticked).toHaveCount(1);
+	await expect(ticked).toHaveAccessibleName("Select client Acme Studio");
+	await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+};
+await page.getByRole("checkbox", { name: "Select client Acme Studio" }).click();
+const other = await context.newPage();
+await other.goto(page.url());
+await add(other, "Harbour Audio");
+await other.close();
+await expect(page.getByRole("row", { name: /Harbour Audio/ })).toBeVisible();
+await expectOnlyAcme();
+await shot("after-add");
+await page.getByRole("row", { name: /Northwind/ }).getByRole("button").click();
+await page.getByRole("menuitem", { name: "Delete" }).click();
+await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+await expectGone("Northwind Design Co.");
+await expectOnlyAcme();
+await page.getByRole("button", { name: "Delete", exact: true }).click();
+await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+await expectGone("Acme Studio");
+await expectNothingTicked();
+expect((await db("clients")).map((c) => c.name)).toEqual(["Harbour Audio"]);
+JS
+```
+
+- **Delete several, with a failure partway.** The test refuses the second of three deletes. The two clients that are left stay ticked, and deleting again removes them.
+
+```bash
+$V drive clients/bulk-delete-partial <<'JS'
+let deletes = 0;
+let failing = true;
+await page.routeWebSocket(/\/sync$/, (socket) => {
+	const server = socket.connectToServer();
+	socket.onMessage((message) => {
+		const request = JSON.parse(message);
+		if (failing && request.type === "Mutation" && request.udfPath === "clients:remove" && ++deletes === 2) {
+			socket.send(JSON.stringify({ type: "MutationResponse", requestId: request.requestId, success: false, result: "Refused by the test", logLines: [] }));
+		} else {
+			server.send(message);
+		}
+	});
+});
+await goto("/clients", "Clients");
+await page.getByRole("button", { name: "Add client" }).click();
+await page.getByLabel("Name *").fill("Harbour Audio");
+await page.getByLabel("Name *").press("Enter");
+await expect(page.getByRole("row", { name: /Harbour Audio/ })).toBeVisible();
+const boxes = page.getByRole("checkbox", { name: /^Select client/ });
+const ticked = page.getByRole("checkbox", { name: /^Select client/, checked: true });
+const remove = async () => {
+	await page.getByRole("button", { name: "Delete", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+};
+await page.getByRole("checkbox", { name: "Select all" }).click();
+await expect(page.getByText("3 selected", { exact: true })).toBeVisible();
+await remove();
+await expect(boxes).toHaveCount(2);
+await expect(page.getByRole("button", { name: "Delete", exact: true })).toBeEnabled();
+await expect(ticked).toHaveCount(2);
+await expect(page.getByText("2 selected", { exact: true })).toBeVisible();
+await shot("two-left");
+expect(await db("clients")).toHaveLength(2);
+failing = false;
+await remove();
+await expect(page.getByText("No clients yet")).toBeVisible();
+expect(await db("clients")).toHaveLength(0);
+JS
+```
+
 ## Gotchas
 
 - `clients/edit-from-menu` fails because of an app bug: `Edit client` opens the profile without starting the edit. Keep the journey as it is until the app is fixed.
 - Run `$V reseed` between these journeys. They delete each other's clients.
 - Adding a client shows no confirmation message. The dialog closing and the new row are the only signs.
 - Cancelling the delete dialog leaves the row's menu open. Press Escape before using the page again.
+- A closing dialog or an open menu hides the page from role locators, so a check that a row or tick is gone can pass too early. Check with text, or check something visible first.

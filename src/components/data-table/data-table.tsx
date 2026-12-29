@@ -44,7 +44,7 @@ interface DataTableProps<TData, TValue> {
 	pageSize?: number;
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends { _id: string }, TValue>({
 	columns,
 	data,
 	filterKey,
@@ -72,6 +72,7 @@ export function DataTable<TData, TValue>({
 	const table = useReactTable({
 		data,
 		columns,
+		getRowId: (row) => row._id,
 		state: {
 			sorting,
 			columnFilters,
@@ -92,12 +93,13 @@ export function DataTable<TData, TValue>({
 		meta,
 	});
 
+	const selectedRows = table.getFilteredSelectedRowModel().rows;
+
 	React.useEffect(() => {
 		if (!onSelectionChange) return;
-		onSelectionChange(
-			table.getSelectedRowModel().rows.map((row) => row.original)
-		);
-	}, [onSelectionChange, table, rowSelection]);
+		onSelectionChange(selectedRows.map((row) => row.original));
+		return () => onSelectionChange([]);
+	}, [onSelectionChange, selectedRows]);
 
 	const handleRowClick = React.useCallback(
 		(rowData: TData, event: React.MouseEvent<HTMLTableRowElement>) => {

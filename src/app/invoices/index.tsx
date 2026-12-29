@@ -377,9 +377,6 @@ function InvoicesPage() {
 				await deleteInvoices({
 					invoiceIds: [invoice._id],
 				});
-				setSelectedInvoices((current) =>
-					current.filter((item) => item._id !== invoice._id),
-				);
 				toast({
 					title: "Invoice deleted",
 					description: `Invoice ${invoice.invoiceNumber} has been removed.`,
@@ -464,7 +461,7 @@ function InvoicesPage() {
 		[selectedIds, toast, updateStatusBulk],
 	);
 
-	const handleBulkDelete = useCallback(async () => {
+	const handleBulkDelete = useCallback(async (clearSelection: () => void) => {
 		if (!selectedIds.length) return;
 		setIsDeleting(true);
 		try {
@@ -474,7 +471,7 @@ function InvoicesPage() {
 			posthog.capture("invoice_bulk_deleted", {
 				invoice_count: selectedIds.length,
 			});
-			setSelectedInvoices([]);
+			clearSelection();
 			if (previewInvoiceId && selectedIds.includes(previewInvoiceId)) {
 				handlePreviewClose();
 			}
@@ -632,7 +629,7 @@ function InvoicesPage() {
 									isDeleting,
 									downloadingInvoiceId,
 								}}
-								renderToolbar={() =>
+								renderToolbar={(table) =>
 									selectedCount > 0 ? (
 										<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
 											<span className="text-sm text-muted-foreground">
@@ -711,7 +708,11 @@ function InvoicesPage() {
 															Cancel
 														</AlertDialogCancel>
 														<AlertDialogAction
-															onClick={() => void handleBulkDelete()}
+															onClick={() =>
+																void handleBulkDelete(() =>
+																	table.resetRowSelection(true),
+																)
+															}
 															disabled={isDeleting}
 															className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 														>
