@@ -179,9 +179,6 @@ function ClientsPage() {
 					client_id: client._id,
 					source: "clients_list",
 				});
-				setSelectedClients((current) =>
-					current.filter((item) => item._id !== client._id),
-				);
 				toast({
 					title: "Client removed",
 					description: `${client.name} has been deleted.`,
@@ -203,14 +200,14 @@ function ClientsPage() {
 		[deleteClient, handlePreviewClose, previewClientId, toast],
 	);
 
-	const handleBulkDelete = useCallback(async () => {
+	const handleBulkDelete = useCallback(async (clearSelection: () => void) => {
 		if (!selectedIds.length) return;
 		setIsDeleting(true);
 		try {
 			for (const clientId of selectedIds) {
 				await deleteClient({ clientId });
 			}
-			setSelectedClients([]);
+			clearSelection();
 			if (previewClientId && selectedIds.includes(previewClientId)) {
 				handlePreviewClose();
 			}
@@ -358,7 +355,7 @@ function ClientsPage() {
 						filterPlaceholder="Filter by client..."
 						enableRowSelection
 						onSelectionChange={setSelectedClients}
-						renderToolbar={() =>
+						renderToolbar={(table) =>
 							selectedCount > 0 ? (
 								<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
 									<span className="text-sm text-muted-foreground">
@@ -394,7 +391,11 @@ function ClientsPage() {
 													Cancel
 												</AlertDialogCancel>
 												<AlertDialogAction
-													onClick={() => void handleBulkDelete()}
+													onClick={() =>
+														void handleBulkDelete(() =>
+															table.resetRowSelection(true),
+														)
+													}
 													disabled={isDeleting}
 													className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 												>
