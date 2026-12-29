@@ -9,8 +9,7 @@
     "start": "node .output/server/index.mjs",
     "lint": "eslint",
     "test": "vitest run",
-    "seed:mock": "convex run migrations/seedMockDashboardData:seedMockDashboardData",
-    "backfill:line-item-history": "convex run migrations/backfillClientLineItemHistory:backfillClientLineItemHistory"
+    "seed:mock": "convex run migrations/seedMockDashboardData:seedMockDashboardData"
   },
   "dependencies": {
     "@clerk/backend": "^2.36.0",

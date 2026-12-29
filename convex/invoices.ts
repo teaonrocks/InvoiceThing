@@ -10,6 +10,7 @@ import {
 	requireUser,
 	resolveUserId,
 } from "./access";
+import { deleteUnusedFiles } from "./files";
 
 // Utility function to round invoice total
 function roundToIncrement(value: number, increment: number): number {
@@ -95,56 +96,10 @@ function normalizeDescription(description: string): string {
 	return description.trim().toLowerCase();
 }
 
-async function upsertClientLineItemHistory(
-	ctx: MutationCtx,
-	userId: Id<"users">,
-	clientId: Id<"clients">,
-	lineItems: Array<{ description: string; unitPrice: number }>,
-) {
-	const now = Date.now();
+/** How many of a client's latest invoices to look through for suggestions. */
+const SUGGESTION_INVOICE_LIMIT = 50;
 
-	for (const item of lineItems) {
-		const description = item.description.trim();
-		if (!description || item.unitPrice <= 0) continue;
-
-		const normalizedDescription = normalizeDescription(description);
-
-		const existing = await ctx.db
-			.query("clientLineItemHistory")
-			.withIndex("by_user_client", (q) =>
-				q.eq("userId", userId).eq("clientId", clientId),
-			)
-			.filter((q) =>
-				q.and(
-					q.eq(q.field("normalizedDescription"), normalizedDescription),
-					q.eq(q.field("unitPrice"), item.unitPrice),
-				),
-			)
-			.first();
-
-		if (existing) {
-			await ctx.db.patch(existing._id, {
-				description,
-				lastUsedAt: now,
-				usageCount: existing.usageCount + 1,
-				updatedAt: now,
-			});
-		} else {
-			await ctx.db.insert("clientLineItemHistory", {
-				userId,
-				clientId,
-				description,
-				unitPrice: item.unitPrice,
-				normalizedDescription,
-				lastUsedAt: now,
-				usageCount: 1,
-				createdAt: now,
-				updatedAt: now,
-			});
-		}
-	}
-}
-
+// Line items used before for this client, newest first
 export const getLineItemHistoryByClient = query({
 	args: {
 		userId: v.id("users"),
@@ -152,14 +107,33 @@ export const getLineItemHistoryByClient = query({
 	},
 	handler: async (ctx, args) => {
 		await requireUser(ctx, args.userId);
-		const items = await ctx.db
-			.query("clientLineItemHistory")
-			.withIndex("by_user_client", (q) =>
-				q.eq("userId", args.userId).eq("clientId", args.clientId),
-			)
-			.collect();
+		const invoices = await ctx.db
+			.query("invoices")
+			.withIndex("by_client", (q) => q.eq("clientId", args.clientId))
+			.order("desc")
+			.take(SUGGESTION_INVOICE_LIMIT);
+		const lineItems = await Promise.all(
+			invoices
+				.filter((invoice) => invoice.userId === args.userId)
+				.map((invoice) =>
+					ctx.db
+						.query("lineItems")
+						.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
+						.collect(),
+				),
+		);
 
-		return items.sort((a, b) => b.lastUsedAt - a.lastUsedAt);
+		const suggestions = new Map<
+			string,
+			{ description: string; unitPrice: number }
+		>();
+		for (const item of lineItems.flat()) {
+			const description = item.description.trim();
+			const key = `${item.unitPrice}|${normalizeDescription(description)}`;
+			if (!description || item.unitPrice <= 0 || suggestions.has(key)) continue;
+			suggestions.set(key, { description, unitPrice: item.unitPrice });
+		}
+		return [...suggestions.values()];
 	},
 });
 
@@ -264,16 +238,6 @@ export const create = mutation({
 				imageStorageId: claim.imageStorageId,
 			});
 		}
-
-		await upsertClientLineItemHistory(
-			ctx,
-			args.userId,
-			args.clientId,
-			args.lineItems.map((item) => ({
-				description: item.description,
-				unitPrice: item.unitPrice,
-			})),
-		);
 
 		return invoiceId;
 	},
@@ -524,22 +488,16 @@ export const update = mutation({
 				imageStorageId: claim.imageStorageId,
 			});
 		}
-
-		await upsertClientLineItemHistory(
+		await deleteUnusedFiles(
 			ctx,
-			args.userId,
-			args.clientId,
-			args.lineItems.map((item) => ({
-				description: item.description,
-				unitPrice: item.unitPrice,
-			})),
+			existingClaims.map((claim) => claim.imageStorageId),
 		);
 
 		return args.invoiceId;
 	},
 });
 
-// Delete an invoice and its line items
+// Delete an invoice with its line items, expenses and receipts
 export const remove = mutation({
 	args: { invoiceId: v.id("invoices") },
 	handler: async (ctx, args) => {
@@ -585,6 +543,10 @@ const deleteInvoiceWithRelations = async (
 	}
 
 	await ctx.db.delete(invoiceId);
+	await deleteUnusedFiles(
+		ctx,
+		claims.map((claim) => claim.imageStorageId),
+	);
 };
 
 // Add a reimbursable expense (claim) to an existing invoice — for mobile quick capture
