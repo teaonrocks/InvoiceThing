@@ -9,6 +9,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 - `invoice-inline-client` creates a client without leaving the form.
 - `invoice-saved-items` suggests line items used before for the same client.
 - `invoice-validation` refuses an incomplete invoice.
+- `invoice-due-date` follows the issue date until the user chooses a due date.
 - `invoice-edit` changes a saved invoice and its total.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
 - `invoice-phone-focus` keeps the focused field above the bottom bar on a phone.
@@ -91,6 +92,65 @@ await page.getByRole("button", { name: "Create invoice" }).click();
 expect((await alert).message()).toBe("Select a client first.");
 expect(page.url()).toContain("/invoices/new");
 expect(await db("invoices")).toHaveLength(7);
+JS
+```
+
+- **Due date.** Change the issue date twice, and the due date follows. Choose a due date, and it stays when the issue date changes, even if the date chosen is the one already shown. The saved invoice has both dates.
+
+```bash
+$V drive invoice-editor/due-date <<'JS'
+const issue = page.locator("#issueDate");
+const due = page.locator("#dueDate");
+const show = (date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+const [{ dueDateDays }] = await db("settings");
+const today = new Date();
+const nextMonth = (day) => new Date(today.getFullYear(), today.getMonth() + 1, day);
+const pick = async (field, date) => {
+	await field.click();
+	const calendar = page.getByRole("dialog");
+	const month = date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+	const months = (date.getFullYear() - today.getFullYear()) * 12 + date.getMonth() - today.getMonth();
+	for (let i = 0; i < months; i++) {
+		await calendar.getByRole("button", { name: "Go to the Next Month" }).click();
+	}
+	await expect(calendar.getByRole("grid", { name: month })).toBeVisible();
+	const label = new RegExp(`${date.toLocaleDateString("en-US", { month: "long" })} ${date.getDate()}(st|nd|rd|th), ${date.getFullYear()}`);
+	await calendar.getByRole("button", { name: label }).click();
+	await page.keyboard.press("Escape");
+	await expect(calendar).toBeHidden();
+};
+await goto("/invoices", "Invoices");
+await page.getByRole("link", { name: "New invoice" }).click();
+await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
+for (const day of [10, 12]) {
+	await pick(issue, nextMonth(day));
+	await expect(due).toHaveText(show(nextMonth(day + dueDateDays)));
+}
+await shot("automatic");
+const chosen = nextMonth(28);
+await pick(due, chosen);
+await pick(issue, nextMonth(15));
+await expect(issue).toHaveText(show(nextMonth(15)));
+await expect(due).toHaveText(show(chosen));
+await pick(due, chosen);
+await pick(issue, nextMonth(16));
+await expect(due).toHaveText(show(chosen));
+await shot("chosen");
+await page.getByRole("combobox").filter({ hasText: "Select a client" }).click();
+await page.getByRole("option", { name: /Acme Studio/ }).click();
+await page.getByPlaceholder("Service or product description").fill("Stage rig check");
+await page.getByLabel("Rate").fill("150");
+await page.getByRole("button", { name: "Create invoice" }).click();
+await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
+const saved = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1008");
+expect([saved.issueDate, saved.dueDate].map((date) => show(new Date(date)))).toEqual([show(nextMonth(16)), show(chosen)]);
+await goto("/invoices", "Invoices");
+await page.getByRole("link", { name: "New invoice" }).click();
+await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1009");
+await pick(issue, nextMonth(10));
+await pick(due, nextMonth(10 + dueDateDays));
+await pick(issue, nextMonth(12));
+await expect(due).toHaveText(show(nextMonth(10 + dueDateDays)));
 JS
 ```
 
