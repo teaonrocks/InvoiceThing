@@ -69,7 +69,7 @@ await goto("/clients", "Clients");
 await page.getByRole("row", { name: /Acme Studio/ }).getByRole("button", { name: /^Actions for/ }).click();
 await page.getByRole("menuitem", { name: "Edit client" }).click();
 await expect(page.getByRole("heading", { name: "Acme Studio", level: 1 })).toBeVisible();
-await expect(page.getByLabel("Contact person")).toHaveValue("Jordan Lee");
+await expect(page.getByLabel("Contact Person")).toHaveValue("Jordan Lee");
 JS
 ```
 
