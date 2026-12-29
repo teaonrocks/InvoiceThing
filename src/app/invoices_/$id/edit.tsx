@@ -448,7 +448,7 @@ function EditInvoicePage() {
 					</>
 				}
 			/>
-			<UnsavedChangesDialog {...unsavedChanges} />
+			<UnsavedChangesDialog {...unsavedChanges} record="invoice" />
 		</InvoiceFormPage>
 	);
 }

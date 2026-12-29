@@ -1,15 +1,19 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
+import {
+	ClientDetails,
+	hasDraftChanges,
+	type ClientDrafts,
+} from "@/components/client-details";
+import { InvoiceList } from "@/components/invoice-list";
+import { Stat } from "@/components/stat";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card } from "@/components/ui/card";
-import { PageHeader, RecordUnavailable } from "@/components/page";
+import { PageHeader, RecordUnavailable, Section } from "@/components/page";
 import {
 	Dialog,
 	DialogContent,
@@ -18,118 +22,66 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeft, Loader2, Pencil, Trash2 } from "lucide-react";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowLeft, Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { useAppData } from "@/context/app-data-provider";
 import { useToast } from "@/hooks/use-toast";
-import { formatAddressParts } from "@/lib/utils";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import {
+	describeDueDate,
+	sortForChasing,
+	summarizeInvoices,
+} from "@/lib/client-totals";
+import { countLabel } from "@/lib/utils";
+
+const INVOICES_SHOWN = 10;
 
 export const Route = createFileRoute("/clients/$id")({
-	validateSearch: (search: Record<string, unknown>): { mode?: "edit" } => ({
-		mode: search.mode === "edit" ? "edit" : undefined,
-	}),
 	component: ClientDetailPage,
-	// Start again for another client, or the form would keep this one's details
+	// Start again for another client, or the page would keep this one's edits
 	remountDeps: ({ params }) => params,
 });
 
 function ClientDetailPage() {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
-	const { mode } = Route.useSearch();
 	const { toast } = useToast();
 	const posthog = usePostHog();
 
 	const client = useQuery(api.clients.get, {
 		clientId: id as Id<"clients">,
 	})
-	const updateClient = useMutation(api.clients.update);
 	const deleteClient = useMutation(api.clients.remove);
+	const { invoices: allInvoices } = useAppData();
 
-	const [name, setName] = useState("");
-	const [email, setEmail] = useState("");
-	const [streetName, setStreetName] = useState("");
-	const [buildingName, setBuildingName] = useState("");
-	const [unitNumber, setUnitNumber] = useState("");
-	const [postalCode, setPostalCode] = useState("");
-	const [contactPerson, setContactPerson] = useState("");
-	const [isEditing, setIsEditing] = useState(mode === "edit");
-	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [drafts, setDrafts] = useState<ClientDrafts>({});
+	const [showAllInvoices, setShowAllInvoices] = useState(false);
 	const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
-	const [isLoaded, setIsLoaded] = useState(false);
 
-	// Drop the mode once it is used, so reloading or going back doesn't edit again
-	useEffect(() => {
-		if (mode) {
-			navigate({
-				to: ".",
-				search: (prev) => ({ ...prev, mode: undefined }),
-				replace: true,
-				resetScroll: false,
-			});
-		}
-	}, [mode, navigate]);
+	const unsavedChanges = useUnsavedChanges(
+		Boolean(client && hasDraftChanges(client, drafts)),
+	);
 
-	// Load client data when available
-	useEffect(() => {
-		if (client && !isLoaded) {
-			setName(client.name);
-			setEmail(client.email || "");
-			setStreetName(client.streetName || "");
-			setBuildingName(client.buildingName || "");
-			setUnitNumber(client.unitNumber || "");
-			setPostalCode(client.postalCode || "");
-			setContactPerson(client.contactPerson || "");
-			setIsLoaded(true);
-		}
-	}, [client, isLoaded]);
-
-	const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
-
-		if (!name) {
-			toast({
-				title: "Enter a name",
-				variant: "destructive",
-			})
-			return
-		}
-
-		setIsSubmitting(true);
-
-		try {
-			await updateClient({
-				clientId: id as Id<"clients">,
-				name,
-				email: email || undefined,
-				streetName: streetName.trim() || undefined,
-				buildingName: buildingName.trim() || undefined,
-				unitNumber: unitNumber.trim() || undefined,
-				postalCode: postalCode.trim() || undefined,
-				contactPerson: contactPerson || undefined,
-			})
-
-			toast({
-				title: "Client saved",
-			})
-
-			posthog.capture("client_updated", {
-				has_email: Boolean(email),
-				has_address: Boolean(streetName.trim()),
-			});
-
-			setIsEditing(false);
-		} catch (error) {
-			console.error("Error updating client:", error);
-			toast({
-				title: "Couldn't save the client",
-				description: "Please try again.",
-				variant: "destructive",
-			})
-		} finally {
-			setIsSubmitting(false);
-		}
-	}
+	const invoices = useMemo(
+		() =>
+			allInvoices &&
+			sortForChasing(allInvoices.filter(({ clientId }) => clientId === id)),
+		[allInvoices, id],
+	);
+	const totals = useMemo(
+		() => invoices && summarizeInvoices(invoices),
+		[invoices],
+	);
 
 	const handleDelete = async () => {
 		setIsDeleting(true);
@@ -143,6 +95,7 @@ function ClientDetailPage() {
 				title: `${client?.name ?? "Client"} deleted`,
 			})
 
+			unsavedChanges.allowLeaving();
 			navigate({ to: "/clients" });
 		} catch (error) {
 			console.error("Error deleting client:", error);
@@ -168,177 +121,118 @@ function ClientDetailPage() {
 		)
 	}
 
-	const formattedAddress = formatAddressParts({
-		streetName: client.streetName,
-		buildingName: client.buildingName,
-		unitNumber: client.unitNumber,
-		postalCode: client.postalCode,
-	})
+	const daysLate =
+		totals?.oldestDueDate &&
+		totals.oldestDueDate < Date.now() &&
+		describeDueDate({ status: "overdue", dueDate: totals.oldestDueDate });
 
 	return (
-		<div className="mx-auto w-full max-w-3xl px-5 py-4 sm:px-8 sm:py-8">
+		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<div className="mb-4">
-				<Link to="/clients">
-					<Button variant="ghost" size="sm" className="-ml-3">
+				<Button variant="ghost" size="sm" className="-ml-3" asChild>
+					<Link to="/clients">
 						<ArrowLeft className="h-4 w-4" />
 						Back to clients
-					</Button>
-				</Link>
+					</Link>
+				</Button>
 			</div>
 
-			<PageHeader title={isEditing ? "Edit client" : client.name}>
-				{!isEditing && (
-					<div className="flex flex-wrap gap-2">
-						<Button
-							variant="outline"
-							size="sm"
-							onClick={() => setIsEditing(true)}
-						>
-							<Pencil />
-							Edit
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							className="text-destructive"
-							onClick={() => setShowDeleteDialog(true)}
-						>
-							<Trash2 />
-							Delete
-						</Button>
-					</div>
-				)}
+			<PageHeader title={client.name}>
+				<div className="flex gap-2">
+					<Button asChild>
+						<Link to="/invoices/new" search={{ client: client._id }}>
+							<Plus />
+							Invoice client
+						</Link>
+					</Button>
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button variant="outline" size="icon">
+								<MoreHorizontal />
+								<span className="sr-only">More actions</span>
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="w-44">
+							<DropdownMenuItem
+								className="text-destructive focus:text-destructive"
+								onSelect={() => setShowDeleteDialog(true)}
+							>
+								Delete client
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				</div>
 			</PageHeader>
 
-			<Card variant="panel" className="p-5 sm:p-6">
-				{isEditing ? (
-					<form onSubmit={handleSubmit} className="space-y-4">
-						<div className="space-y-2">
-							<Label htmlFor="name">Name *</Label>
-							<Input
-								id="name"
-								value={name}
-								onChange={(e) => setName(e.target.value)}
-								required
-							/>
-						</div>
+			<div className="min-w-0 space-y-10">
+				<dl className="grid grid-cols-2 items-end gap-x-6 gap-y-6 md:grid-cols-[2fr_1fr_1fr]">
+					<Stat
+						large
+						label="Owes you"
+						value={totals?.owed}
+						detail={countLabel(totals?.unpaidCount ?? 0, "unpaid invoice")}
+					/>
+					<Stat
+						label="Overdue"
+						value={totals?.overdue}
+						detail={[countLabel(totals?.overdueCount ?? 0, "invoice"), daysLate]
+							.filter(Boolean)
+							.join(totals?.overdueCount === 1 ? ", " : ", up to ")}
+					/>
+					<Stat
+						label="Paid"
+						value={totals?.paid}
+						detail={countLabel(totals?.paidCount ?? 0, "invoice")}
+					/>
+				</dl>
 
-						<div className="space-y-2">
-							<Label htmlFor="email">Email</Label>
-							<Input
-								id="email"
-								type="email"
-								value={email}
-								onChange={(e) => setEmail(e.target.value)}
-								placeholder="client@example.com"
-							/>
-						</div>
-
-						<div className="grid gap-4 sm:grid-cols-2">
-							<div className="grid gap-2 sm:col-span-2">
-								<Label htmlFor="streetName">Street name</Label>
-								<Input
-									id="streetName"
-									value={streetName}
-									onChange={(e) => setStreetName(e.target.value)}
-									placeholder="123 Main Street"
-								/>
-							</div>
-							<div className="grid gap-2">
-								<Label htmlFor="buildingName">Building name</Label>
-								<Input
-									id="buildingName"
-									value={buildingName}
-									onChange={(e) => setBuildingName(e.target.value)}
-									placeholder="Sunrise Plaza"
-								/>
-							</div>
-							<div className="grid gap-2">
-								<Label htmlFor="unitNumber">Unit number</Label>
-								<Input
-									id="unitNumber"
-									value={unitNumber}
-									onChange={(e) => setUnitNumber(e.target.value)}
-									placeholder="12-34"
-								/>
-							</div>
-							<div className="grid gap-2">
-								<Label htmlFor="postalCode">Postal code</Label>
-								<Input
-									id="postalCode"
-									value={postalCode}
-									onChange={(e) => setPostalCode(e.target.value)}
-									placeholder="123456"
-								/>
-							</div>
-						</div>
-
-						<div className="space-y-2">
-							<Label htmlFor="contactPerson">Contact person</Label>
-							<Input
-								id="contactPerson"
-								value={contactPerson}
-								onChange={(e) => setContactPerson(e.target.value)}
-								placeholder="John Doe"
-							/>
-						</div>
-
-						<div className="flex justify-end gap-3 pt-4">
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => {
-									setIsEditing(false)
-									// Reset to original values
-									if (client) {
-										setName(client.name)
-										setEmail(client.email || "")
-										setStreetName(client.streetName || "");
-										setBuildingName(client.buildingName || "");
-										setUnitNumber(client.unitNumber || "");
-										setPostalCode(client.postalCode || "");
-										setContactPerson(client.contactPerson || "");
+				<div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-12">
+					<Section title="Invoices">
+						<div className="px-1">
+							{!invoices ? (
+								<div className="space-y-6 py-3">
+									{[0, 1, 2].map((row) => (
+										<Skeleton key={row} className="h-11 w-full" />
+									))}
+								</div>
+							) : invoices.length === 0 ? (
+								<EmptyState message="No invoices yet" />
+							) : (
+								<InvoiceList
+									forOneClient
+									invoices={
+										showAllInvoices
+											? invoices
+											: invoices.slice(0, INVOICES_SHOWN)
 									}
-								}}
-								disabled={isSubmitting}
-							>
-								Cancel
-							</Button>
-							<Button type="submit" disabled={isSubmitting}>
-								{isSubmitting ? (
-									<>
-										<Loader2 className="h-4 w-4 animate-spin" />
-										Saving…
-									</>
-								) : (
-									"Save changes"
-								)}
-							</Button>
+								/>
+							)}
+							{!showAllInvoices &&
+							invoices &&
+							invoices.length > INVOICES_SHOWN ? (
+								<Button
+									variant="outline"
+									size="sm"
+									className="mt-3"
+									onClick={() => setShowAllInvoices(true)}
+								>
+									Show all {invoices.length} invoices
+								</Button>
+							) : null}
 						</div>
-					</form>
-				) : (
-					<dl className="-my-4 divide-y">
-						{client.email && (
-							<ClientField label="Email">{client.email}</ClientField>
-						)}
-						{formattedAddress && (
-							<ClientField label="Address">{formattedAddress}</ClientField>
-						)}
-						{client.contactPerson && (
-							<ClientField label="Contact person">
-								{client.contactPerson}
-							</ClientField>
-						)}
-						<ClientField label="Added">
-							{new Date(client.createdAt).toLocaleDateString("en-US", {
-								year: "numeric",
-								month: "long",
-								day: "numeric",
-							})}
-						</ClientField>
-					</dl>
-				)}
-			</Card>
+					</Section>
+
+					<Section title="Details">
+						<ClientDetails
+							client={client}
+							drafts={drafts}
+							setDrafts={setDrafts}
+						/>
+					</Section>
+				</div>
+			</div>
+
+			<UnsavedChangesDialog {...unsavedChanges} record="client" />
 
 			{/* Delete Confirmation Dialog */}
 			<Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
@@ -377,19 +271,4 @@ function ClientDetailPage() {
 			</Dialog>
 		</div>
 	)
-}
-
-function ClientField({
-	label,
-	children,
-}: {
-	label: string;
-	children: ReactNode;
-}) {
-	return (
-		<div className="flex flex-wrap justify-between gap-x-6 gap-y-1 py-4">
-			<dt className="text-muted-foreground">{label}</dt>
-			<dd className="min-w-0 whitespace-pre-wrap break-words">{children}</dd>
-		</div>
-	);
 }

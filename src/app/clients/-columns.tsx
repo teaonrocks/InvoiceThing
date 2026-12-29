@@ -21,6 +21,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
 import { ColumnHeader } from "@/components/data-table/column-header";
 import { Loader2, MoreHorizontal, Trash2 } from "lucide-react";
 
@@ -28,13 +29,15 @@ export interface ClientRow {
 	_id: Id<"clients">;
 	name: string;
 	email?: string;
-	address?: string | null;
-	contactPerson?: string | null;
-	createdAt: number;
-	invoiceCount?: number;
+	contactPerson?: string;
+	owed: number;
+	overdue: number;
+	lastInvoiceDate?: number;
+	lastInvoiceNumber?: string;
 }
 
 interface ClientColumnMeta {
+	onEditClient?: (client: ClientRow) => void;
 	onDeleteClient?: (client: ClientRow) => void;
 	isDeleting?: boolean;
 }
@@ -66,10 +69,16 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		accessorKey: "name",
 		header: ({ column }) => <ColumnHeader title="Client" column={column} />,
 		cell: ({ row }) => (
-			<div className="flex max-w-52 flex-col">
-				<span className="truncate font-medium">{row.original.name}</span>
+			<div className="flex max-w-34 flex-col sm:max-w-52">
+				<Link
+					to="/clients/$id"
+					params={{ id: row.original._id }}
+					className="truncate font-medium"
+				>
+					{row.original.name}
+				</Link>
 				{row.original.contactPerson ? (
-					<span className="text-xs text-muted-foreground">
+					<span className="truncate text-xs text-muted-foreground">
 						{row.original.contactPerson}
 					</span>
 				) : null}
@@ -86,22 +95,48 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		),
 	},
 	{
-		accessorKey: "address",
-		header: () => <ColumnHeader title="Address" />,
-		cell: ({ row }) => (
-			<span className="block max-w-52 truncate text-sm text-muted-foreground">
-				{row.original.address || "—"}
-			</span>
+		accessorKey: "owed",
+		header: ({ column }) => (
+			<ColumnHeader
+				title="Owes you"
+				column={column}
+				className="w-full justify-end"
+			/>
+		),
+		cell: ({ row: { original } }) => (
+			<div className="font-number text-right">
+				{original.owed > 0 ? (
+					<span className="font-semibold">
+						{formatInvoiceCurrency(original.owed)}
+					</span>
+				) : (
+					<span className="text-muted-foreground">Nothing</span>
+				)}
+				{original.overdue > 0 ? (
+					<span className="block text-xs font-semibold text-destructive">
+						{formatInvoiceCurrency(original.overdue)} overdue
+					</span>
+				) : null}
+			</div>
 		),
 	},
 	{
-		accessorKey: "createdAt",
-		header: ({ column }) => <ColumnHeader title="Added" column={column} />,
-		cell: ({ row }) => (
-			<span className="font-number">
-				{format(row.original.createdAt, "MMM d, yyyy")}
-			</span>
+		accessorKey: "lastInvoiceDate",
+		sortUndefined: "last",
+		header: ({ column }) => (
+			<ColumnHeader title="Last invoice" column={column} />
 		),
+		cell: ({ row: { original } }) =>
+			original.lastInvoiceDate === undefined ? (
+				<span className="text-muted-foreground">None yet</span>
+			) : (
+				<div className="font-number">
+					{format(original.lastInvoiceDate, "MMM d, yyyy")}
+					<span className="block text-xs text-muted-foreground">
+						#{original.lastInvoiceNumber}
+					</span>
+				</div>
+			),
 	},
 	{
 		id: "actions",
@@ -129,19 +164,11 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-44">
-							<DropdownMenuItem asChild data-no-row-click>
-								<Link to="/clients/$id" params={{ id: row.original._id }}>
-									Open client
-								</Link>
-							</DropdownMenuItem>
-							<DropdownMenuItem asChild data-no-row-click>
-								<Link
-									to="/clients/$id"
-									params={{ id: row.original._id }}
-									search={{ mode: "edit" }}
-								>
-									Edit client
-								</Link>
+							<DropdownMenuItem
+								onSelect={() => meta?.onEditClient?.(row.original)}
+								data-no-row-click
+							>
+								Edit client
 							</DropdownMenuItem>
 							<AlertDialog>
 								<AlertDialogTrigger asChild>

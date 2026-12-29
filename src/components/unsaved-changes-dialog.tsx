@@ -15,7 +15,8 @@ export function UnsavedChangesDialog({
 	isAsking,
 	stay,
 	discard,
-}: ReturnType<typeof useUnsavedChanges>) {
+	record,
+}: ReturnType<typeof useUnsavedChanges> & { record: "client" | "invoice" }) {
 	const previousFocus = useRef<Element | null>(null);
 
 	return (
@@ -34,7 +35,7 @@ export function UnsavedChangesDialog({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Leave without saving?</AlertDialogTitle>
 					<AlertDialogDescription>
-						You'll lose your changes to this invoice.
+						You'll lose your changes to this {record}.
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

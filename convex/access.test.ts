@@ -80,7 +80,13 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 		"clients:get": { clientId },
 		"clients:getByUser": { userId },
 		"clients:remove": { clientId },
+		"clients:retryDetails": {
+			clientId,
+			changes: { name: "Changed" },
+			original: { name: `Client of ${clerkId}` },
+		},
 		"clients:update": { clientId, name: "Changed" },
+		"clients:updateDetails": { clientId, name: "Changed" },
 		"files:getFileUrl": { storageId },
 		"files:upload": receipt(),
 		"invoices:addClaimToInvoice": {

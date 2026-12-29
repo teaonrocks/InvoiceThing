@@ -1,5 +1,6 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import {
 	getOwnedClient,
 	requireClient,
@@ -75,7 +76,8 @@ export const get = query({
 	},
 });
 
-// Update a client
+// Replace a client's details. Clears any part of the address left out.
+// Only for tabs opened before updateDetails existed.
 export const update = mutation({
 	args: {
 		clientId: v.id("clients"),
@@ -96,6 +98,67 @@ export const update = mutation({
 			...normalizedAddress,
 			updatedAt: Date.now(),
 		});
+	},
+});
+
+const detailFields = {
+	name: v.optional(v.string()),
+	email: v.optional(v.string()),
+	streetName: v.optional(v.string()),
+	buildingName: v.optional(v.string()),
+	unitNumber: v.optional(v.string()),
+	postalCode: v.optional(v.string()),
+	contactPerson: v.optional(v.string()),
+};
+type Details = { [field in keyof typeof detailFields]?: string };
+
+async function patchDetails(
+	ctx: MutationCtx,
+	clientId: Id<"clients">,
+	details: Details,
+) {
+	if (details.name?.trim() === "") throw new Error("A client needs a name");
+	await ctx.db.patch(clientId, {
+		...Object.fromEntries(
+			Object.entries(details).map(([field, value]) => [
+				field,
+				normalizeField(value),
+			]),
+		),
+		updatedAt: Date.now(),
+	});
+}
+
+// Change only the details given, so edits from two tabs don't undo each other.
+// A blank detail is removed.
+export const updateDetails = mutation({
+	args: { clientId: v.id("clients"), ...detailFields },
+	handler: async (ctx, { clientId, ...details }) => {
+		await requireClient(ctx, clientId);
+		await patchDetails(ctx, clientId, details);
+	},
+});
+
+// Save changes that failed earlier, unless one of the same details has changed
+// since. Returns null when the client is gone.
+export const retryDetails = mutation({
+	args: {
+		clientId: v.id("clients"),
+		changes: v.object(detailFields),
+		original: v.object(detailFields),
+	},
+	handler: async (ctx, { clientId, changes, original }) => {
+		const client = await getOwnedClient(ctx, clientId);
+		if (!client) return null;
+		const isNewer = (Object.keys(changes) as (keyof Details)[]).some(
+			(field) => {
+				const value = client[field] ?? "";
+				return value !== (original[field] ?? "") && value !== changes[field];
+			},
+		);
+		if (isNewer) return "newer" as const;
+		await patchDetails(ctx, clientId, changes);
+		return "saved" as const;
 	},
 });
 
