@@ -25,7 +25,7 @@ function readJourneys() {
 			].map(([, name, script]) => ({ name, script }));
 			// A journey that is empty or cannot be read must not count as passed.
 			if (
-				found.length !== text.match(/^\$V drive /gm)?.length ||
+				found.length !== (text.match(/^\$V drive /gm) ?? []).length ||
 				found.some(({ script }) => !script.trim())
 			) {
 				throw new Error(`${file} has an empty or unreadable journey.`);
