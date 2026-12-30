@@ -692,7 +692,7 @@ function InvoicesPage() {
 										/>
 										{listTotal}
 										{selectedCount > 0 ? (
-											<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+											<div className="reveal-content flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
 												<span className="text-sm text-muted-foreground">
 													{selectedCount} selected
 												</span>

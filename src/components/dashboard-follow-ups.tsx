@@ -13,6 +13,7 @@ import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import { describeDueDate } from "@/lib/client-totals";
 import { getFollowUps } from "@/lib/dashboard";
+import { cn } from "@/lib/utils";
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
 
 type Invoice = Doc<"invoices"> & { client?: Doc<"clients"> | null };
@@ -98,8 +99,14 @@ export function DashboardFollowUps({
 					</p>
 				) : (
 					<ul className="divide-y border-y">
-						{(expanded ? followUps : followUps.slice(0, LIMIT)).map((invoice) => (
-							<li key={invoice._id} className="flex items-center gap-3 sm:gap-4">
+						{(expanded ? followUps : followUps.slice(0, LIMIT)).map((invoice, index) => (
+							<li
+								key={invoice._id}
+								className={cn(
+									"flex items-center gap-3 sm:gap-4",
+									index >= LIMIT && "reveal-content",
+								)}
+							>
 								<button
 									type="button"
 									onClick={() => setPreviewId(invoice._id)}

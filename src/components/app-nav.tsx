@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useMatches } from "@tanstack/react-router";
 import { Menu, Plus, Search, Settings } from "lucide-react";
 import { ClerkUserButton } from "@/components/clerk-user-button";
@@ -8,7 +8,7 @@ import {
 	useCommandPalette,
 } from "@/components/command-palette";
 import { Logo } from "@/components/logo";
-import { MobileAppShell } from "@/components/mobile-app-shell";
+import { MobileAppShell, mobileTabs } from "@/components/mobile-app-shell";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -17,27 +17,59 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useSlidingIndicator } from "@/hooks/use-sliding-indicator";
 import { useNavItems } from "@/hooks/use-nav-items";
 import { cn } from "@/lib/utils";
 
 export function AppNav({ children }: { children: ReactNode }) {
+	// Use the page on screen, because the location changes before it does.
+	const path = useMatches({
+		select: (matches) => (matches.at(-1)?.pathname ?? "").replace(/\/$/, ""),
+	});
+	const main = useRef<HTMLElement>(null);
+	const tab = mobileTabs.findIndex(({ href }) => href === path);
+	const previousTab = useRef(tab);
+
+	useLayoutEffect(() => {
+		const from = previousTab.current;
+		previousTab.current = tab;
+		if (
+			from < 0 ||
+			tab < 0 ||
+			from === tab ||
+			!window.matchMedia(
+				"(width < 48rem) and (prefers-reduced-motion: no-preference)",
+			).matches
+		) {
+			return;
+		}
+
+		const animation = main.current?.animate(
+			[
+				{
+					opacity: 0.55,
+					transform: `translateX(${Math.sign(tab - from) * 12}px)`,
+				},
+				{ opacity: 1, transform: "translateX(0)" },
+			],
+			{ duration: 180, easing: "ease-out" },
+		);
+		return () => animation?.cancel();
+	}, [tab]);
+
 	return (
 		<TooltipProvider delayDuration={0}>
-			<div className="flex min-h-svh w-full min-w-0 flex-col">
+			<div className="flex min-h-svh w-full min-w-0 flex-col max-md:overflow-x-clip">
 				<MobileAppShell>
-					<TopBar />
-					<main>{children}</main>
+					<TopBar path={path} />
+					<main ref={main}>{children}</main>
 				</MobileAppShell>
 			</div>
 		</TooltipProvider>
 	);
 }
 
-function TopBar() {
-	// Use the page on screen, because the location changes before it does.
-	const path = useMatches({
-		select: (matches) => (matches.at(-1)?.pathname ?? "").replace(/\/$/, ""),
-	});
+function TopBar({ path }: { path: string }) {
 	const [isSearchOpen, setSearchOpen] = useCommandPalette();
 	const isSettings = isInSection(path, "/settings");
 	// These pages have their own button for creating or saving an invoice.
@@ -114,12 +146,13 @@ function isInSection(path: string, href: string) {
 }
 
 function SectionTabs({ path }: { path: string }) {
+	const indicator = useSlidingIndicator();
 	const tabs = useNavItems().filter((item) => item.href !== "/settings");
 
 	return (
 		<nav
 			aria-label="Main"
-			className="hidden rounded-xl bg-foreground/6 p-1 md:flex"
+			className="relative isolate hidden rounded-xl bg-foreground/6 p-1 md:flex"
 		>
 			{tabs.map((item) => {
 				const isActive = isInSection(path, item.href);
@@ -130,12 +163,17 @@ function SectionTabs({ path }: { path: string }) {
 						preload="intent"
 						aria-current={isActive ? "page" : undefined}
 						className={cn(
-							"flex h-9 items-center rounded-md px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-							isActive
-								? "bg-background shadow-sm dark:bg-foreground/15"
-								: "text-muted-foreground hover:text-foreground",
+							"relative flex h-9 items-center rounded-md px-4 text-sm font-semibold motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+							!isActive && "text-muted-foreground hover:text-foreground",
 						)}
 					>
+						{isActive && (
+							<span
+								ref={indicator}
+								aria-hidden="true"
+								className="pointer-events-none absolute inset-0 -z-10 origin-left rounded-md bg-background shadow-sm dark:bg-foreground/15"
+							/>
+						)}
 						{item.label}
 					</Link>
 				);

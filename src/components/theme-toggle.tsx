@@ -26,9 +26,12 @@ export function ThemeToggle() {
 						value={value}
 						checked={theme === value}
 						onChange={() => setTheme(value)}
-						className="sr-only"
+						className="peer sr-only"
 					/>
-					<Icon className="size-4" aria-hidden="true" />
+					<Icon
+						className="size-4 motion-safe:peer-checked:animate-in motion-safe:peer-checked:zoom-in-75 motion-safe:duration-200"
+						aria-hidden="true"
+					/>
 					{label}
 				</label>
 			))}

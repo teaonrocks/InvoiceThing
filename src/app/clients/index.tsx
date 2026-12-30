@@ -203,7 +203,7 @@ function ClientsPage() {
 					renderToolbar={(table) =>
 						isSelecting || selectedCount > 0 ? (
 							<>
-								<span className="mr-auto text-sm text-muted-foreground md:mr-0">
+								<span className="reveal-content mr-auto text-sm text-muted-foreground md:mr-0">
 									{selectedCount} selected
 								</span>
 								<AlertDialog>
