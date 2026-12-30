@@ -124,3 +124,33 @@ JS
 - Drafts count towards neither the outstanding total nor the average.
 - Nothing changes a sent invoice to overdue. One past its due date is in the follow-ups as `Marked sent`, but not in the overdue total.
 - The chart loads after the totals, so wait for it before taking a screenshot of it.
+
+- **Expand past due.** Include a late invoice still marked sent and exclude an upcoming one.
+
+```bash
+$V drive dashboard/expand-past-due <<'JS'
+await goto("/invoices", "Invoices");
+const setStatus = async (number, status) => {
+	const row = page.getByRole("row", { name: new RegExp(number) });
+	const select = row.getByRole("combobox", { name: "Invoice status" });
+	await select.click();
+	await page.getByRole("option", { name: status, exact: true }).click();
+	await expect(select).toHaveText(status);
+	await expect(select).toBeEnabled();
+};
+await setStatus("INV-1004", "Sent");
+for (const number of ["INV-1001", "INV-1005", "INV-1007"]) {
+	await setStatus(number, "Overdue");
+}
+await goto("/dashboard", "Dashboard");
+const actions = page.getByRole("button", { name: /^Mark paid/ });
+await expect(actions).toHaveCount(5);
+await page.getByRole("button", { name: "View all 6" }).click();
+await expect(actions).toHaveCount(6);
+await expect(page.getByRole("button", { name: /Mark paid.*INV-1004/ })).toBeVisible();
+await expect(page.getByRole("button", { name: /Mark paid.*INV-1002/ })).toHaveCount(0);
+await shot("expanded");
+await page.getByRole("button", { name: "Show fewer" }).click();
+await expect(actions).toHaveCount(5);
+JS
+```

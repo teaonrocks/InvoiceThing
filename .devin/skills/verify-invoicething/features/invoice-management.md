@@ -545,3 +545,56 @@ JS
 - The first PDF takes longer because its code loads on demand.
 - On a touch device the PDF opens the share menu instead of downloading. This browser has a mouse, so it always downloads.
 - A closing dialog or an open menu hides the page from role locators, so a check that a row or tick is gone can pass too early. Check with text, or check something visible first.
+
+- **Selection and filters.** Changing filters or completing a bulk change clears the old selection.
+
+```bash
+$V drive invoice-management/selection-reset <<'JS'
+await goto("/invoices", "Invoices");
+const checkbox = page.getByRole("checkbox", { name: "Select invoice INV-1003" });
+const tab = (name) => page.getByRole("button", { name: new RegExp("^" + name + " ") });
+await checkbox.click();
+await tab("Overdue").click();
+await expect(checkbox).not.toBeChecked();
+await checkbox.click();
+await page.getByRole("button", { name: "Set status" }).click();
+await page.getByRole("menuitem", { name: "Paid" }).click();
+await expect(checkbox).toHaveCount(0);
+await tab("Paid").click();
+await expect(checkbox).not.toBeChecked();
+await expect(page.getByRole("button", { name: "Set status" })).toHaveCount(0);
+await shot("paid");
+JS
+```
+
+- **Return to a filtered list.** Check the page link and browser Back on a phone, including after marking the invoice paid.
+
+```bash
+$V drive invoice-management/return-filtered <<'JS'
+await page.setViewportSize({ width: 390, height: 844 });
+await goto("/invoices?status=overdue&from=2020-01-01&to=2099-12-31", "Invoices");
+const search = page.getByPlaceholder("Filter by client or number");
+await search.pressSequentially("Northwind");
+const checkList = async () => {
+	await expect(search).toHaveValue("Northwind");
+	await expect(page.getByRole("button", { name: /^Overdue / })).toHaveAttribute("aria-pressed", "true");
+	const params = new URL(page.url()).searchParams;
+	expect(params.get("from")).toBe("2020-01-01");
+	expect(params.get("to")).toBe("2099-12-31");
+	expect(page.url()).not.toContain("Northwind");
+};
+await checkList();
+const row = page.getByRole("link", { name: /INV-1003/ });
+await row.click();
+const back = page.getByRole("link", { name: "Back to invoices" });
+await back.click();
+await checkList();
+await row.click();
+await page.getByRole("button", { name: "Mark paid" }).click();
+await expect(page.getByRole("combobox", { name: "Invoice status" })).toHaveText("Paid");
+await page.goBack();
+await checkList();
+await expect(row).toHaveCount(0);
+await shot("restored");
+JS
+```

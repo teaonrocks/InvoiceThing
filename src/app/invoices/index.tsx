@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute, useLocation } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useQuery, useMutation, useConvex } from "convex/react";
 import { usePostHog } from "@posthog/react";
@@ -140,6 +140,12 @@ type InvoiceListEntry = Doc<"invoices"> & {
 	client?: Doc<"clients"> | null;
 };
 
+declare module "@tanstack/react-router" {
+	interface HistoryState {
+		invoiceFilter?: { userId: string; text: string };
+	}
+}
+
 export const Route = createFileRoute("/invoices/")({
 	validateSearch: parseInvoiceListSearch,
 	component: InvoicesPage,
@@ -178,7 +184,13 @@ function InvoicesPage() {
 	const [previewCache, setPreviewCache] = useState<
 		Record<string, InvoicePreview>
 	>({});
-	const [filterText, setFilterText] = useState("");
+	// Keep client names out of the URL and scope restored searches to the account.
+	const savedFilter = useLocation({
+		select: (location) => location.state.invoiceFilter,
+	});
+	const filterText = savedFilter && savedFilter.userId === currentUser?._id
+		? savedFilter.text
+		: "";
 
 	const invoiceList = useMemo(() => invoices ?? [], [invoices]);
 
@@ -349,9 +361,13 @@ function InvoicesPage() {
 	);
 	const issueDates = useMemo(() => rows.map((row) => row.issueDate), [rows]);
 
-	const updateSearch = (changes: InvoiceListSearch) =>
+	const updateSearch = (changes: InvoiceListSearch, text = filterText) =>
 		void navigate({
 			search: (current) => ({ ...current, ...changes }),
+			state: {
+				invoiceFilter:
+					currentUser && text ? { userId: currentUser._id, text } : undefined,
+			},
 			replace: true,
 			resetScroll: false,
 		});
@@ -360,8 +376,7 @@ function InvoicesPage() {
 		<InvoiceListTotal
 			invoices={filteredRows}
 			onClearFilters={() => {
-				setFilterText("");
-				updateSearch({ status: undefined, from: undefined, to: undefined });
+				updateSearch({ status: undefined, from: undefined, to: undefined }, "");
 			}}
 		/>
 	);
@@ -443,7 +458,7 @@ function InvoicesPage() {
 	);
 
 	const handleBulkStatusChange = useCallback(
-		async (status: InvoiceStatus) => {
+		async (status: InvoiceStatus, clearSelection: () => void) => {
 			if (!selectedIds.length) return;
 			setIsBulkUpdating(true);
 			try {
@@ -451,6 +466,7 @@ function InvoicesPage() {
 					invoiceIds: selectedIds,
 					status,
 				});
+				clearSelection();
 				posthog.capture("invoice_bulk_status_updated", {
 					invoice_count: selectedIds.length,
 					new_status: status,
@@ -469,7 +485,7 @@ function InvoicesPage() {
 				setIsBulkUpdating(false);
 			}
 		},
-		[selectedIds, toast, updateStatusBulk],
+		[posthog, selectedIds, toast, updateStatusBulk],
 	);
 
 	const handleBulkDelete = useCallback(async (clearSelection: () => void) => {
@@ -637,7 +653,7 @@ function InvoicesPage() {
 						/>
 						<InvoiceSearchAndDates
 							text={filterText}
-							onTextChange={setFilterText}
+							onTextChange={(text) => updateSearch({}, text)}
 							from={from}
 							to={to}
 							onDatesChange={updateSearch}
@@ -701,7 +717,11 @@ function InvoicesPage() {
 														{STATUS_OPTIONS.map((option) => (
 															<DropdownMenuItem
 																key={option.value}
-																onClick={() => handleBulkStatusChange(option.value)}
+																onClick={() =>
+																	handleBulkStatusChange(option.value, () =>
+																		table.resetRowSelection(true),
+																	)
+																}
 															>
 																{option.label}
 															</DropdownMenuItem>
@@ -1053,6 +1073,8 @@ function InvoicesPage() {
 											>
 												<Link
 													to="/invoices/$id"
+													search={true}
+													state={true}
 													params={{ id: invoiceForPreview._id }}
 													onClick={handlePreviewClose}
 												>

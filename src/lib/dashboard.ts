@@ -153,9 +153,7 @@ export function getPeriod(
 				end: endOfYear(subYears(now, 1)),
 			};
 		case "all": {
-			const dates = invoices
-				.filter(({ status }) => status !== "draft")
-				.map(({ issueDate }) => issueDate);
+			const dates = invoices.map(({ issueDate }) => issueDate);
 			return {
 				start: startOfDay(Math.min(now.getTime(), ...dates)),
 				end: endOfDay(Math.max(now.getTime(), ...dates)),
@@ -198,11 +196,12 @@ export function summarizePeriod(invoices: DashboardInvoice[], period: Period) {
 export function compareWithPrevious(
 	invoices: DashboardInvoice[],
 	period: Period,
+	preset: Exclude<PeriodPreset, "all">,
 ) {
 	const days = differenceInCalendarDays(period.end, period.start) + 1;
 	// A year, or a year so far, compares with the same dates a year earlier.
 	const isYearly =
-		days <= 366 && (days > 300 || isSameDay(period.start, startOfYear(period.start)));
+		preset === "this-year" || preset === "last-year" || preset === "12-months";
 	const previous = isYearly
 		? { start: subYears(period.start, 1), end: subYears(period.end, 1) }
 		: { start: subDays(period.start, days), end: subDays(period.end, days) };

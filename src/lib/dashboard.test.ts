@@ -165,10 +165,35 @@ test("periods are compared only when invoices go back far enough", () => {
 		invoice("paid", 100, at(5, 1, 2025)),
 		invoice("sent", 150, at(5, 1)),
 	];
-	expect(compareWithPrevious(recent, period)).toBeUndefined();
+	expect(compareWithPrevious(recent, period, "this-year")).toBeUndefined();
 	const older = [...recent, invoice("paid", 7, at(11, 1, 2024))];
-	expect(compareWithPrevious(older, period)?.percent).toBe(50);
+	expect(compareWithPrevious(older, period, "this-year")?.percent).toBe(50);
 	expect(
-		compareWithPrevious(older, getPeriod("30-days", [], now))?.percent,
+		compareWithPrevious(older, getPeriod("30-days", [], now), "30-days")?.percent,
 	).toBe(-100);
+});
+
+test("all time includes drafts outside the dates of issued invoices", () => {
+	const rows = [
+		invoice("draft", 20, at(1, 1)),
+		invoice("paid", 100, at(6, 1)),
+		invoice("draft", 40, at(12, 1)),
+	];
+	const summary = summarizePeriod(rows, getPeriod("all", rows, now));
+	expect(summary.draft).toEqual({ count: 2, total: 60 });
+	expect(summary.invoiced.total).toBe(100);
+});
+
+test("rolling periods starting January 1 compare with the preceding days", () => {
+	const rows = [
+		invoice("paid", 10, at(1, 1, 2025)),
+		invoice("paid", 100, at(12, 15, 2025)),
+		invoice("sent", 50, at(1, 10)),
+	];
+	for (const preset of ["30-days", "90-days"] as const) {
+		const end = new Date(2026, 0, preset === "30-days" ? 30 : 90);
+		const period = getPeriod(preset, rows, end);
+		expect(compareWithPrevious(rows, period, preset)?.percent).toBe(-50);
+		expect(compareWithPrevious(rows, period, "custom")?.percent).toBe(-50);
+	}
 });

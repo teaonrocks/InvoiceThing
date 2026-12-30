@@ -231,6 +231,7 @@ export function ResetPageOnFilter<TData>({
 }) {
 	useLayoutEffect(() => {
 		table.setPageIndex(0);
+		table.resetRowSelection(true);
 	}, [table, filterKey]);
 	return null;
 }

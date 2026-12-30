@@ -64,7 +64,7 @@ export function DashboardCharts({ invoices }: { invoices: DashboardInvoice[] }) 
 			points: getInvoicedOverTime(invoices, period),
 			summary: summarizePeriod(invoices, period),
 			change:
-				preset === "all" ? undefined : compareWithPrevious(invoices, period),
+				preset === "all" ? undefined : compareWithPrevious(invoices, period, preset),
 		};
 	}, [customPeriod, invoices, preset]);
 

@@ -27,6 +27,7 @@ import {
 	AlertDialogTitle,
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { parseInvoiceListSearch } from "@/lib/invoice-filters";
 import { describeDueDate } from "@/lib/client-totals";
 import { countLabel } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -36,6 +37,7 @@ import { useInvoiceBrandingFont } from "@/hooks/use-invoice-branding-font";
 import { useAppData } from "@/context/app-data-provider";
 
 export const Route = createFileRoute("/invoices/$id")({
+	validateSearch: parseInvoiceListSearch,
 	component: InvoiceDetailPage,
 });
 
@@ -145,7 +147,7 @@ function InvoiceDetailPage() {
 			posthog.capture("invoice_deleted", {
 				status: invoice.status,
 			});
-			await navigate({ to: "/invoices" });
+			await navigate({ to: "/invoices", search: true, state: true });
 		} finally {
 			setIsDeleting(false);
 			setDeleteOpen(false);
@@ -188,7 +190,7 @@ function InvoiceDetailPage() {
 
 	return (
 		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
-			<Link to="/invoices">
+			<Link to="/invoices" search={true} state={true}>
 				<Button variant="ghost" size="sm" className="-ml-3 mb-4">
 					<ArrowLeft className="h-4 w-4" />
 					Back to invoices

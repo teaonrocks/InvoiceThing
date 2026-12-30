@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { usePostHog } from "@posthog/react";
 import { useMutation } from "convex/react";
 import { format } from "date-fns";
@@ -32,6 +31,7 @@ export function DashboardFollowUps({
 	const [previewId, setPreviewId] = useState<Id<"invoices"> | null>(null);
 	const [savingId, setSavingId] = useState<Id<"invoices"> | null>(null);
 
+	const [expanded, setExpanded] = useState(false);
 	const followUps = invoices && getFollowUps(invoices);
 
 	const setStatus = async (invoice: Invoice, status: Invoice["status"]) => {
@@ -78,17 +78,14 @@ export function DashboardFollowUps({
 			title="Past due"
 			action={
 				followUps && followUps.length > LIMIT ? (
-					<Link
-						to="/invoices"
-						search={{
-							status: followUps.every(({ status }) => status === "overdue")
-								? "overdue"
-								: "outstanding",
-						}}
-						className="rounded-md text-sm font-semibold underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+					<Button
+						variant="ghost"
+						size="sm"
+						aria-expanded={expanded}
+						onClick={() => setExpanded((value) => !value)}
 					>
-						View all {followUps.length}
-					</Link>
+						{expanded ? "Show fewer" : `View all ${followUps.length}`}
+					</Button>
 				) : null
 			}
 		>
@@ -101,7 +98,7 @@ export function DashboardFollowUps({
 					</p>
 				) : (
 					<ul className="divide-y border-y">
-						{followUps.slice(0, LIMIT).map((invoice) => (
+						{(expanded ? followUps : followUps.slice(0, LIMIT)).map((invoice) => (
 							<li key={invoice._id} className="flex items-center gap-3 sm:gap-4">
 								<button
 									type="button"

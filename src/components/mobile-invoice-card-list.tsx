@@ -69,6 +69,8 @@ export function MobileInvoiceCardList({
 						<li key={invoice._id} className="relative py-3">
 							<Link
 								to="/invoices/$id"
+								search={true}
+								state={true}
 								params={{ id: invoice._id }}
 								className="block rounded-lg after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
 							>

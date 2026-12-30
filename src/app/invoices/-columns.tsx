@@ -231,6 +231,8 @@ export const useInvoiceColumns = ({
 									<DropdownMenuItem asChild data-no-row-click>
 										<Link
 											to="/invoices/$id"
+											search={true}
+											state={true}
 											params={{ id: row.original._id }}
 										>
 											Open invoice
