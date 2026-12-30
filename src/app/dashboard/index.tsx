@@ -8,6 +8,7 @@ import { RecentInvoices } from "@/components/recent-invoices";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WrappedBanner } from "@/components/wrapped-banner";
 import { useAppData } from "@/context/app-data-provider";
 
 const DashboardCharts = lazy(() =>
@@ -31,6 +32,8 @@ function DashboardPage() {
 			<PageHeader title="Dashboard" />
 
 			<div className="min-w-0 space-y-10">
+				<WrappedBanner />
+
 				<DashboardStats invoices={invoices} />
 
 				{invoices?.length === 0 ? (

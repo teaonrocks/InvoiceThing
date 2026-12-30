@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './app/__root'
 import { Route as PrivacyRouteImport } from './app/privacy'
 import { Route as InvoicesRouteImport } from './app/invoices'
 import { Route as IndexRouteImport } from './app/index'
+import { Route as WrappedIndexRouteImport } from './app/wrapped/index'
 import { Route as SettingsIndexRouteImport } from './app/settings/index'
 import { Route as InvoicesIndexRouteImport } from './app/invoices/index'
 import { Route as DashboardIndexRouteImport } from './app/dashboard/index'
@@ -37,6 +38,11 @@ const InvoicesRoute = InvoicesRouteImport.update({
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WrappedIndexRoute = WrappedIndexRouteImport.update({
+  id: '/wrapped/',
+  path: '/wrapped/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
@@ -109,6 +115,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/wrapped': typeof WrappedIndexRoute
   '/invoices/$id/edit': typeof InvoicesIdEditRoute
 }
 export interface FileRoutesByTo {
@@ -124,6 +131,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardIndexRoute
   '/invoices': typeof InvoicesIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/wrapped': typeof WrappedIndexRoute
   '/invoices/$id/edit': typeof InvoicesIdEditRoute
 }
 export interface FileRoutesById {
@@ -141,6 +149,7 @@ export interface FileRoutesById {
   '/dashboard/': typeof DashboardIndexRoute
   '/invoices/': typeof InvoicesIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/wrapped/': typeof WrappedIndexRoute
   '/invoices_/$id/edit': typeof InvoicesIdEditRoute
 }
 export interface FileRouteTypes {
@@ -159,6 +168,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/invoices/'
     | '/settings'
+    | '/wrapped'
     | '/invoices/$id/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -174,6 +184,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/invoices'
     | '/settings'
+    | '/wrapped'
     | '/invoices/$id/edit'
   id:
     | '__root__'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/dashboard/'
     | '/invoices/'
     | '/settings/'
+    | '/wrapped/'
     | '/invoices_/$id/edit'
   fileRoutesById: FileRoutesById
 }
@@ -204,6 +216,7 @@ export interface RootRouteChildren {
   ClientsIndexRoute: typeof ClientsIndexRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
+  WrappedIndexRoute: typeof WrappedIndexRoute
   InvoicesIdEditRoute: typeof InvoicesIdEditRoute
 }
 
@@ -228,6 +241,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wrapped/': {
+      id: '/wrapped/'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof WrappedIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/': {
@@ -337,6 +357,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsIndexRoute: ClientsIndexRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
+  WrappedIndexRoute: WrappedIndexRoute,
   InvoicesIdEditRoute: InvoicesIdEditRoute,
 }
 export const routeTree = rootRouteImport
