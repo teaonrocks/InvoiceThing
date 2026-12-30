@@ -123,7 +123,10 @@ test("seeded invoices store the summary of their claims", async () => {
 		{ clerkId: "owner" },
 	);
 
-	const invoices = await t.run((ctx) => ctx.db.query("invoices").collect());
+	const { invoices, claims } = await t.run(async (ctx) => ({
+		invoices: await ctx.db.query("invoices").collect(),
+		claims: await ctx.db.query("claims").collect(),
+	}));
 	expect(invoices).toHaveLength(24);
 	const withClaims = invoices.filter(({ claimsCount }) => claimsCount !== 0);
 	expect(
@@ -137,6 +140,13 @@ test("seeded invoices store the summary of their claims", async () => {
 		[`${year}-04-07`, 1, 45, 1],
 		[`${year}-05-12`, 1, 75, 1],
 	]);
+	expect(
+		claims.map(({ invoiceId, amount, imageStorageId }) => [
+			invoiceId,
+			amount,
+			imageStorageId,
+		]),
+	).toEqual(withClaims.map((i) => [i._id, i.claimsTotal, undefined]));
 });
 
 test("invoices without a summary are listed with their claims", async () => {
@@ -152,6 +162,17 @@ test("invoices without a summary are listed with their claims", async () => {
 	];
 	expect(await as.query(api.invoices.listByUser, {})).toMatchObject(expected);
 	expect(await as.query(api.invoices.getByUser, {})).toMatchObject(expected);
+});
+
+test("invoices with a summary are listed without reading their claims", async () => {
+	const { t, as, createInvoice } = await setup();
+	const invoiceId = await createInvoice([expense(30)]);
+	// Differs from the claims, which shows where the listed values come from.
+	const stored = { claimsCount: 7, claimsTotal: 700, claimsMissingReceipt: 3 };
+	await t.run((ctx) => ctx.db.patch(invoiceId, stored));
+
+	expect(await as.query(api.invoices.listByUser, {})).toMatchObject([stored]);
+	expect(await as.query(api.invoices.getByUser, {})).toMatchObject([stored]);
 });
 
 test("old tabs still get each invoice's client, and new ones do not", async () => {
@@ -208,6 +229,35 @@ test("the backfill covers every invoice and changes nothing the second time", as
 		isDone: true,
 		updated: 0,
 	});
+	expect(await readInvoices()).toEqual(original);
+});
+
+test("a backfill batch ends early when its invoices have many claims", async () => {
+	const { t, createInvoice, clearSummaries, readInvoices, finishBackfill } =
+		await setup();
+	for (const count of [0, 4, 6, 25, 0, 3]) {
+		await createInvoice(Array.from({ length: count }, () => expense(2)));
+	}
+	const original = await readInvoices();
+	await clearSummaries();
+	const countSaved = async () =>
+		(await readInvoices()).filter((i) => i.claimsCount !== undefined).length;
+
+	// The first three have 10 claims between them. The fourth goes over.
+	expect(await t.mutation(backfillClaimSummaries, { maxClaims: 10 })).toEqual({
+		isDone: false,
+		updated: 3,
+	});
+	expect(await countSaved()).toBe(3);
+
+	// An invoice over the limit gets a batch of its own.
+	expect(await t.mutation(backfillClaimSummaries, { maxClaims: 10 })).toEqual({
+		isDone: false,
+		updated: 1,
+	});
+	expect(await countSaved()).toBe(4);
+
+	await finishBackfill();
 	expect(await readInvoices()).toEqual(original);
 });
 

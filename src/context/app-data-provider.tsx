@@ -43,10 +43,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 	);
 	const clients = useQuery(api.clients.getByUser, canQuery ? {} : "skip");
 
-	// Wait for both, so an invoice never shows before its client's name.
 	const invoices = useMemo(
-		() =>
-			listedInvoices && clients && joinClients(listedInvoices, clients),
+		() => joinClients(listedInvoices, clients),
 		[clients, listedInvoices]
 	);
 
