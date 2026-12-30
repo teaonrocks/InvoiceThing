@@ -102,6 +102,7 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 		"invoices:getByUser": { userId },
 		"invoices:getLineItemHistoryByClient": { userId, clientId },
 		"invoices:getStats": { userId },
+		"invoices:listByUser": { userId },
 		"invoices:remove": { invoiceId },
 		"invoices:removeMany": { invoiceIds: [invoiceId] },
 		"invoices:update": { ...invoiceFields, userId, clientId, invoiceId },
@@ -192,17 +193,21 @@ describe.each([
 test("lists show only the caller's records when no user is given", async () => {
 	const { t, owner, other } = await setup();
 	const list = async (caller: Caller) => ({
-		invoices: (await caller.query(api.invoices.getByUser, {})).map((i) => i._id),
+		invoices: (await caller.query(api.invoices.listByUser, {})).map((i) => i._id),
+		oldInvoices: (await caller.query(api.invoices.getByUser, {})).map(
+			(i) => i._id,
+		),
 		clients: (await caller.query(api.clients.getByUser, {})).map((c) => c._id),
 	});
 
 	for (const { as, invoiceId, clientId } of [owner, other]) {
 		expect(await list(as)).toEqual({
 			invoices: [invoiceId],
+			oldInvoices: [invoiceId],
 			clients: [clientId],
 		});
 	}
-	const nothing = { invoices: [], clients: [] };
+	const nothing = { invoices: [], oldInvoices: [], clients: [] };
 	expect(await list(t)).toEqual(nothing);
 	expect(await list(t.withIdentity({ subject: "unknown" }))).toEqual(nothing);
 });
@@ -242,6 +247,8 @@ test("an invoice already linked to someone else's client hides it", async () => 
 	});
 	expect(invoice?.client).toBeNull();
 	expect(listed.client).toBeNull();
+	const clients = await other.as.query(api.clients.getByUser, {});
+	expect(clients.map((client) => client._id)).toEqual([other.clientId]);
 
 	await expect(
 		other.as.mutation(api.invoices.update, {
