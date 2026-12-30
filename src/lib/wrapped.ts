@@ -4,6 +4,7 @@ import {
 	endOfDay,
 	endOfYear,
 	format,
+	getDate,
 	getMonth,
 	getYear,
 	startOfDay,
@@ -30,9 +31,9 @@ export function getWrappedYear(now = new Date()) {
 	return getMonth(now) === 11 ? getYear(now) : getYear(now) - 1;
 }
 
-/** Wrapped is promoted in December and January. */
+/** Wrapped is promoted for the first two weeks of January. */
 export function isWrappedSeason(now = new Date()) {
-	return getMonth(now) === 11 || getMonth(now) === 0;
+	return getMonth(now) === 0 && getDate(now) <= 14;
 }
 
 const sumTotals = (invoices: WrappedInvoice[]) =>

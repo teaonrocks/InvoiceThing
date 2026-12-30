@@ -6,7 +6,7 @@ import { countLabel } from "@/lib/utils";
 import { buildWrapped, getWrappedYear, isWrappedSeason } from "@/lib/wrapped";
 import { getSheetPath } from "@/lib/wrapped-emblem";
 
-/** Points to Wrapped in December and January, if there is anything in it. */
+/** Points to Wrapped in early January, if there is anything in it. */
 export function WrappedBanner() {
 	const { invoices } = useAppData();
 	const wrapped = useMemo(
