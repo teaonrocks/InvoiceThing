@@ -252,7 +252,7 @@ expect((await db("lineItems")).some((l) => l.description === "Consultation sessi
 JS
 ```
 
-- **Nothing ticked after deleting several.** Delete `INV-1007` with its tick. No other row becomes ticked. Then tick `INV-1005`, mark it as draft, and delete it. Only that invoice changes.
+- **Nothing ticked after deleting several.** Delete `INV-1007` with its tick. No other row becomes ticked. Then tick `INV-1005`, mark it as draft, tick it again, and delete it. Only that invoice changes.
 
 ```bash
 $V drive invoice-management/selection-bulk <<'JS'
@@ -279,8 +279,9 @@ await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
 await page.getByRole("button", { name: "Set status" }).click();
 await page.getByRole("menuitem", { name: "Draft" }).click();
 await expect(page.getByRole("row", { name: /INV-1005/ }).getByRole("combobox")).toHaveText("Draft");
-await expect(page.getByRole("button", { name: "Set status" })).toBeEnabled();
-await expect(ticked).toHaveCount(1);
+await expectNothingTicked();
+await tick("INV-1005");
+await expect(ticked).toHaveAccessibleName("Select invoice INV-1005");
 expect((await db("invoices")).filter((i) => i.status === "draft").map((i) => i.invoiceNumber)).toEqual(["INV-1005"]);
 await remove();
 await expectGone(page, "INV-1005");
@@ -289,7 +290,7 @@ expect((await db("invoices")).map((i) => i.invoiceNumber).sort()).toEqual(["INV-
 JS
 ```
 
-- **Keep the right invoice ticked.** Tick `INV-1005`, then delete one invoice from its menu and another in a second tab. Sort and filter the list. Only `INV-1005` is ever ticked, and it is not counted while the filter hides it. Deleting `INV-1002` under the filter keeps `INV-1005` and clears every tick.
+- **Keep the right invoice ticked.** Tick `INV-1005`, then delete one invoice from its menu and another in a second tab. Sorting keeps the selection. Filtering clears it even after the filter is removed. Deleting `INV-1002` under the filter keeps `INV-1005` and clears every tick.
 
 ```bash
 $V drive invoice-management/selection-rows <<'JS'
@@ -329,7 +330,8 @@ await filter.fill("acme");
 await expect(page.getByRole("row", { name: /INV-1002/ })).toBeVisible();
 await expectNothingTicked();
 await filter.fill("");
-await expectOnly1005();
+await expect(page.getByRole("row", { name: /INV-1005/ })).toBeVisible();
+await expectNothingTicked();
 await filter.fill("acme");
 await page.getByRole("checkbox", { name: "Select invoice INV-1002" }).click();
 await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
@@ -362,12 +364,15 @@ await page.keyboard.press("Escape");
 await expect(setStatus).toBeVisible();
 expect(await db("invoices")).toEqual(before);
 for (const status of ["Draft", "Sent", "Paid", "Overdue"]) {
+	if (status !== "Draft") {
+		for (const number of picked) await page.getByRole("checkbox", { name: `Select invoice ${number}` }).click();
+	}
 	await setStatus.click();
 	await page.getByRole("menuitem", { name: status }).click();
 	await expect(page.getByText(`2 invoices marked as ${status.toLowerCase()}`, { exact: true })).toBeVisible();
-	await expect(setStatus).toBeEnabled();
+	await expect(setStatus).toBeHidden();
 	for (const number of picked) await expect(page.getByRole("row", { name: new RegExp(number) }).getByRole("combobox")).toHaveText(status);
-	await expect(page.getByRole("checkbox", { name: /^Select invoice/, checked: true })).toHaveCount(2);
+	await expect(page.getByRole("checkbox", { name: /^Select invoice/, checked: true })).toHaveCount(0);
 	const after = await db("invoices");
 	expect(after.filter(isPicked).map((i) => i.status)).toEqual([status.toLowerCase(), status.toLowerCase()]);
 	expect(after.filter((i) => !isPicked(i))).toEqual(before.filter((i) => !isPicked(i)));
@@ -404,9 +409,10 @@ await expect(page.getByText("3 selected", { exact: true })).toBeVisible();
 await page.getByRole("button", { name: "Set status" }).click();
 await page.getByRole("menuitem", { name: "Draft" }).click();
 await expect(page.getByText("3 invoices marked as draft", { exact: true })).toBeVisible();
+await expect(ticked).toHaveCount(0);
 await filter.fill("");
 await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCount(7);
-await expect(ticked).toHaveCount(3);
+await expect(ticked).toHaveCount(0);
 await shot("acme-only");
 const after = await db("invoices");
 expect(after.filter((i) => i.status === "draft").map((i) => i.invoiceNumber).sort()).toEqual([...acme, "INV-1007"]);
