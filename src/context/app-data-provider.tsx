@@ -3,18 +3,18 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { useUser } from "@clerk/clerk-react";
 import { useConvexAuth, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { api } from "@/../convex/_generated/api";
 import type { Doc } from "@/../convex/_generated/dataModel";
+import { joinClients } from "@/lib/invoice-clients";
 
 interface AppDataContextValue {
 	clerkUser: ReturnType<typeof useUser>["user"];
 	isClerkLoaded: boolean;
 	currentUser: Doc<"users"> | null | undefined;
 	invoices:
-		| (Doc<"invoices"> & {
-				client?: Doc<"clients"> | null;
-				claimsCount: number;
-				claimsTotal: number;
+		| (FunctionReturnType<typeof api.invoices.listByUser>[number] & {
+				client: Doc<"clients"> | null;
 		  })[]
 		| undefined;
 	clients: Doc<"clients">[] | undefined;
@@ -37,8 +37,18 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 	);
 
 	// The server knows who is asking, so these load alongside the user.
-	const invoices = useQuery(api.invoices.getByUser, canQuery ? {} : "skip");
+	const listedInvoices = useQuery(
+		api.invoices.listByUser,
+		canQuery ? {} : "skip"
+	);
 	const clients = useQuery(api.clients.getByUser, canQuery ? {} : "skip");
+
+	// Wait for both, so an invoice never shows before its client's name.
+	const invoices = useMemo(
+		() =>
+			listedInvoices && clients && joinClients(listedInvoices, clients),
+		[clients, listedInvoices]
+	);
 
 	const value = useMemo<AppDataContextValue>(
 		() => ({

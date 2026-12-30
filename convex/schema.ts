@@ -53,6 +53,11 @@ export default defineSchema({
 		roundingAdjustment: v.optional(v.number()), // Amount added/subtracted due to rounding
 		total: v.number(),
 		notes: v.optional(v.string()),
+		// Summary of the invoice's claims. Not set on invoices last saved before
+		// this was stored, so read it through claimSummary.ts.
+		claimsCount: v.optional(v.number()),
+		claimsTotal: v.optional(v.number()),
+		claimsMissingReceipt: v.optional(v.number()),
 		createdAt: v.number(),
 		updatedAt: v.number(),
 	})
