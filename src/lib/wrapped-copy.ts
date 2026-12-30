@@ -79,13 +79,16 @@ export function getSlideCopy(
 					};
 		}
 		case "client": {
-			const [top] = wrapped.topClients;
+			const [top, next] = wrapped.topClients;
 			const amount = hideAmounts ? "" : `, ${money(top.total)}`;
 			return {
-				lead: "Your biggest client was",
-				hero: top.name,
+				lead:
+					next?.total === top.total
+						? "One of your biggest clients was"
+						: "Your biggest client was",
+				hero: top.name ?? "",
 				detail: `${
-					top.share >= 0.995
+					clientCount === 1
 						? "Everything you invoiced went to them"
 						: `They made up ${formatShare(top.share)} of what you invoiced`
 				}${amount} over ${countLabel(top.count, "invoice")}.`,
@@ -93,6 +96,7 @@ export function getSlideCopy(
 		}
 		case "largest": {
 			const { largest, average } = wrapped;
+			const { timesAverage = 1 } = largest;
 			const sent = `sent${largest.clientName ? ` to ${largest.clientName}` : ""} in ${formatMonth(largest.month)}`;
 			if (!hideAmounts) {
 				return {
@@ -101,7 +105,7 @@ export function getSlideCopy(
 					detail: `It was ${sent}. Your average was ${money(average)}.`,
 				};
 			}
-			return largest.timesAverage < 1.1
+			return timesAverage < 1.1
 				? {
 						lead: "Even your biggest invoice was",
 						hero: "typical",
@@ -109,7 +113,7 @@ export function getSlideCopy(
 					}
 				: {
 						lead: "Your biggest invoice was",
-						hero: `${largest.timesAverage.toFixed(1)} times`,
+						hero: `${timesAverage.toFixed(1)} times`,
 						detail: `your average, ${sent}.`,
 					};
 		}

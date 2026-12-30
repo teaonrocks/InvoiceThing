@@ -68,7 +68,7 @@ export function getEmblem(wrapped: Wrapped): Sheet[] {
 		}
 		// The big one, to scale against average ones.
 		case "high-roller": {
-			const small = 372 / Math.min(wrapped.largest.timesAverage, 6);
+			const small = 372 / Math.min(wrapped.largest.timesAverage ?? 1, 6);
 			return [
 				sheet(206, 196, 196, 372, 5, "accent"),
 				...times(5, (i) =>

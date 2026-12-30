@@ -60,6 +60,40 @@ await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVis
 JS
 ```
 
+- **A full year.** Add a year of invoices, then move through all ten slides. Each one makes the claim that the data supports, and the total counts up to the right amount.
+
+```bash
+$V drive wrapped/full <<'JS'
+const { year } = await addYear();
+await goto(`/wrapped?year=${year}`, `${year} Wrapped`);
+const progress = page.getByRole("progressbar");
+await expect(progress).toHaveAttribute("aria-valuemax", "10");
+const slides = [
+	["You invoiced $12,600", "across 14 invoices to 3 clients."],
+	["Your busiest months were March & October", "You sent 3 invoices in each."],
+	["Your biggest client was Cedar Hall", "They made up 48% of what you invoiced, $6,000 over 4 invoices."],
+	["Your biggest invoice was $3,600", "It was sent to Cedar Hall in June. Your average was $900."],
+	["Your longest run was 4 months", "You sent an invoice every month from March to June."],
+	["You billed clients for $120", "in expenses. You added 2 to the invoices you sent."],
+	["you invoiced 100% more", `than over the same dates in ${year - 1}. You went from $1,500 to $3,000.`],
+	["You are The High Roller", "One invoice did the work of four."],
+];
+for (const [index, [heading, detail]] of slides.entries()) {
+	await page.keyboard.press("ArrowRight");
+	await expect(progress).toHaveAttribute("aria-valuenow", String(index + 2));
+	await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+	await expect(page.getByText(detail)).toBeVisible();
+	// The heading above is read out, so check the number that is drawn as well.
+	if (index === 0) await expect(page.locator("h1 [aria-hidden=true]")).toHaveText("$12,600");
+	// The slide before is gone once this one has settled.
+	await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+	await shot(`slide-${index + 2}`);
+}
+await page.keyboard.press("ArrowRight");
+await expect(page.getByRole("img", { name: /The High Roller.*\$12,600 invoiced, 14 invoices, 3 clients, 4 months in a row/ })).toBeVisible();
+JS
+```
+
 - **Taps, swipes, and drags.** Tap the right and left sides, then swipe. A vertical drag does nothing, and neither does a tap on the last slide.
 
 ```bash

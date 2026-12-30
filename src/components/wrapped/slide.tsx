@@ -102,7 +102,7 @@ function Art({ slide, wrapped, hideAmounts }: SlideProps) {
 			);
 		// Every invoice in order, as tall as it was worth.
 		case "total": {
-			const most = Math.max(...totals);
+			const most = Math.max(...totals, 0);
 			return (
 				<div
 					aria-hidden="true"
@@ -115,7 +115,7 @@ function Art({ slide, wrapped, hideAmounts }: SlideProps) {
 							delay={ARRIVED + i * 0.035}
 							className="min-w-0 flex-1 rounded-t-[4px]"
 							style={{
-								height: `${(total / most) * 100}%`,
+								height: `${most ? Math.max(0, total / most) * 100 : 0}%`,
 								backgroundColor: total === most ? WHITE : INK,
 							}}
 						/>
@@ -194,7 +194,7 @@ function Art({ slide, wrapped, hideAmounts }: SlideProps) {
 								][i],
 							}}
 						>
-							<span className="min-w-0 truncate">{name}</span>
+							<span className="min-w-0 truncate">{name ?? "Deleted client"}</span>
 							<span
 								className={cn(
 									"font-number",
@@ -231,7 +231,7 @@ function Art({ slide, wrapped, hideAmounts }: SlideProps) {
 							isStanding
 							delay={ARRIVED + 0.15}
 							style={{
-								height: `${100 / largest.timesAverage}%`,
+								height: `${100 / (largest.timesAverage ?? 1)}%`,
 								backgroundColor: WHITE,
 							}}
 						/>

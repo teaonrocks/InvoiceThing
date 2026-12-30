@@ -1,4 +1,5 @@
 import {
+	addDays,
 	addYears,
 	endOfDay,
 	endOfYear,
@@ -6,6 +7,7 @@ import {
 	getMonth,
 	getYear,
 	startOfDay,
+	subDays,
 	subYears,
 } from "date-fns";
 import type { Doc } from "@/../convex/_generated/dataModel";
@@ -36,23 +38,20 @@ export function isWrappedSeason(now = new Date()) {
 const sumTotals = (invoices: WrappedInvoice[]) =>
 	invoices.reduce((sum, invoice) => sum + invoice.total, 0);
 
-/** Invoices issued in the year. Drafts were never sent, so they don't count. */
-export function getIssuedInvoices<
-	T extends Pick<WrappedInvoice, "status" | "issueDate">,
->(invoices: T[], year: number) {
-	return invoices.filter(
-		(invoice) =>
-			invoice.status !== "draft" && getYear(invoice.issueDate) === year,
-	);
-}
-
 /** Undefined when nothing was issued that year. */
 export function buildWrapped(
 	invoices: WrappedInvoice[],
 	year: number,
 	now = new Date(),
 ) {
-	const issued = getIssuedInvoices(invoices, year);
+	const end = getPeriodEnd(year, now);
+	// Drafts were never sent, and later dates haven't happened yet.
+	const issued = invoices.filter(
+		({ status, issueDate }) =>
+			status !== "draft" &&
+			getYear(issueDate) === year &&
+			issueDate <= end.getTime(),
+	);
 	if (issued.length === 0) return undefined;
 
 	const total = sumTotals(issued);
@@ -69,11 +68,13 @@ export function buildWrapped(
 		invoice.total > best.total ? invoice : best,
 	);
 	const isFull = issued.length >= 5 && activeMonths >= 3;
+	// Credits make averages and shares of the total misleading.
+	const canCompare = total > 0 && issued.every((invoice) => invoice.total >= 0);
 
 	const summary = {
 		year,
 		/** When the period covered ends. Today, if the year is still going. */
-		end: getPeriodEnd(year, now),
+		end,
 		total,
 		average,
 		invoiceCount: issued.length,
@@ -89,12 +90,12 @@ export function buildWrapped(
 			.sort((a, b) => a.issueDate - b.issueDate)
 			.map((invoice) => invoice.total),
 		streak: getLongestStreak(months),
-		topClients: getTopClients(issued, total),
+		topClients: canCompare ? getTopClients(issued, total) : [],
 		largest: {
 			total: largest.total,
 			clientName: largest.client?.name,
 			month: getMonth(largest.issueDate),
-			timesAverage: average > 0 ? largest.total / average : 1,
+			timesAverage: canCompare ? largest.total / average : undefined,
 		},
 		expenses: {
 			count: issued.reduce((sum, invoice) => sum + invoice.claimsCount, 0),
@@ -131,26 +132,20 @@ function getLongestStreak(months: { count: number }[]) {
 	return longest;
 }
 
-/** Leaves out deleted clients, whose names are gone. */
+/** The three worth the most. Deleted clients keep their place, without a name. */
 function getTopClients(issued: WrappedInvoice[], total: number) {
-	const clients = new Map<string, { name: string; invoices: WrappedInvoice[] }>();
+	const clients = new Map<string, WrappedInvoice[]>();
 	for (const invoice of issued) {
-		if (!invoice.client) continue;
-		const entry = clients.get(invoice.clientId);
-		if (entry) entry.invoices.push(invoice);
-		else {
-			clients.set(invoice.clientId, {
-				name: invoice.client.name,
-				invoices: [invoice],
-			});
-		}
+		const invoices = clients.get(invoice.clientId);
+		if (invoices) invoices.push(invoice);
+		else clients.set(invoice.clientId, [invoice]);
 	}
 	return [...clients.values()]
-		.map(({ name, invoices }) => ({
-			name,
+		.map((invoices) => ({
+			name: invoices[0].client?.name,
 			total: sumTotals(invoices),
 			count: invoices.length,
-			share: total > 0 ? sumTotals(invoices) / total : 0,
+			share: sumTotals(invoices) / total,
 		}))
 		.filter((client) => client.total > 0)
 		.sort((a, b) => b.total - a.total)
@@ -168,7 +163,7 @@ function compareWithLastYear(
 	now: Date,
 ) {
 	const issued = invoices.filter((invoice) => invoice.status !== "draft");
-	const from = new Date(
+	const firstDay = new Date(
 		Math.max(
 			startOfDay(
 				Math.min(...issued.map((invoice) => invoice.issueDate)),
@@ -176,9 +171,12 @@ function compareWithLastYear(
 			new Date(year - 1, 0, 1).getTime(),
 		),
 	);
-	if (getYear(from) !== year - 1) return undefined;
+	if (getYear(firstDay) !== year - 1) return undefined;
 
-	const to = getPeriodEnd(year, now);
+	// Only one of the years can have a February 29, so leave it out at the edges.
+	const from = isLeapDay(firstDay) ? addDays(firstDay, 1) : firstDay;
+	const end = getPeriodEnd(year, now);
+	const to = isLeapDay(end) ? subDays(end, 1) : end;
 	const between = (start: Date, end: Date) =>
 		issued.filter(
 			({ issueDate }) =>
@@ -193,8 +191,12 @@ function compareWithLastYear(
 	return percent >= 1 ? { from, to, previous, current, percent } : undefined;
 }
 
+const isLeapDay = (date: Date) => format(date, "MM-dd") === "02-29";
+
 export function formatShare(share: number) {
-	return share > 0 && share < 0.01 ? "under 1%" : `${Math.round(share * 100)}%`;
+	if (share > 0 && share < 0.01) return "under 1%";
+	if (share > 0.99 && share < 1) return "over 99%";
+	return `${Math.round(share * 100)}%`;
 }
 
 export type PersonalityId =
@@ -225,7 +227,7 @@ function getPersonality({
 	clientCount: number;
 	invoiceCount: number;
 	topClients: { share: number }[];
-	largest: { timesAverage: number };
+	largest: { timesAverage?: number };
 }): Personality {
 	const busiestThree =
 		months
@@ -248,7 +250,7 @@ function getPersonality({
 			line: `${clientCount} different clients in one year.`,
 		};
 	}
-	if (largest.timesAverage >= 3) {
+	if (largest.timesAverage && largest.timesAverage >= 3) {
 		return {
 			id: "high-roller",
 			name: "The High Roller",
@@ -303,16 +305,18 @@ export type WrappedSlide =
 export function getWrappedSlides({
 	isFull,
 	topClients,
+	largest,
 	streak,
 	expenses,
 	growth,
 }: Wrapped): WrappedSlide[] {
+	const hasClient = Boolean(topClients[0]?.name);
 	const slides: [WrappedSlide, boolean][] = [
 		["intro", true],
 		["total", true],
-		["months", isFull],
-		["client", topClients.length > 0],
-		["largest", isFull],
+		["months", isFull || !hasClient],
+		["client", hasClient],
+		["largest", isFull && largest.timesAverage !== undefined],
 		["streak", isFull && streak.length >= 3],
 		["expenses", isFull && expenses.total > 0],
 		["growth", isFull && growth !== undefined],

@@ -1,3 +1,4 @@
+import { getDate, getMonth } from "date-fns";
 import { describe, expect, test } from "vitest";
 import type { Id } from "@/../convex/_generated/dataModel";
 import {
@@ -114,24 +115,85 @@ test("the streak is the longest run of months with an invoice", () => {
 	expect(build(monthly([10, 11, 12])).streak).toEqual({ start: 9, length: 3 });
 });
 
-test("clients rank by money, and deleted ones are left out", () => {
+test("invoices dated after today are not part of the year yet", () => {
+	const december10 = new Date(2026, 11, 10, 9);
+	const wrapped = build(
+		[invoice([2026, 12, 10], 10), invoice([2026, 12, 31], 500)],
+		december10,
+	);
+	expect(wrapped).toMatchObject({ total: 10, invoiceCount: 1 });
+	expect(
+		buildWrapped([invoice([2026, 12, 31])], 2026, december10),
+	).toBeUndefined();
+	expect(
+		buildWrapped([invoice([2027, 3])], 2027, december10),
+	).toBeUndefined();
+});
+
+describe("biggest client", () => {
+	const claim = (...invoices: WrappedInvoice[]) => {
+		const wrapped = build(invoices);
+		return getWrappedSlides(wrapped).includes("client")
+			? getSlideCopy("client", wrapped, true)
+			: undefined;
+	};
+
+	test("ranks by money, and keeps the place of a deleted client", () => {
+		const wrapped = build([
+			invoice([2026, 1], 250, null),
+			invoice([2026, 2], 100, "Acme"),
+			invoice([2026, 3], 200, "Acme"),
+			invoice([2026, 4], 200, "Birch"),
+		]);
+		expect(wrapped.clientCount).toBe(3);
+		expect(wrapped.topClients).toEqual([
+			{ name: "Acme", total: 300, count: 2, share: 0.4 },
+			{ name: undefined, total: 250, count: 1, share: 1 / 3 },
+			{ name: "Birch", total: 200, count: 1, share: 200 / 750 },
+		]);
+	});
+
+	test("is not handed to the runner-up when the winner was deleted", () => {
+		expect(
+			claim(invoice([2026, 1], 500, null), invoice([2026, 2], 100)),
+		).toBeUndefined();
+	});
+
+	test("shares the title in a tie", () => {
+		expect(
+			claim(invoice([2026, 1], 100), invoice([2026, 2], 100, "Birch"))?.lead,
+		).toBe("One of your biggest clients was");
+	});
+
+	test("got everything only if nobody else was invoiced", () => {
+		expect(claim(invoice([2026, 1], 999))?.detail).toBe(
+			"Everything you invoiced went to them over 1 invoice.",
+		);
+		expect(
+			claim(invoice([2026, 1], 999), invoice([2026, 2], 1, "Birch"))?.detail,
+		).toBe("They made up over 99% of what you invoiced over 1 invoice.");
+	});
+
+	test("is left out when a credit makes the shares meaningless", () => {
+		expect(
+			claim(invoice([2026, 1], 100), invoice([2026, 2], -50, "Birch")),
+		).toBeUndefined();
+	});
+});
+
+test("credits rule out claims about averages and shares", () => {
 	const wrapped = build([
-		invoice([2026, 1], 500, null),
-		invoice([2026, 2], 100, "Acme"),
-		invoice([2026, 3], 200, "Acme"),
-		invoice([2026, 4], 200, "Birch"),
+		...monthly([1, 2, 3, 4, 5, 6]),
+		invoice([2026, 7], -500, "Birch"),
 	]);
-	expect(wrapped.clientCount).toBe(3);
-	expect(wrapped.topClients).toEqual([
-		{ name: "Acme", total: 300, count: 2, share: 0.3 },
-		{ name: "Birch", total: 200, count: 1, share: 0.2 },
-	]);
+	expect(getWrappedSlides(wrapped)).not.toContain("largest");
+	expect(["loyalist", "high-roller"]).not.toContain(wrapped.personality?.id);
 });
 
 test("an all-zero year does not divide by zero", () => {
 	const wrapped = build([invoice([2026, 1], 0)]);
 	expect(wrapped.topClients).toEqual([]);
-	expect(wrapped.largest.timesAverage).toBe(1);
+	expect(wrapped.largest.timesAverage).toBeUndefined();
 });
 
 describe("growth", () => {
@@ -157,6 +219,34 @@ describe("growth", () => {
 			new Date(2026, 11, 10),
 		);
 		expect(growth).toMatchObject({ previous: 300, current: 600, percent: 100 });
+	});
+
+	test("drops a leap day that the other year does not have", () => {
+		const started = buildWrapped(
+			[
+				invoice([2024, 2, 29], 100),
+				...[3, 4].map((month) => invoice([2024, month], 150)),
+				invoice([2024, 5], 1),
+				invoice([2025, 2, 28], 900),
+				invoice([2025, 6], 40),
+			],
+			2025,
+			NEW_YEAR,
+		);
+		expect(started?.growth).toBeUndefined();
+
+		const ending = buildWrapped(
+			[
+				...[5, 6, 7].map((day) => invoice([2027, 1, day], 100)),
+				invoice([2028, 2, 28], 600),
+				invoice([2028, 2, 29], 5000),
+			],
+			2028,
+			new Date(2028, 1, 29, 18),
+		);
+		expect(ending?.growth).toMatchObject({ current: 600, percent: 100 });
+		expect(getMonth(ending?.growth?.to ?? 0)).toBe(1);
+		expect(getDate(ending?.growth?.to ?? 0)).toBe(28);
 	});
 
 	test("is left out without growth or enough history", () => {
@@ -205,6 +295,17 @@ test("a quiet year gets the short recap", () => {
 		"client",
 		"summary",
 	]);
+});
+
+test("a short recap always has four slides", () => {
+	for (const only of [invoice([2026, 5], 0), invoice([2026, 5], 80, null)]) {
+		expect(getWrappedSlides(build([only]))).toEqual([
+			"intro",
+			"total",
+			"months",
+			"summary",
+		]);
+	}
 });
 
 test("a full year skips only the slides with nothing to say", () => {

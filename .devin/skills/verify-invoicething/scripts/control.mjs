@@ -17,6 +17,7 @@ const PLAYWRIGHT_VERSION = "1.66.1";
 const CONVEX_BACKEND_VERSION = "precompiled-2026-12-21-26984c6";
 const DRIVE_SECONDS = 120;
 const SEED = "migrations/seedMockDashboardData:seedMockDashboardData";
+const SEED_YEAR = "migrations/seedWrappedYear:seedWrappedYear";
 const DEPLOYMENT = "anonymous-agent";
 
 const repo = execFileSync("git", ["rev-parse", "--show-toplevel"], {
@@ -470,6 +471,12 @@ function seed(state) {
 	);
 }
 
+/** Adds the whole of last year, plus the end of the one before. */
+function seedYear(state) {
+	const args = JSON.stringify({ clerkId: state.clerkUserId });
+	return JSON.parse(convex("run", SEED_YEAR, args));
+}
+
 async function doctor() {
 	const state = readState();
 	if (!state) throw new Error('No run for this checkout. Run "start" first.');
@@ -570,6 +577,7 @@ async function drive(args) {
 		}
 	};
 	const db = (table) => readTable(table);
+	const addYear = () => seedYear(state);
 	const save = async (download) => {
 		const file = path.join(dir, download.suggestedFilename());
 		await download.saveAs(file);
@@ -580,7 +588,7 @@ async function drive(args) {
 	let timer;
 	try {
 		const AsyncFunction = (async () => {}).constructor;
-		const scope = { page, context, expect, goto, shot, db, save, log, dir };
+		const scope = { page, context, expect, goto, shot, db, addYear, save, log, dir };
 		await Promise.race([
 			new AsyncFunction(...Object.keys(scope), script)(...Object.values(scope)),
 			new Promise((_, reject) => {
