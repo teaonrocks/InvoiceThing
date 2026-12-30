@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
+import { summarizeClaims } from "../claimSummary";
 
 const CLIENTS = ["Cedar Hall", "Birch Dance", "Maple Audio"] as const;
 
@@ -56,6 +57,9 @@ export const seedWrappedYear = internalMutation({
 		for (const [i, [issued, month, day, client, total]] of invoices.entries()) {
 			const issueDate = Date.UTC(issued, month - 1, day, 12);
 			const expense = issued === year && month === 4 ? 45 : month === 5 ? 75 : 0;
+			const claims = expense
+				? [{ description: "Taxi", amount: expense, date: issueDate, order: 0 }]
+				: [];
 			const invoiceId = await ctx.db.insert("invoices", {
 				userId: user._id,
 				clientId: clientIds[client],
@@ -66,6 +70,7 @@ export const seedWrappedYear = internalMutation({
 				subtotal: total,
 				tax: 0,
 				total,
+				...summarizeClaims(claims),
 				createdAt: now,
 				updatedAt: now,
 			});
@@ -77,14 +82,8 @@ export const seedWrappedYear = internalMutation({
 				total: total - expense,
 				order: 0,
 			});
-			if (expense) {
-				await ctx.db.insert("claims", {
-					invoiceId,
-					description: "Taxi",
-					amount: expense,
-					date: issueDate,
-					order: 0,
-				});
+			for (const claim of claims) {
+				await ctx.db.insert("claims", { invoiceId, ...claim });
 			}
 		}
 

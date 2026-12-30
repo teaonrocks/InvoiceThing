@@ -10,6 +10,11 @@ import {
 	requireUser,
 	resolveUserId,
 } from "./access";
+import {
+	getStoredClaimSummary,
+	readClaimSummary,
+	summarizeClaims,
+} from "./claimSummary";
 import { deleteUnusedFiles } from "./files";
 
 // Utility function to round invoice total
@@ -88,6 +93,7 @@ async function patchInvoiceTotals(
 			settings?.taxRate ?? 0,
 			settings,
 		),
+		...summarizeClaims(claims),
 		updatedAt: Date.now(),
 	});
 }
@@ -210,6 +216,7 @@ export const create = mutation({
 			dueDate: args.dueDate,
 			status: args.status,
 			...totals,
+			...summarizeClaims(claims),
 			notes: args.notes,
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
@@ -243,17 +250,39 @@ export const create = mutation({
 	},
 });
 
-// Get all invoices for the caller. Leave out userId to skip looking it up first.
+async function listInvoices(ctx: QueryCtx, userId: Id<"users">) {
+	const invoices = await ctx.db
+		.query("invoices")
+		.withIndex("by_user", (q) => q.eq("userId", userId))
+		.order("desc")
+		.collect();
+	return await Promise.all(
+		invoices.map(async (invoice) => ({
+			...invoice,
+			...(getStoredClaimSummary(invoice) ??
+				(await readClaimSummary(ctx, invoice._id))),
+		})),
+	);
+}
+
+// Get all invoices for the caller, without their clients. Leave out userId to
+// skip looking it up first.
+export const listByUser = query({
+	args: { userId: v.optional(v.id("users")) },
+	handler: async (ctx, args) => {
+		const userId = await resolveUserId(ctx, args.userId);
+		return userId ? await listInvoices(ctx, userId) : [];
+	},
+});
+
+// Get all invoices for the caller, each with a copy of its client.
+// Only for tabs opened before listByUser existed.
 export const getByUser = query({
 	args: { userId: v.optional(v.id("users")) },
 	handler: async (ctx, args) => {
 		const userId = await resolveUserId(ctx, args.userId);
 		if (!userId) return [];
-		const invoices = await ctx.db
-			.query("invoices")
-			.withIndex("by_user", (q) => q.eq("userId", userId))
-			.order("desc")
-			.collect();
+		const invoices = await listInvoices(ctx, userId);
 
 		const clientIds = [...new Set(invoices.map((invoice) => invoice.clientId))];
 		const clients = new Map(
@@ -268,33 +297,10 @@ export const getByUser = query({
 			),
 		);
 
-		// Get client info and claim summary for each invoice
-		const invoicesWithClients = await Promise.all(
-			invoices.map(async (invoice) => {
-				const client = clients.get(invoice.clientId) ?? null;
-				const claims = await ctx.db
-					.query("claims")
-					.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
-					.collect();
-				const claimsCount = claims.length;
-				const claimsTotal = claims.reduce(
-					(sum, claim) => sum + claim.amount,
-					0,
-				);
-				const claimsMissingReceipt = claims.filter(
-					(claim) => !claim.imageStorageId,
-				).length;
-				return {
-					...invoice,
-					client,
-					claimsCount,
-					claimsTotal,
-					claimsMissingReceipt,
-				};
-			}),
-		);
-
-		return invoicesWithClients;
+		return invoices.map((invoice) => ({
+			...invoice,
+			client: clients.get(invoice.clientId) ?? null,
+		}));
 	},
 });
 
@@ -446,6 +452,7 @@ export const update = mutation({
 			issueDate: args.issueDate,
 			dueDate: args.dueDate,
 			...totals,
+			...summarizeClaims(claims),
 			notes: args.notes,
 			updatedAt: Date.now(),
 		});

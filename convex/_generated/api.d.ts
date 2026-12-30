@@ -9,9 +9,11 @@
  */
 
 import type * as access from "../access.js";
+import type * as claimSummary from "../claimSummary.js";
 import type * as clients from "../clients.js";
 import type * as files from "../files.js";
 import type * as invoices from "../invoices.js";
+import type * as migrations_backfillClaimSummaries from "../migrations/backfillClaimSummaries.js";
 import type * as migrations_seedMockDashboardData from "../migrations/seedMockDashboardData.js";
 import type * as migrations_seedWrappedYear from "../migrations/seedWrappedYear.js";
 import type * as settings from "../settings.js";
@@ -33,9 +35,11 @@ import type {
  */
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  claimSummary: typeof claimSummary;
   clients: typeof clients;
   files: typeof files;
   invoices: typeof invoices;
+  "migrations/backfillClaimSummaries": typeof migrations_backfillClaimSummaries;
   "migrations/seedMockDashboardData": typeof migrations_seedMockDashboardData;
   "migrations/seedWrappedYear": typeof migrations_seedWrappedYear;
   settings: typeof settings;
