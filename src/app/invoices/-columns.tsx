@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ColumnHeader } from "@/components/data-table/column-header";
 import { Loader2, MoreHorizontal, Trash2 } from "lucide-react";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue";
 
@@ -176,10 +177,7 @@ export const useInvoiceColumns = ({
 				),
 				cell: ({ row }) => {
 					const amount = Number(row.getValue("total"));
-					const formatted = new Intl.NumberFormat("en-US", {
-						style: "currency",
-						currency: "USD",
-					}).format(amount);
+					const formatted = formatInvoiceCurrency(amount);
 					return (
 						<span className="font-number font-medium">{formatted}</span>
 					);

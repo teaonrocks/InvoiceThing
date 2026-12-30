@@ -1,8 +1,10 @@
+const currencyFormatter = new Intl.NumberFormat("en-US", {
+	style: "currency",
+	currency: "USD",
+});
+
 export function formatInvoiceCurrency(amount: number) {
-	return new Intl.NumberFormat("en-US", {
-		style: "currency",
-		currency: "USD",
-	}).format(amount);
+	return currencyFormatter.format(amount);
 }
 
 /** Lines shown above the total. Empty when they would only repeat it. */
