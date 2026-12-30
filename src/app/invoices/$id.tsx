@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { RecordUnavailable } from "@/components/page";

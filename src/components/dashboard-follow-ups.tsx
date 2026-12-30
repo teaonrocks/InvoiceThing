@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { useMutation } from "convex/react";
 import { format } from "date-fns";
 import { Check } from "lucide-react";

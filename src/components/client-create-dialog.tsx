@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { Loader2 } from "lucide-react";
 import { api } from "@/../convex/_generated/api";
 import {

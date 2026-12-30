@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useConvex, useMutation } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import { ToastAction } from "@/components/ui/toast";

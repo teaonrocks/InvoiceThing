@@ -14,7 +14,6 @@ import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
 import { LogoMark } from "@/components/logo";
-import { PostHogProvider } from "@posthog/react";
 import { getClerkOrigin } from "@/lib/clerk-config";
 import { SIGNED_IN_HINT_SCRIPT } from "@/lib/signed-in-hint";
 
@@ -111,16 +110,6 @@ export const Route = createRootRoute({
 	notFoundComponent: NotFoundPage,
 });
 
-const posthogProjectToken =
-	import.meta.env.VITE_PUBLIC_POSTHOG_PROJECT_TOKEN ||
-	import.meta.env.VITE_POSTHOG_TOKEN ||
-	"";
-
-const posthogHost =
-	import.meta.env.VITE_PUBLIC_POSTHOG_HOST ||
-	import.meta.env.VITE_POSTHOG_HOST ||
-	"https://us.posthog.com";
-
 function RootLayout() {
 	return (
 		<html lang="en" suppressHydrationWarning>
@@ -129,25 +118,10 @@ function RootLayout() {
 				<script dangerouslySetInnerHTML={{ __html: SIGNED_IN_HINT_SCRIPT }} />
 			</head>
 			<body>
-				<PostHogProvider
-					apiKey={posthogProjectToken}
-					options={{
-						api_host: "/ingest",
-						ui_host: posthogHost,
-						defaults: "2025-05-24",
-						capture_exceptions: true,
-						// These send what people see or click, such as client names.
-						autocapture: false,
-						capture_heatmaps: false,
-						disable_session_recording: true,
-						debug: import.meta.env.DEV,
-					}}
-				>
-					<Providers>
-						<AppShell />
-						<Toaster />
-					</Providers>
-				</PostHogProvider>
+				<Providers>
+					<AppShell />
+					<Toaster />
+				</Providers>
 				<Scripts />
 			</body>
 		</html>

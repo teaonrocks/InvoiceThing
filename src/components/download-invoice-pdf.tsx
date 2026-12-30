@@ -16,7 +16,7 @@ import { canShareFile, saveFile } from "@/lib/share-file";
 import { toast, useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import type { InvoicePdfData } from "./invoice-pdf";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 
 export type DownloadInvoiceData = {
 	_id: string;
