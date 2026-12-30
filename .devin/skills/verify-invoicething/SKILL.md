@@ -63,6 +63,7 @@ The script is the body of an async function. It can use:
 | `goto(path, heading)`  | Opens a page and waits for its main heading                    |
 | `shot(label)`          | Saves a screenshot and an accessibility snapshot               |
 | `await db(table)`      | Reads the rows of a table, such as `invoices` or `clients`     |
+| `await addYear()`      | Adds a full year of invoices for Wrapped, and returns the year |
 | `await save(download)` | Saves a downloaded file with the evidence and returns its path |
 | `log(...values)`       | Adds a line to the log                                         |
 
@@ -83,7 +84,7 @@ Report these results as WebKit emulation, never as Safari or iPhone results. See
 .devin/skills/verify-invoicething/scripts/journeys.mjs invoice-editor/number invoice-management
 ```
 
-This reseeds and drives each matching journey in `features/`, and exits with an error if any fails. Name a feature or one step. `.github/workflows/browser.yml` runs the invoice journeys this way on every pull request, so a journey added to those files runs there too. Its evidence and server logs are in the run's `browser-evidence` artifact.
+This reseeds and drives each matching journey in `features/`, and exits with an error if any fails. Name a feature or one step. `.github/workflows/browser.yml` runs the invoice and Wrapped journeys this way on every pull request, so a journey added to those files runs there too. Its evidence and server logs are in the run's `browser-evidence` artifact.
 
 Chrome journeys time out after two minutes. WebKit journeys have four minutes to cover all phone sizes.
 

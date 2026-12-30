@@ -177,6 +177,23 @@ describe("next invoice number", () => {
 	});
 });
 
+test("listed invoices include how much their expenses add up to", async () => {
+	const { as, createInvoice } = await setup();
+	await createInvoice();
+	const invoiceId = await createInvoice();
+	for (const amount of [12.5, 30]) {
+		await as.mutation(api.invoices.addClaimToInvoice, {
+			invoiceId,
+			...expense(amount),
+		});
+	}
+
+	expect(await as.query(api.invoices.getByUser, {})).toMatchObject([
+		{ claimsCount: 2, claimsTotal: 42.5 },
+		{ claimsCount: 0, claimsTotal: 0 },
+	]);
+});
+
 test("the outstanding total includes overdue invoices", async () => {
 	const { as, userId, createInvoice } = await setup();
 	const add = async (

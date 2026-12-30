@@ -2,6 +2,24 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Room for two columns: a desktop, or a phone on its side. */
+@custom-variant wide {
+	@media (min-width: 64rem), (max-height: 31.25rem) and (orientation: landscape) {
+		@slot;
+	}
+}
+/* The smallest phones, held upright. */
+@custom-variant tiny {
+	@media (max-height: 40rem) and (orientation: portrait) {
+		@slot;
+	}
+}
+/* A phone on its side. */
+@custom-variant short {
+	@media (max-height: 31.25rem) and (orientation: landscape) {
+		@slot;
+	}
+}
 
 @source "../components/**/*.{js,ts,jsx,tsx,mdx}";
 @source "./**/*.{js,ts,jsx,tsx,mdx}";
@@ -143,6 +161,16 @@
 	box-shadow:
 		0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
 		0 8px 32px rgb(0 0 0 / 0.14);
+}
+
+/* Teeth pointing up, like the edge of a receipt torn off the roll. */
+@utility torn-edge {
+	mask: conic-gradient(from 135deg at top, transparent, #000 1deg 89deg, transparent 90deg) 50% / 24px 100%;
+}
+
+/* Teeth pointing down, at the bottom of a sheet. */
+@utility torn-bottom {
+	mask: conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg) 50% / var(--tooth, 16px) 100%;
 }
 
 @utility checkerboard {

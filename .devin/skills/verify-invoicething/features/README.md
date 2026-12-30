@@ -49,6 +49,7 @@ Sweep in this order:
 - [Manage invoices](./invoice-management.md) covers the list, status changes, PDFs, and deletion.
 - [Receipts and expenses](./receipts.md) covers the mobile receipt form and receipt uploads.
 - [Settings](./settings.md) covers invoice defaults and how they reach new invoices.
+- [Wrapped](./wrapped.md) covers the year in review, hiding amounts, and the image to share.
 
 ## Not mapped yet
 

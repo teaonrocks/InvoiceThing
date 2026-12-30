@@ -170,13 +170,16 @@ function usesAppNav(pathname: string) {
 
 function AppShell() {
 	// Use the page on screen, because the location changes before it does.
-	const isProtected = useMatches({
-		select: (matches) => usesAppNav(matches.at(-1)?.pathname ?? ""),
+	const pathname = useMatches({
+		select: (matches) => matches.at(-1)?.pathname ?? "",
 	});
+	const hasAppNav = usesAppNav(pathname);
+	// Wrapped fills the screen, so it goes without the navigation.
+	const isProtected = hasAppNav || /^\/wrapped\/?$/.test(pathname);
 
 	return (
 		<AuthGate isProtected={isProtected}>
-			{isProtected ? (
+			{hasAppNav ? (
 				<AppNav>
 					<Outlet />
 				</AppNav>
