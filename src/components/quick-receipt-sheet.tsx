@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { useMutation } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import {

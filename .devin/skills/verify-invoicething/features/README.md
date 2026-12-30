@@ -50,6 +50,7 @@ Sweep in this order:
 - [Receipts and expenses](./receipts.md) covers the mobile receipt form and receipt uploads.
 - [Settings](./settings.md) covers invoice defaults and how they reach new invoices.
 - [Wrapped](./wrapped.md) covers the year in review, hiding amounts, and the image to share.
+- [Analytics](./analytics.md) covers page views and errors sent to PostHog.
 
 ## Not mapped yet
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { Download, Eye, EyeOff, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";

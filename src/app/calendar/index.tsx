@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useAuth, useReverification, useUser } from "@clerk/clerk-react";
 import { isReverificationCancelledError } from "@clerk/clerk-react/errors";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import {
 	addDays,
 	addWeeks,

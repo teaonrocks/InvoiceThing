@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { LogoMark } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";

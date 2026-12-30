@@ -39,7 +39,7 @@ jobs:
         timeout-minutes: 8
         run: $SCRIPTS/control.mjs start && $SCRIPTS/control.mjs doctor
       # The invoice number journeys are named so that removing one fails the job.
-      - name: Run the invoice and Wrapped journeys
+      - name: Run the invoice, Wrapped and analytics journeys
         timeout-minutes: 12
         run: >-
           $SCRIPTS/journeys.mjs
@@ -48,6 +48,7 @@ jobs:
           invoice-editor
           invoice-management
           wrapped
+          analytics
       - name: Keep the server logs
         if: always()
         run: |

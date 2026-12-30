@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useUser } from "@clerk/clerk-react";
 import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 
 /**
  * Hook to sync the current Clerk user with Convex
