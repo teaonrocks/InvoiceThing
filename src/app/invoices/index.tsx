@@ -88,6 +88,7 @@ import {
 	parseInvoiceListSearch,
 	type InvoiceListSearch,
 } from "@/lib/invoice-filters";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
 import {
 	InvoiceListTotal,
 	InvoiceSearchAndDates,
@@ -878,10 +879,7 @@ function InvoicesPage() {
 												<div>
 													<p className="text-muted-foreground">Total</p>
 													<p className="font-number font-semibold">
-														{new Intl.NumberFormat("en-US", {
-															style: "currency",
-															currency: "USD",
-														}).format(invoiceForPreview.total)}
+														{formatInvoiceCurrency(invoiceForPreview.total)}
 													</p>
 												</div>
 											</div>
@@ -928,16 +926,10 @@ function InvoicesPage() {
 																		{item.quantity}
 																	</TableCell>
 																	<TableCell className="font-number text-right">
-																		{new Intl.NumberFormat("en-US", {
-																			style: "currency",
-																			currency: "USD",
-																		}).format(item.unitPrice)}
+																		{formatInvoiceCurrency(item.unitPrice)}
 																	</TableCell>
 																	<TableCell className="font-number text-right">
-																		{new Intl.NumberFormat("en-US", {
-																			style: "currency",
-																			currency: "USD",
-																		}).format(item.total)}
+																		{formatInvoiceCurrency(item.total)}
 																	</TableCell>
 																</TableRow>
 															))
@@ -1004,10 +996,7 @@ function InvoicesPage() {
 																			: "—"}
 																	</TableCell>
 																	<TableCell className="font-number text-right">
-																		{new Intl.NumberFormat("en-US", {
-																			style: "currency",
-																			currency: "USD",
-																		}).format(claim.amount)}
+																		{formatInvoiceCurrency(claim.amount)}
 																	</TableCell>
 																	<TableCell className="text-center">
 																		{claim.hasReceipt ? (
