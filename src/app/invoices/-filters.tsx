@@ -3,6 +3,7 @@ import type { Table } from "@tanstack/react-table";
 import { parseISO } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 
+import { useSlidingIndicator } from "@/hooks/use-sliding-indicator";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ export function InvoiceStatusTabs({
 	counts: Record<InvoiceStatusFilter, number>;
 	onChange: (value: InvoiceStatusFilter) => void;
 }) {
+	const indicator = useSlidingIndicator();
 	const listRef = useRef<HTMLDivElement>(null);
 
 	// A link can open on a tab that starts out of view on a narrow phone
@@ -75,10 +77,17 @@ export function InvoiceStatusTabs({
 						aria-pressed={isActive}
 						onClick={() => onChange(status)}
 						className={cn(
-							"flex h-11 shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 border-transparent px-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-3",
-							isActive && "border-foreground text-foreground",
+							"relative flex h-11 shrink-0 items-center gap-1.5 rounded-t-lg border-b-2 border-transparent px-2 text-sm font-semibold text-muted-foreground motion-safe:transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-3",
+							isActive && "text-foreground",
 						)}
 					>
+						{isActive && (
+							<span
+								ref={indicator}
+								aria-hidden="true"
+								className="pointer-events-none absolute inset-x-0 -bottom-0.5 h-0.5 origin-left bg-foreground"
+							/>
+						)}
 						{STATUS_FILTER_LABELS[status]}{" "}
 						<span className="font-number font-normal text-muted-foreground">
 							{counts[status]}

@@ -99,7 +99,7 @@ export function InvoiceStatusSelect({
 			<SelectTrigger
 				aria-label="Invoice status"
 				className={cn(
-					"w-[132px] rounded-full border-transparent font-semibold data-[size=default]:h-9",
+					"motion-safe:transition-[background-color,color,box-shadow] w-[132px] rounded-full border-transparent font-semibold data-[size=default]:h-9",
 					selectedValue && TRIGGER_TINTS[selectedValue],
 					triggerClassName,
 				)}
@@ -109,7 +109,7 @@ export function InvoiceStatusSelect({
 						<span className="flex items-center gap-2">
 							<span
 								className={cn(
-									"h-2.5 w-2.5 shrink-0 rounded-full",
+									"h-2.5 w-2.5 shrink-0 rounded-full motion-safe:transition-colors",
 									selectedOption.color,
 								)}
 							/>

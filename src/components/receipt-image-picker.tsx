@@ -63,7 +63,7 @@ export function ReceiptImagePicker({
 		return (
 			<div className="space-y-2">
 				<div className="flex items-center gap-2 rounded-2xl border border-input bg-background px-3 py-3">
-					<ImageIcon className="h-5 w-5 shrink-0 text-foreground" />
+					<ImageIcon className="h-5 w-5 shrink-0 text-foreground motion-safe:animate-in motion-safe:zoom-in-75" />
 					<span className="text-sm font-medium">Receipt attached</span>
 				</div>
 				{isMobile ? (

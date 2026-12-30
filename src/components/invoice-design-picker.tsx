@@ -68,7 +68,7 @@ export function InvoiceDesignPicker({
 						/>
 						<div
 							aria-hidden="true"
-							className="pointer-events-none h-48 overflow-hidden rounded-2xl ring-1 ring-input transition-shadow group-hover:ring-ring peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring sm:h-80"
+							className="pointer-events-none h-48 overflow-hidden rounded-2xl ring-1 ring-input motion-safe:transition-[translate,box-shadow] motion-safe:group-hover:-translate-y-0.5 motion-safe:peer-checked:-translate-y-0.5 group-hover:ring-ring peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-ring sm:h-80"
 						>
 							<div className="h-[400%] w-[400%] origin-top-left scale-25 sm:h-[200%] sm:w-[200%] sm:scale-50">
 								<InvoiceEditorPreview
@@ -84,7 +84,7 @@ export function InvoiceDesignPicker({
 								/>
 							</div>
 						</div>
-						<span className="mx-auto mt-2 block w-fit rounded-full px-3 py-1 text-sm font-semibold peer-checked:bg-primary peer-checked:text-primary-foreground">
+						<span className="mx-auto mt-2 block w-fit rounded-full px-3 py-1 text-sm font-semibold motion-safe:transition-colors peer-checked:bg-primary peer-checked:text-primary-foreground">
 							{design.label}
 						</span>
 					</label>

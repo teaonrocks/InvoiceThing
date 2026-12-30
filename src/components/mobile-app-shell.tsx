@@ -100,8 +100,9 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 	}, []);
 
 	const pathname = location.pathname.replace(/\/$/, "");
-	const isInSection = (href: string) =>
-		pathname === href || pathname.startsWith(`${href}/`);
+	const activeIndex = mobileTabs.findIndex(
+		({ href }) => pathname === href || pathname.startsWith(`${href}/`),
+	);
 	// Invoice detail and editor pages show their own action bar instead.
 	const hasActionBar = pathname.startsWith("/invoices/");
 
@@ -117,25 +118,31 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 						aria-label="Main"
 						className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] *:pointer-events-auto md:hidden"
 					>
-						<div className="glass flex min-w-0 flex-1 gap-1 rounded-2xl p-1">
-							<MobileNavLink
-								to="/dashboard"
-								label="Dashboard"
-								icon={LayoutDashboard}
-								active={isInSection("/dashboard")}
-							/>
-							<MobileNavLink
-								to="/invoices"
-								label="Invoices"
-								icon={Receipt}
-								active={isInSection("/invoices")}
-							/>
-							<MobileNavLink
-								to="/clients"
-								label="Clients"
-								icon={Users}
-								active={isInSection("/clients")}
-							/>
+						<div className="glass relative grid min-w-0 flex-1 grid-cols-3 gap-1 rounded-2xl p-1">
+							{activeIndex >= 0 && (
+								<span
+									aria-hidden="true"
+									className="pointer-events-none absolute inset-y-1 col-start-1 col-end-2 w-full rounded-xl bg-foreground/10 motion-safe:transition-transform motion-safe:duration-250 motion-safe:ease-out"
+									style={{
+										transform: `translateX(calc(${activeIndex} * (100% + var(--spacing))))`,
+									}}
+								/>
+							)}
+							{mobileTabs.map(({ href, label, icon: Icon }, index) => (
+								<Link
+									key={href}
+									to={href}
+									preload="intent"
+									aria-current={index === activeIndex ? "page" : undefined}
+									className={cn(
+										mobileNavItemClass,
+										index !== activeIndex && "text-muted-foreground",
+									)}
+								>
+									<Icon className="size-5" />
+									{label}
+								</Link>
+							))}
 						</div>
 						<DropdownMenu>
 							<DropdownMenuTrigger asChild>
@@ -208,33 +215,12 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 }
 
 const mobileNavItemClass =
-	"flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+	"relative flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 const createItemClass = "py-3 text-base font-semibold";
 
-function MobileNavLink({
-	to,
-	label,
-	icon: Icon,
-	active,
-}: {
-	to: string;
-	label: string;
-	icon: typeof LayoutDashboard;
-	active: boolean;
-}) {
-	return (
-		<Link
-			to={to}
-			preload="intent"
-			aria-current={active ? "page" : undefined}
-			className={cn(
-				mobileNavItemClass,
-				active ? "bg-foreground/10" : "text-muted-foreground",
-			)}
-		>
-			<Icon className="size-5" />
-			{label}
-		</Link>
-	);
-}
+export const mobileTabs = [
+	{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+	{ href: "/invoices", label: "Invoices", icon: Receipt },
+	{ href: "/clients", label: "Clients", icon: Users },
+] as const;

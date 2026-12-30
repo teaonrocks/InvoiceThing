@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { format } from "date-fns";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -377,6 +377,24 @@ export function InvoiceFormActions({
 
 export type { LineItemSuggestion };
 
+// Only reveal newly appended rows. Existing items should stay still when
+// opening an invoice, editing amounts or removing a row.
+function useAddedRow(count: number) {
+	const lastRow = useRef<HTMLDivElement>(null);
+	const previousCount = useRef(count);
+	useLayoutEffect(() => {
+		const added = count > previousCount.current;
+		previousCount.current = count;
+		if (added && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+			lastRow.current?.animate(
+				[{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+				{ duration: 180, easing: "ease-out" },
+			);
+		}
+	}, [count]);
+	return lastRow;
+}
+
 export function InvoiceLineItemsEditor({
 	lineItems,
 	onAdd,
@@ -394,6 +412,7 @@ export function InvoiceLineItemsEditor({
 	lineItemSuggestions?: LineItemSuggestion[];
 	clientSelected: boolean;
 }) {
+	const lastRow = useAddedRow(lineItems.length);
 	return (
 		<Section
 			title="Line items"
@@ -408,6 +427,7 @@ export function InvoiceLineItemsEditor({
 				{lineItems.map((item, index) => (
 					<div
 						key={item.id}
+						ref={index === lineItems.length - 1 ? lastRow : undefined}
 						className="grid grid-cols-3 gap-4 py-5"
 					>
 						<div className="col-span-3 space-y-2">
@@ -514,6 +534,7 @@ export function InvoiceClaimsEditor({
 	onImageUploadRetry: (claimId: string) => void;
 	onImageRemove: (claimId: string) => void;
 }) {
+	const lastRow = useAddedRow(claims.length);
 	return (
 		<Section
 			title="Expenses"
@@ -535,9 +556,10 @@ export function InvoiceClaimsEditor({
 				</p>
 			) : (
 				<div className="divide-y border-y px-1">
-					{claims.map((claim) => (
+					{claims.map((claim, index) => (
 						<div
 							key={claim.id}
+							ref={index === claims.length - 1 ? lastRow : undefined}
 							className="space-y-4 py-5"
 						>
 							<div className="grid grid-cols-2 gap-4">
