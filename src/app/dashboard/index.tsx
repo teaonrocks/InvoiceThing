@@ -4,6 +4,7 @@ import { useAppData } from "@/context/app-data-provider";
 import { PageHeader, Section } from "@/components/page";
 import { RecentInvoices } from "@/components/recent-invoices";
 import { Stat } from "@/components/stat";
+import { WrappedBanner } from "@/components/wrapped-banner";
 import { createFileRoute } from "@tanstack/react-router";
 
 const DashboardCharts = lazy(() =>
@@ -79,6 +80,8 @@ function DashboardPage() {
 			<PageHeader title="Dashboard" />
 
 			<div className="min-w-0 space-y-10">
+				<WrappedBanner />
+
 				<dl className="grid grid-cols-2 items-end gap-x-6 gap-y-6 md:grid-cols-[2fr_1fr_1fr]">
 					<Stat
 						large

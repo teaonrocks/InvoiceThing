@@ -6,7 +6,7 @@ import {
 	type ReactNode,
 } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Camera, Plus, Users, type LucideIcon } from "lucide-react";
+import { Camera, Gift, Plus, Users, type LucideIcon } from "lucide-react";
 import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 import { useMobileReceipt } from "@/components/mobile-app-shell";
 import {
@@ -28,6 +28,7 @@ import {
 	toSearchTokens,
 } from "@/lib/palette-search";
 import { cn } from "@/lib/utils";
+import { getWrappedYear } from "@/lib/wrapped";
 
 /**
  * Whether the palette is open. Ctrl+K or Command+K toggles it, but does not open
@@ -130,7 +131,14 @@ function PaletteCommands({ onClose }: { onClose: () => void }) {
 				matchesText(tokens, client.name, client.email ?? ""),
 			)
 		: [];
-	const pages = navItems.filter((item) => matchesText(tokens, item.label));
+	const pages = [
+		...navItems,
+		{
+			label: `${getWrappedYear()} Wrapped`,
+			href: "/wrapped" as const,
+			icon: Gift,
+		},
+	].filter((item) => matchesText(tokens, item.label));
 	const actions = [
 		{
 			label: "New invoice",

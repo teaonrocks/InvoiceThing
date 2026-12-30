@@ -1,0 +1,120 @@
+# Wrapped
+
+Wrapped is a full-screen, slide-by-slide review of the invoices someone sent in a year. It ends with an image they can save or share.
+
+## Sub-features
+
+- `wrapped-story` moves through the slides with buttons, arrow keys, taps, and swipes.
+- `wrapped-hide` leaves money out of every slide and the image.
+- `wrapped-image` saves the summary as a PNG, or opens the share menu on a touch device.
+- `wrapped-empty` explains when a year has no sent invoices.
+
+## How to get to it (user POV)
+
+- In December and January, choose `Your <year> Wrapped` on the dashboard.
+- At any time, press Ctrl+K and choose `<year> Wrapped`.
+- Open `/wrapped?year=2025` for another year.
+
+## Driving it with control.mjs
+
+Preconditions: the seed data is unchanged.
+
+- **Story, hidden amounts, and image.** Open the year that holds the most seeded invoices. The total matches the database. Hide the amounts, and no slide shows money. Save the image from the last slide, then press Escape to return to the dashboard.
+
+```bash
+$V drive wrapped/story <<'JS'
+const sent = (await db("invoices")).filter((invoice) => invoice.status !== "draft");
+const yearOf = (invoice) => new Date(invoice.issueDate).getFullYear();
+const inYear = (year) => sent.filter((invoice) => yearOf(invoice) === year);
+const year = sent.map(yearOf).sort((a, b) => inYear(b).length - inYear(a).length)[0];
+const total = inYear(year).reduce((sum, invoice) => sum + invoice.total, 0);
+
+await goto(`/wrapped?year=${year}`, `${year} Wrapped`);
+const main = page.getByRole("main");
+const next = page.getByRole("button", { name: "Next" });
+await page.keyboard.press("ArrowRight");
+await expect(page.getByRole("heading", { name: /You invoiced/ })).toContainText(`$${total.toLocaleString("en-US")}`);
+await shot("total");
+await page.keyboard.press("ArrowLeft");
+await expect(page.getByRole("heading", { name: `${year} Wrapped` })).toBeVisible();
+
+await page.getByRole("button", { name: "Hide amounts" }).click();
+const progress = page.getByRole("progressbar");
+const count = Number(await progress.getAttribute("aria-valuemax"));
+for (let slide = 2; slide <= count; slide++) {
+	await next.click();
+	await expect(progress).toHaveAttribute("aria-valuenow", String(slide));
+	await expect(main).not.toContainText("$");
+}
+const image = page.getByRole("img", { name: `${year} Wrapped` });
+await expect(image).toHaveAccessibleName(new RegExp(`${inYear(year).length} invoices`));
+await expect(image).not.toHaveAccessibleName(/\$/);
+await shot("hidden");
+await page.getByRole("button", { name: "Show amounts" }).click();
+await expect(image).toHaveAccessibleName(/\$[\d,]+ invoiced/);
+const download = page.waitForEvent("download");
+await page.getByRole("button", { name: "Save image" }).click();
+log("saved", await save(await download));
+await page.keyboard.press("Escape");
+await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+JS
+```
+
+- **Taps, swipes, and drags.** Tap the right and left sides, then swipe. A vertical drag does nothing, and neither does a tap on the last slide.
+
+```bash
+$V drive wrapped/gestures <<'JS'
+await page.setViewportSize({ width: 390, height: 844 });
+const [oldest] = (await db("invoices")).sort((a, b) => a.issueDate - b.issueDate);
+await goto(`/wrapped?year=${new Date(oldest.issueDate).getFullYear()}`, /Wrapped/);
+const progress = page.getByRole("progressbar");
+const isOn = (slide) => expect(progress).toHaveAttribute("aria-valuenow", String(slide));
+const drag = async (from, to) => {
+	await page.mouse.move(...from);
+	await page.mouse.down();
+	await page.mouse.move(...to, { steps: 5 });
+	await page.mouse.up();
+};
+await page.mouse.click(300, 500);
+await isOn(2);
+await page.mouse.click(60, 500);
+await isOn(1);
+await drag([300, 500], [100, 520]);
+await isOn(2);
+await drag([200, 300], [205, 600]);
+await drag([260, 300], [180, 600]);
+await isOn(2);
+await drag([100, 500], [300, 480]);
+await isOn(1);
+const count = Number(await progress.getAttribute("aria-valuemax"));
+for (let slide = 2; slide <= count; slide++) {
+	await page.keyboard.press("ArrowRight");
+	await isOn(slide);
+}
+await page.mouse.click(60, 300);
+await isOn(count);
+JS
+```
+
+- **Search and an empty year.** Find Wrapped from search, then open a year with no invoices.
+
+```bash
+$V drive wrapped/entry <<'JS'
+await goto("/dashboard", "Dashboard");
+await page.keyboard.press("Control+k");
+await page.getByPlaceholder("Search invoices, clients, and pages").fill("wrapped");
+await page.getByRole("option", { name: /Wrapped/ }).click();
+await expect(page).toHaveURL(/\/wrapped$/);
+await goto("/wrapped?year=2001", "Nothing to wrap for 2001");
+await page.getByRole("link", { name: "Back to dashboard" }).click();
+await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+JS
+```
+
+## Gotchas
+
+- The seed dates are relative to today, so early in the year they fall in two different years. Read the year from the database.
+- Fewer than five sent invoices, or fewer than three active months, gives a recap of four slides. The seed usually gets this one.
+- The dashboard link only shows in December and January.
+- The old slide stays for about half a second while the new one covers it, so wait for the new heading.
+- The summary is drawn as an SVG and saved as a PNG. Its accessible name lists what it says, but look at the PNG as well.

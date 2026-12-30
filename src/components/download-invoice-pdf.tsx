@@ -12,6 +12,7 @@ import {
 	type InvoiceBranding,
 } from "@/lib/invoice-branding";
 import { fetchImageDataUrl } from "@/lib/image";
+import { canShareFile, saveFile } from "@/lib/share-file";
 import { toast, useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import type { InvoicePdfData } from "./invoice-pdf";
@@ -145,24 +146,6 @@ export async function loadInvoicePdfBranding(
 		}
 	}
 	return buildInvoiceBranding(settings, logoUrl);
-}
-
-function saveFile(file: File) {
-	const url = URL.createObjectURL(file);
-	const link = document.createElement("a");
-	link.href = url;
-	link.download = file.name;
-	document.body.appendChild(link);
-	link.click();
-	link.remove();
-	URL.revokeObjectURL(url);
-}
-
-function canShareFile(file: File) {
-	return (
-		window.matchMedia("(pointer: coarse)").matches &&
-		Boolean(navigator.canShare?.({ files: [file] }))
-	);
 }
 
 async function shareFile(file: File, isRetry = false) {
