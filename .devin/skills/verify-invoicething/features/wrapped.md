@@ -11,7 +11,7 @@ Wrapped is a full-screen, slide-by-slide review of the invoices someone sent in 
 
 ## How to get to it (user POV)
 
-- In December and January, choose `Your <year> Wrapped` on the dashboard.
+- From January 1 to 14, choose the green Wrapped banner on the dashboard.
 - At any time, press Ctrl+K and choose `<year> Wrapped`.
 - Open `/wrapped?year=2025` for another year.
 
@@ -130,6 +130,31 @@ await isOn(count);
 JS
 ```
 
+- **Banner dates.** Move the browser's clock around the first two weeks of January. The banner shows from January 1 to the end of January 14, and opens the year that just ended.
+
+```bash
+$V drive wrapped/banner <<'JS'
+const { year } = await addYear();
+const banner = page.getByRole("link", { name: "What kind of freelancer were you?" });
+for (const [date, isShown] of [
+	[new Date(year, 11, 31, 23, 50), false],
+	[new Date(year + 1, 0, 15, 0, 5), false],
+	[new Date(year + 1, 0, 1, 0, 5), true],
+	[new Date(year + 1, 0, 14, 23, 50), true],
+]) {
+	await page.clock.setFixedTime(date);
+	await goto("/dashboard", "Dashboard");
+	// The banner loads with the invoices, so wait for them first.
+	await expect(page.getByRole("main").getByRole("button", { name: /YEAR-|INV-/ }).first()).toBeVisible();
+	await expect(banner).toBeVisible({ visible: isShown });
+	await shot(`${date.getMonth() + 1}-${date.getDate()}`);
+}
+await banner.click();
+await expect(page.getByRole("heading", { name: `${year} Wrapped`, level: 1 })).toBeVisible();
+await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "10");
+JS
+```
+
 - **Search and an empty year.** Find Wrapped from search, then open a year with no invoices.
 
 ```bash
@@ -149,6 +174,6 @@ JS
 
 - The seed dates are relative to today, so early in the year they fall in two different years. Read the year from the database.
 - Fewer than five sent invoices, or fewer than three active months, gives a recap of four slides. The seed usually gets this one.
-- The dashboard link only shows in December and January.
+- The dashboard banner only shows from January 1 to 14, in the browser's time zone. Set the clock to see it at other times.
 - The old slide stays for about half a second while the new one covers it, so wait for the new heading.
 - The summary is drawn as an SVG and saved as a PNG. Its accessible name lists what it says, but look at the PNG as well.

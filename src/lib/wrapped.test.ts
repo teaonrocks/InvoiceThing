@@ -44,9 +44,16 @@ test("Wrapped covers this year in December, and the last one after that", () => 
 	expect(getWrappedYear(new Date(2026, 11, 1))).toBe(2026);
 	expect(getWrappedYear(new Date(2027, 0, 31))).toBe(2026);
 	expect(getWrappedYear(new Date(2027, 10, 30))).toBe(2026);
-	expect(isWrappedSeason(new Date(2026, 11, 1))).toBe(true);
-	expect(isWrappedSeason(new Date(2027, 0, 31))).toBe(true);
-	expect(isWrappedSeason(new Date(2027, 1, 1))).toBe(false);
+});
+
+test("Wrapped is promoted for the first two weeks of January", () => {
+	const isPromoted = (...date: [number, number, number, number, number]) =>
+		isWrappedSeason(new Date(...date));
+	expect(isPromoted(2026, 11, 31, 23, 59)).toBe(false);
+	expect(isPromoted(2027, 0, 1, 0, 0)).toBe(true);
+	expect(isPromoted(2027, 0, 14, 23, 59)).toBe(true);
+	expect(isPromoted(2027, 0, 15, 0, 0)).toBe(false);
+	expect(isPromoted(2027, 1, 1, 12, 0)).toBe(false);
 });
 
 test("only invoices issued that year count, and drafts never do", () => {
