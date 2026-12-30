@@ -1,4 +1,5 @@
 import type { RouterHistory } from "@tanstack/react-router";
+import { cleanUrl } from "./clean-url";
 
 type Properties = Record<string, unknown>;
 
@@ -32,14 +33,9 @@ type State =
 	| { kind: "waiting"; calls: QueuedCall[] }
 	| { kind: "ready"; client: Client };
 
-interface InitOptions {
-	/** True when the queue already has the first pageview. */
-	skipInitialPageview: boolean;
-}
-
 interface StartOptions {
 	/** Downloads posthog-js and returns a function that initializes it. */
-	load: () => Promise<(options: InitOptions) => Client>;
+	load: () => Promise<(landingUrl: string) => Client>;
 	history: Pick<RouterHistory, "subscribe">;
 }
 
@@ -50,19 +46,19 @@ const MAX_QUEUED_UNCAUGHT_ERRORS = 10;
 /** Stands in for posthog-js, and queues calls until it has loaded. */
 export function createDeferredPostHog() {
 	let state: State = { kind: "off" };
+	let queuedId: string | undefined;
 
 	/** Keeps a call until posthog-js has loaded. Drops it if that will not happen. */
-	const enqueue = (send: QueuedCall["send"]) => {
-		if (state.kind !== "waiting" || state.calls.length >= MAX_QUEUED_CALLS) {
-			return;
-		}
+	const enqueue = (send: QueuedCall["send"], limit = MAX_QUEUED_CALLS) => {
+		if (state.kind !== "waiting" || state.calls.length >= limit) return;
 		// posthog-js reads the address when it sends an event, which may be on a
 		// later page.
 		const { href, pathname } = window.location;
+		const $current_url = cleanUrl(href);
 		state.calls.push({
 			send,
 			origin: {
-				page: { $current_url: href, $pathname: pathname },
+				page: { $current_url, $pathname: pathname },
 				timestamp: new Date(),
 			},
 		});
@@ -72,6 +68,18 @@ export function createDeferredPostHog() {
 		enqueue((client, { page, timestamp }) =>
 			client.capture(event, { ...page, ...properties }, { timestamp }),
 		);
+
+	const capture = (event: string, properties?: Properties) => {
+		if (state.kind === "ready") state.client.capture(event, properties);
+		else enqueueCapture(event, properties);
+	};
+
+	/** Sends the first pageview when the page is seen, as posthog-js does. */
+	const captureFirstPageview = () => {
+		if (document.visibilityState !== "visible") return;
+		document.removeEventListener("visibilitychange", captureFirstPageview);
+		capture("$pageview");
+	};
 
 	/** Records what posthog-js reports by itself after it loads. */
 	const recordPageEvents = (history: StartOptions["history"]) => {
@@ -90,10 +98,6 @@ export function createDeferredPostHog() {
 		window.addEventListener("error", onError);
 		window.addEventListener("unhandledrejection", recordUncaught);
 
-		// posthog-js waits until a page is visible before it sends the first pageview.
-		const hasInitialPageview = document.visibilityState === "visible";
-		if (hasInitialPageview) enqueueCapture("$pageview");
-
 		let { pathname } = window.location;
 		const unsubscribe = history.subscribe(({ action }) => {
 			// The router changes the address in a microtask that it queued before this.
@@ -111,46 +115,49 @@ export function createDeferredPostHog() {
 			});
 		});
 
-		const stop = () => {
+		return () => {
 			window.removeEventListener("error", onError);
 			window.removeEventListener("unhandledrejection", recordUncaught);
 			unsubscribe();
 		};
-		return { hasInitialPageview, stop };
 	};
 
 	const start = async ({ load, history }: StartOptions) => {
 		if (state.kind !== "off") return;
 		const calls: QueuedCall[] = [];
 		state = { kind: "waiting", calls };
-		const { hasInitialPageview, stop } = recordPageEvents(history);
+		const landingUrl = cleanUrl(window.location.href);
+		const stopRecording = recordPageEvents(history);
+		document.addEventListener("visibilitychange", captureFirstPageview);
+		captureFirstPageview();
 
 		try {
 			await pageIdle();
 			const init = await load();
 			// Do not await anything from here on. An error or route change in between
 			// could be reported twice or not at all.
-			const client = init({ skipInitialPageview: hasInitialPageview });
+			const client = init(landingUrl);
 			state = { kind: "ready", client };
 			for (const { send, origin } of calls) send(client, origin);
 		} catch (error) {
 			state = { kind: "off" };
 			console.error("Error loading PostHog:", error);
 		} finally {
-			stop();
+			stopRecording();
 		}
 	};
 
 	return {
 		start,
 		client: {
-			capture(event: string, properties?: Properties) {
-				if (state.kind === "ready") state.client.capture(event, properties);
-				else enqueueCapture(event, properties);
-			},
+			capture,
 			identify(distinctId: string) {
 				if (state.kind === "ready") state.client.identify(distinctId);
-				else enqueue((client) => client.identify(distinctId));
+				else if (distinctId !== queuedId) {
+					// Goes past the limit, or later events would go to the wrong account.
+					queuedId = distinctId;
+					enqueue((client) => client.identify(distinctId), Infinity);
+				}
 			},
 			captureException(error: unknown) {
 				if (state.kind === "ready") state.client.captureException(error);
@@ -164,9 +171,11 @@ export function createDeferredPostHog() {
 
 async function pageIdle() {
 	if (document.readyState !== "complete") {
-		await new Promise((resolve) =>
-			window.addEventListener("load", resolve, { once: true }),
-		);
+		await new Promise<unknown>((resolve) => {
+			window.addEventListener("load", resolve, { once: true });
+			// One stalled file can delay the load event forever.
+			setTimeout(resolve, 5000);
+		});
 	}
 	await new Promise<unknown>((resolve) => {
 		// Safari does not have requestIdleCallback.
@@ -191,8 +200,8 @@ export function startPostHog(history: RouterHistory) {
 		history,
 		load: async () => {
 			const { initPostHog } = await import("./deferred-client");
-			return (options) =>
-				initPostHog({ token: posthogProjectToken, ...options });
+			return (landingUrl) =>
+				initPostHog({ token: posthogProjectToken, landingUrl });
 		},
 	});
 }

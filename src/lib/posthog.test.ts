@@ -12,6 +12,7 @@ type HistoryListener = Parameters<
 
 const START = new Date("2026-01-01T00:00:00Z");
 let page: EventTarget & { location: URL };
+let tab: EventTarget & { readyState: string; visibilityState: string };
 
 beforeEach(() => {
 	vi.useFakeTimers({ now: START });
@@ -19,10 +20,11 @@ beforeEach(() => {
 		location: new URL("https://example.com/"),
 	});
 	vi.stubGlobal("window", page);
-	vi.stubGlobal("document", {
+	tab = Object.assign(new EventTarget(), {
 		readyState: "complete",
 		visibilityState: "visible",
 	});
+	vi.stubGlobal("document", tab);
 	vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -35,7 +37,8 @@ afterEach(() => {
 /** Starts PostHog with a download that finishes when the test says so. */
 function setup() {
 	const sent: unknown[][] = [];
-	const options: unknown[] = [];
+	const landingUrls: string[] = [];
+	const urls: unknown[] = [];
 	const listeners = new Set<HistoryListener>();
 	const download = Promise.withResolvers<Load>();
 	const { client, start } = createDeferredPostHog();
@@ -50,23 +53,26 @@ function setup() {
 	});
 
 	const finish = async () => {
-		await vi.advanceTimersByTimeAsync(5000);
+		await vi.advanceTimersByTimeAsync(10_000);
 		await started;
 	};
 	return {
 		client,
 		sent,
-		options,
+		landingUrls,
+		urls,
 		loaded: () => {
-			download.resolve(async () => (initOptions) => {
-				options.push(initOptions);
+			download.resolve(async () => (landingUrl) => {
+				landingUrls.push(landingUrl);
 				return {
-					capture: (event, properties, captureOptions) =>
+					capture: (event, properties, options) => {
+						urls.push(properties?.$current_url);
 						sent.push([
 							event,
 							properties?.$pathname,
-							captureOptions?.timestamp.getTime(),
-						]),
+							options?.timestamp.getTime(),
+						]);
+					},
 					identify: (id) => sent.push(["identify", id]),
 					captureException: (error) => sent.push(["handled", error]),
 					exceptions: {
@@ -98,7 +104,7 @@ const throwUncaught = (error: Error) =>
 	page.dispatchEvent(Object.assign(new Event("error"), { error }));
 
 test("early calls arrive in order, with their own time and page", async () => {
-	const { client, sent, options, loaded, navigate } = setup();
+	const { client, sent, loaded, navigate } = setup();
 	client.capture("opened");
 	vi.setSystemTime(START.getTime() + 100);
 	client.identify("user_1");
@@ -120,7 +126,6 @@ test("early calls arrive in order, with their own time and page", async () => {
 		["viewed", "/dashboard", start + 100],
 		["saved", "live", undefined],
 	]);
-	expect(options).toEqual([{ skipInitialPageview: true }]);
 });
 
 test("only a change of path before the load is a pageview", async () => {
@@ -137,16 +142,64 @@ test("only a change of path before the load is a pageview", async () => {
 	]);
 });
 
-test("posthog-js sends the first pageview of a page that opened hidden", async () => {
-	vi.stubGlobal("document", {
-		readyState: "complete",
-		visibilityState: "hidden",
-	});
-	const { client, sent, options, loaded } = setup();
-	client.capture("opened");
+test("a page that opens hidden is counted once it is seen", async () => {
+	tab.visibilityState = "hidden";
+	const { sent, loaded, navigate } = setup();
+	tab.dispatchEvent(new Event("visibilitychange"));
+	vi.setSystemTime(START.getTime() + 100);
+	tab.visibilityState = "visible";
+	tab.dispatchEvent(new Event("visibilitychange"));
+	await navigate("/dashboard");
 	await loaded();
-	expect(withoutTimes(sent)).toEqual([["opened", "/"]]);
-	expect(options).toEqual([{ skipInitialPageview: false }]);
+	tab.dispatchEvent(new Event("visibilitychange"));
+	const seen = START.getTime() + 100;
+	expect(sent).toEqual([
+		["$pageview", "/", seen],
+		["$pageview", "/dashboard", seen],
+	]);
+});
+
+test("a page first seen after the load is still counted", async () => {
+	tab.visibilityState = "hidden";
+	const { sent, loaded } = setup();
+	await loaded();
+	expect(sent).toEqual([]);
+	tab.visibilityState = "visible";
+	tab.dispatchEvent(new Event("visibilitychange"));
+	expect(sent).toEqual([["$pageview", undefined, undefined]]);
+});
+
+test("login tokens are not kept after they leave the address", async () => {
+	page.location = new URL(
+		"https://example.com/?utm_source=ad&__clerk_db_jwt=secret#secret",
+	);
+	const { landingUrls, urls, loaded, navigate } = setup();
+	await navigate("/?utm_source=ad");
+	await navigate("/dashboard");
+	await loaded();
+	expect(landingUrls).toEqual(["https://example.com/?utm_source=ad"]);
+	expect(urls).toEqual([
+		"https://example.com/?utm_source=ad",
+		"https://example.com/dashboard",
+	]);
+});
+
+test("a full queue still switches to the latest account", async () => {
+	const { client, sent, loaded } = setup();
+	client.identify("user_a");
+	for (let i = 0; i < 100; i++) client.capture(`event ${i}`);
+	for (let i = 0; i < 100; i++) client.identify("user_b");
+	await loaded();
+	expect(sent).toHaveLength(51);
+	expect(sent[1]).toEqual(["identify", "user_a"]);
+	expect(sent[50]).toEqual(["identify", "user_b"]);
+});
+
+test("a stalled page does not hold PostHog back forever", async () => {
+	tab.readyState = "interactive";
+	const { sent, loaded } = setup();
+	await loaded();
+	expect(withoutTimes(sent)).toEqual([["$pageview", "/"]]);
 });
 
 test("uncaught errors are sent once, and left to posthog-js after it loads", async () => {
