@@ -25,7 +25,7 @@ export function ModernInvoicePreview({
 
 	return (
 		<div
-			className="@container flex-1 overflow-hidden rounded-3xl border"
+			className="@container flex-1 overflow-hidden rounded-md border border-black/10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_rgb(0_0_0/0.08)]"
 			style={
 				{
 					fontFamily: branding.fontCssFamily,
@@ -34,7 +34,6 @@ export function ModernInvoicePreview({
 					"--invoice-muted": colors.muted,
 					"--invoice-hairline": colors.hairline,
 					"--invoice-accent": colors.accent,
-					"--invoice-on-accent": colors.onAccent,
 					"--invoice-panel": colors.panel,
 					"--invoice-on-panel": colors.onPanel,
 					"--invoice-on-panel-muted": colors.onPanelMuted,
@@ -70,7 +69,7 @@ export function ModernInvoicePreview({
 					</div>
 				</div>
 
-				<div className="grid gap-5 rounded-2xl bg-(--invoice-panel) p-5 text-(--invoice-on-panel) @md:grid-cols-2">
+				<div className="grid gap-5 rounded-md bg-(--invoice-panel) p-5 text-(--invoice-on-panel) @md:grid-cols-2">
 					<PanelColumn label="Billed to">
 						{data.client ? (
 							<>
@@ -129,7 +128,7 @@ export function ModernInvoicePreview({
 
 				<div className="mt-6 flex flex-col-reverse gap-5 @lg:flex-row @lg:items-start">
 					{data.paymentInstructions || data.notes ? (
-						<div className="min-w-0 flex-1 space-y-4 rounded-2xl bg-(--invoice-panel) p-5 text-(--invoice-on-panel)">
+						<div className="min-w-0 flex-1 space-y-4 [--invoice-on-panel-muted:var(--invoice-muted)]">
 							{data.paymentInstructions ? (
 								<PanelColumn label="Payment">
 									<p className="whitespace-pre-wrap break-words">
@@ -148,12 +147,12 @@ export function ModernInvoicePreview({
 					) : null}
 					<dl className="ml-auto w-full @lg:w-[46%]">
 						{getInvoiceBreakdown(data).map(({ label, amount }) => (
-							<div key={label} className="flex justify-between px-5 pb-2">
+							<div key={label} className="flex justify-between pb-2">
 								<dt className="text-(--invoice-muted)">{label}</dt>
 								<dd>{formatInvoiceCurrency(amount)}</dd>
 							</div>
 						))}
-						<div className="mt-1 flex justify-between gap-3 rounded-full bg-(--invoice-accent) px-5 py-3 text-lg font-bold text-(--invoice-on-accent)">
+						<div className="mt-1 flex items-baseline justify-between gap-3 border-t-2 border-(--invoice-accent) pt-3 text-xl font-bold">
 							<dt>Total</dt>
 							<dd>{total}</dd>
 						</div>

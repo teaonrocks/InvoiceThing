@@ -3,7 +3,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const inputShellClassName =
-  "rounded-xl border border-input bg-background text-foreground shadow-none"
+  "rounded-lg border border-input bg-background text-foreground shadow-none"
 
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
   ({ className, type, ...props }, ref) => {

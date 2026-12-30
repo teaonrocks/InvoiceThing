@@ -12,7 +12,7 @@ Receipts let a user add a reimbursable expense to an invoice, with a photo, and 
 
 ## How to get to it (user POV)
 
-- On a phone, choose `Upload receipt` in the bottom bar.
+- On a phone, choose the round `Create` button in the bottom bar, then `Scan receipt`.
 - On a phone, choose `Receipt` under an invoice in the list, or on the invoice page.
 - On any device, open search in the top bar, then choose `Upload receipt`.
 - On any device, choose `Add expense` in the invoice form.
@@ -27,7 +27,8 @@ Preconditions: the seed data is unchanged. No seeded invoice has expenses.
 $V drive receipts/quick <<'JS'
 await page.setViewportSize({ width: 390, height: 844 });
 await goto("/invoices", "Invoices");
-await page.getByRole("button", { name: "Upload receipt" }).click();
+await page.getByRole("button", { name: "Create", exact: true }).click();
+await page.getByRole("menuitem", { name: "Scan receipt" }).click();
 const sheet = page.getByRole("dialog", { name: "Upload receipt" });
 await sheet.getByRole("combobox", { name: "Invoice" }).click();
 await page.getByRole("option", { name: /INV-1007/ }).click();
@@ -236,7 +237,8 @@ await page.getByRole("alertdialog").getByRole("button", { name: "Discard changes
 await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
 await expect.poll(files).toEqual([]);
 await page.setViewportSize({ width: 390, height: 844 });
-await page.getByRole("button", { name: "Upload receipt" }).click();
+await page.getByRole("button", { name: "Create", exact: true }).click();
+await page.getByRole("menuitem", { name: "Scan receipt" }).click();
 await attach("#quick-receipt-gallery");
 await expect(attached).toBeVisible();
 expect(await files()).toHaveLength(1);

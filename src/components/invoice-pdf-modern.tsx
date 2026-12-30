@@ -64,7 +64,7 @@ function createStyles(branding: InvoiceBranding) {
 			flexDirection: "row",
 			gap: 28,
 			padding: 16,
-			borderRadius: 16,
+			borderRadius: 5,
 			color: colors.onPanel,
 			backgroundColor: colors.panel,
 		},
@@ -93,7 +93,6 @@ function createStyles(branding: InvoiceBranding) {
 		summaryRow: {
 			flexDirection: "row",
 			justifyContent: "space-between",
-			paddingHorizontal: 18,
 			paddingBottom: 4,
 		},
 		total: {
@@ -101,13 +100,11 @@ function createStyles(branding: InvoiceBranding) {
 			justifyContent: "space-between",
 			alignItems: "center",
 			marginTop: 4,
-			paddingHorizontal: 18,
-			paddingVertical: 10,
-			borderRadius: 21,
+			paddingTop: 10,
+			borderTopWidth: 1.5,
+			borderTopColor: colors.accent,
 			fontSize: 14,
 			fontWeight: 700,
-			color: colors.onAccent,
-			backgroundColor: colors.accent,
 		},
 		footer: {
 			position: "absolute",
@@ -175,7 +172,7 @@ export function ModernInvoicePDF({
 
 	const panelText = (label: string, text: string) => (
 		<View>
-			<Text style={styles.panelLabel}>{label}</Text>
+			<Text style={[styles.panelLabel, styles.muted]}>{label}</Text>
 			<Text>{text}</Text>
 		</View>
 	);
@@ -255,7 +252,7 @@ export function ModernInvoicePDF({
 
 				<View style={styles.closing} wrap={false}>
 					{invoice.paymentInstructions || invoice.notes ? (
-						<View style={[styles.panel, styles.closingPanel]}>
+						<View style={styles.closingPanel}>
 							{invoice.paymentInstructions
 								? panelText("Payment", invoice.paymentInstructions)
 								: null}

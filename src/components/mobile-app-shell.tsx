@@ -7,8 +7,23 @@ import {
 	type ReactNode,
 } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Camera, LayoutDashboard, Plus, Receipt } from "lucide-react";
+import {
+	Camera,
+	FilePlus,
+	LayoutDashboard,
+	Plus,
+	Receipt,
+	UserPlus,
+	Users,
+} from "lucide-react";
+import { ClientCreateDialog } from "@/components/client-create-dialog";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAppData } from "@/context/app-data-provider";
 import type { QuickReceiptSheet } from "@/components/quick-receipt-sheet";
 import { Spinner } from "@/components/ui/spinner";
@@ -41,6 +56,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 	const { invoices } = useAppData();
 	const location = useLocation();
 	const [receiptOpen, setReceiptOpen] = useState(false);
+	const [clientOpen, setClientOpen] = useState(false);
 	const [ReceiptSheet, setReceiptSheet] = useState<
 		typeof QuickReceiptSheet | null
 	>(null);
@@ -83,11 +99,11 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 		);
 	}, []);
 
-	const pathname = location.pathname;
-	const isDashboard = pathname === "/dashboard" || pathname === "/dashboard/";
-	const isInvoices = pathname === "/invoices" || pathname === "/invoices/";
+	const pathname = location.pathname.replace(/\/$/, "");
+	const isInSection = (href: string) =>
+		pathname === href || pathname.startsWith(`${href}/`);
 	// Invoice detail and editor pages show their own action bar instead.
-	const hasActionBar = pathname.startsWith("/invoices/") && !isInvoices;
+	const hasActionBar = pathname.startsWith("/invoices/");
 
 	return (
 		<MobileReceiptContext.Provider value={{ openReceiptSheet }}>
@@ -101,36 +117,72 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 						aria-label="Main"
 						className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-3 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] *:pointer-events-auto md:hidden"
 					>
-						<div className="glass flex min-w-0 rounded-full p-1">
+						<div className="glass flex min-w-0 flex-1 gap-1 rounded-2xl p-1">
 							<MobileNavLink
 								to="/dashboard"
 								label="Dashboard"
 								icon={LayoutDashboard}
-								active={isDashboard}
+								active={isInSection("/dashboard")}
 							/>
 							<MobileNavLink
 								to="/invoices"
 								label="Invoices"
 								icon={Receipt}
-								active={isInvoices}
+								active={isInSection("/invoices")}
 							/>
-							<button
-								type="button"
-								className={mobileNavItemClass}
-								onClick={() => openReceiptSheet()}
-								aria-label="Upload receipt"
-							>
-								<Camera className="size-5" />
-								Receipt
-							</button>
+							<MobileNavLink
+								to="/clients"
+								label="Clients"
+								icon={Users}
+								active={isInSection("/clients")}
+							/>
 						</div>
-						<Button size="icon" className="size-14 shrink-0 shadow-xl" asChild>
-							<Link to="/invoices/new" aria-label="New invoice">
-								<Plus className="!size-6" />
-							</Link>
-						</Button>
+						<DropdownMenu>
+							<DropdownMenuTrigger asChild>
+								<Button
+									size="icon"
+									className="group size-14 shrink-0 shadow-xl"
+									aria-label="Create"
+								>
+									<Plus className="!size-6 transition-transform group-data-[state=open]:rotate-45 motion-reduce:transition-none" />
+								</Button>
+							</DropdownMenuTrigger>
+							<DropdownMenuContent
+								side="top"
+								align="end"
+								sideOffset={12}
+								className="w-56"
+							>
+								<DropdownMenuItem className={createItemClass} asChild>
+									<Link to="/invoices/new">
+										<FilePlus />
+										New invoice
+									</Link>
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									className={createItemClass}
+									onSelect={() => openReceiptSheet()}
+								>
+									<Camera />
+									Scan receipt
+								</DropdownMenuItem>
+								<DropdownMenuItem
+									className={createItemClass}
+									onSelect={() => setClientOpen(true)}
+								>
+									<UserPlus />
+									New client
+								</DropdownMenuItem>
+							</DropdownMenuContent>
+						</DropdownMenu>
 					</nav>
 				)}
+
+				<ClientCreateDialog
+					open={clientOpen}
+					onOpenChange={setClientOpen}
+					source="create_menu"
+				/>
 
 				{ReceiptSheet ? (
 					<ReceiptSheet
@@ -144,7 +196,7 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 						role="status"
 						className="pointer-events-none fixed inset-x-0 bottom-28 z-50 flex justify-center"
 					>
-						<span className="glass flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium">
+						<span className="glass flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-medium">
 							<Spinner aria-hidden="true" />
 							Opening receipt form…
 						</span>
@@ -156,7 +208,9 @@ export function MobileAppShell({ children }: { children: ReactNode }) {
 }
 
 const mobileNavItemClass =
-	"flex h-12 w-[4.75rem] flex-col items-center justify-center gap-0.5 rounded-full px-1.5 text-[11px] font-semibold transition-colors first:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+	"flex h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const createItemClass = "py-3 text-base font-semibold";
 
 function MobileNavLink({
 	to,
@@ -176,7 +230,7 @@ function MobileNavLink({
 			aria-current={active ? "page" : undefined}
 			className={cn(
 				mobileNavItemClass,
-				active && "bg-primary text-primary-foreground",
+				active ? "bg-foreground/10" : "text-muted-foreground",
 			)}
 		>
 			<Icon className="size-5" />

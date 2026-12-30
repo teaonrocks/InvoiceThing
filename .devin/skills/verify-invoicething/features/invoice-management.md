@@ -197,8 +197,9 @@ await expect(status).toBeEnabled();
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1005").status).toBe("paid");
 await shot("list");
 await goto("/dashboard", "Dashboard");
-await expect(page.getByText("3 unpaid invoices", { exact: true })).toBeVisible();
-await expect(page.getByRole("definition").filter({ hasText: "$8,600.00" })).toBeVisible();
+const outstanding = page.getByRole("link", { name: /^Outstanding/ });
+await expect(outstanding).toContainText("3 unpaid invoices");
+await expect(outstanding).toContainText("$8,600.00");
 JS
 ```
 
@@ -251,7 +252,7 @@ expect((await db("lineItems")).some((l) => l.description === "Consultation sessi
 JS
 ```
 
-- **Nothing ticked after deleting several.** Delete `INV-1007` with its tick. No other row becomes ticked. Then tick `INV-1005`, mark it as draft, and delete it. Only that invoice changes.
+- **Nothing ticked after deleting several.** Delete `INV-1007` with its tick. No other row becomes ticked. Then tick `INV-1005`, mark it as draft, tick it again, and delete it. Only that invoice changes.
 
 ```bash
 $V drive invoice-management/selection-bulk <<'JS'
@@ -278,8 +279,9 @@ await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
 await page.getByRole("button", { name: "Set status" }).click();
 await page.getByRole("menuitem", { name: "Draft" }).click();
 await expect(page.getByRole("row", { name: /INV-1005/ }).getByRole("combobox")).toHaveText("Draft");
-await expect(page.getByRole("button", { name: "Set status" })).toBeEnabled();
-await expect(ticked).toHaveCount(1);
+await expectNothingTicked();
+await tick("INV-1005");
+await expect(ticked).toHaveAccessibleName("Select invoice INV-1005");
 expect((await db("invoices")).filter((i) => i.status === "draft").map((i) => i.invoiceNumber)).toEqual(["INV-1005"]);
 await remove();
 await expectGone(page, "INV-1005");
@@ -288,7 +290,7 @@ expect((await db("invoices")).map((i) => i.invoiceNumber).sort()).toEqual(["INV-
 JS
 ```
 
-- **Keep the right invoice ticked.** Tick `INV-1005`, then delete one invoice from its menu and another in a second tab. Sort and filter the list. Only `INV-1005` is ever ticked, and it is not counted while the filter hides it. Deleting `INV-1002` under the filter keeps `INV-1005` and clears every tick.
+- **Keep the right invoice ticked.** Tick `INV-1005`, then delete one invoice from its menu and another in a second tab. Sorting keeps the selection. Filtering clears it even after the filter is removed. Deleting `INV-1002` under the filter keeps `INV-1005` and clears every tick.
 
 ```bash
 $V drive invoice-management/selection-rows <<'JS'
@@ -328,7 +330,8 @@ await filter.fill("acme");
 await expect(page.getByRole("row", { name: /INV-1002/ })).toBeVisible();
 await expectNothingTicked();
 await filter.fill("");
-await expectOnly1005();
+await expect(page.getByRole("row", { name: /INV-1005/ })).toBeVisible();
+await expectNothingTicked();
 await filter.fill("acme");
 await page.getByRole("checkbox", { name: "Select invoice INV-1002" }).click();
 await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
@@ -361,12 +364,15 @@ await page.keyboard.press("Escape");
 await expect(setStatus).toBeVisible();
 expect(await db("invoices")).toEqual(before);
 for (const status of ["Draft", "Sent", "Paid", "Overdue"]) {
+	if (status !== "Draft") {
+		for (const number of picked) await page.getByRole("checkbox", { name: `Select invoice ${number}` }).click();
+	}
 	await setStatus.click();
 	await page.getByRole("menuitem", { name: status }).click();
 	await expect(page.getByText(`2 invoices marked as ${status.toLowerCase()}`, { exact: true })).toBeVisible();
-	await expect(setStatus).toBeEnabled();
+	await expect(setStatus).toBeHidden();
 	for (const number of picked) await expect(page.getByRole("row", { name: new RegExp(number) }).getByRole("combobox")).toHaveText(status);
-	await expect(page.getByRole("checkbox", { name: /^Select invoice/, checked: true })).toHaveCount(2);
+	await expect(page.getByRole("checkbox", { name: /^Select invoice/, checked: true })).toHaveCount(0);
 	const after = await db("invoices");
 	expect(after.filter(isPicked).map((i) => i.status)).toEqual([status.toLowerCase(), status.toLowerCase()]);
 	expect(after.filter((i) => !isPicked(i))).toEqual(before.filter((i) => !isPicked(i)));
@@ -403,9 +409,10 @@ await expect(page.getByText("3 selected", { exact: true })).toBeVisible();
 await page.getByRole("button", { name: "Set status" }).click();
 await page.getByRole("menuitem", { name: "Draft" }).click();
 await expect(page.getByText("3 invoices marked as draft", { exact: true })).toBeVisible();
+await expect(ticked).toHaveCount(0);
 await filter.fill("");
 await expect(page.getByRole("checkbox", { name: /^Select invoice/ })).toHaveCount(7);
-await expect(ticked).toHaveCount(3);
+await expect(ticked).toHaveCount(0);
 await shot("acme-only");
 const after = await db("invoices");
 expect(after.filter((i) => i.status === "draft").map((i) => i.invoiceNumber).sort()).toEqual([...acme, "INV-1007"]);
@@ -544,3 +551,56 @@ JS
 - The first PDF takes longer because its code loads on demand.
 - On a touch device the PDF opens the share menu instead of downloading. This browser has a mouse, so it always downloads.
 - A closing dialog or an open menu hides the page from role locators, so a check that a row or tick is gone can pass too early. Check with text, or check something visible first.
+
+- **Selection and filters.** Changing filters or completing a bulk change clears the old selection.
+
+```bash
+$V drive invoice-management/selection-reset <<'JS'
+await goto("/invoices", "Invoices");
+const checkbox = page.getByRole("checkbox", { name: "Select invoice INV-1003" });
+const tab = (name) => page.getByRole("button", { name: new RegExp("^" + name + " ") });
+await checkbox.click();
+await tab("Overdue").click();
+await expect(checkbox).not.toBeChecked();
+await checkbox.click();
+await page.getByRole("button", { name: "Set status" }).click();
+await page.getByRole("menuitem", { name: "Paid" }).click();
+await expect(checkbox).toHaveCount(0);
+await tab("Paid").click();
+await expect(checkbox).not.toBeChecked();
+await expect(page.getByRole("button", { name: "Set status" })).toHaveCount(0);
+await shot("paid");
+JS
+```
+
+- **Return to a filtered list.** Check the page link and browser Back on a phone, including after marking the invoice paid.
+
+```bash
+$V drive invoice-management/return-filtered <<'JS'
+await page.setViewportSize({ width: 390, height: 844 });
+await goto("/invoices?status=overdue&from=2020-01-01&to=2099-12-31", "Invoices");
+const search = page.getByPlaceholder("Filter by client or number");
+await search.pressSequentially("Northwind");
+const checkList = async () => {
+	await expect(search).toHaveValue("Northwind");
+	await expect(page.getByRole("button", { name: /^Overdue / })).toHaveAttribute("aria-pressed", "true");
+	const params = new URL(page.url()).searchParams;
+	expect(params.get("from")).toBe("2020-01-01");
+	expect(params.get("to")).toBe("2099-12-31");
+	expect(page.url()).not.toContain("Northwind");
+};
+await checkList();
+const row = page.getByRole("link", { name: /INV-1003/ });
+await row.click();
+const back = page.getByRole("link", { name: "Back to invoices" });
+await back.click();
+await checkList();
+await row.click();
+await page.getByRole("button", { name: "Mark paid" }).click();
+await expect(page.getByRole("combobox", { name: "Invoice status" })).toHaveText("Paid");
+await page.goBack();
+await checkList();
+await expect(row).toHaveCount(0);
+await shot("restored");
+JS
+```

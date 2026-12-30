@@ -40,6 +40,7 @@ interface ClientColumnMeta {
 	onEditClient?: (client: ClientRow) => void;
 	onDeleteClient?: (client: ClientRow) => void;
 	isDeleting?: boolean;
+	isSelecting?: boolean;
 }
 
 export const clientColumns: ColumnDef<ClientRow>[] = [
@@ -68,17 +69,22 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 	{
 		accessorKey: "name",
 		header: ({ column }) => <ColumnHeader title="Client" column={column} />,
-		cell: ({ row }) => (
-			<div className="flex max-w-34 flex-col sm:max-w-52">
-				<Link
-					to="/clients/$id"
-					params={{ id: row.original._id }}
-					className="truncate font-medium"
-				>
-					{row.original.name}
-				</Link>
+		cell: ({ row, table }) => (
+			<div className="flex flex-col max-md:whitespace-normal max-md:wrap-anywhere md:max-w-52">
+				{(table.options.meta as ClientColumnMeta | undefined)?.isSelecting ? (
+					<span className="font-medium">{row.original.name}</span>
+				) : (
+					<Link
+						to="/clients/$id"
+						params={{ id: row.original._id }}
+						title={row.original.name}
+						className="font-medium md:truncate"
+					>
+						{row.original.name}
+					</Link>
+				)}
 				{row.original.contactPerson ? (
-					<span className="truncate text-xs text-muted-foreground">
+					<span className="text-xs md:truncate text-muted-foreground">
 						{row.original.contactPerson}
 					</span>
 				) : null}
@@ -154,7 +160,7 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 							<Button
 								variant="ghost"
 								size="icon"
-								className="h-8 w-8 p-0"
+								className="size-10 p-0 md:size-8"
 								data-no-row-click
 							>
 								<span className="sr-only">

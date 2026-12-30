@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
+import type { Row } from "@tanstack/react-table";
 import { useMutation } from "convex/react";
 import { usePostHog } from "@posthog/react";
 import { api } from "@/../convex/_generated/api";
@@ -24,23 +25,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/page";
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Loader2, Plus, Trash2 } from "lucide-react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { clientColumns } from "./-columns";
 import { useAppData } from "@/context/app-data-provider";
+import { ClientCreateDialog } from "@/components/client-create-dialog";
 import { ClientEditSheet } from "@/components/client-edit-sheet";
 import { summarizeInvoices } from "@/lib/client-totals";
-import { countLabel } from "@/lib/utils";
+import { cn, countLabel } from "@/lib/utils";
 
 const COLUMN_CLASS_NAMES = {
 	name: "px-2 sm:px-3",
@@ -57,54 +50,17 @@ export const Route = createFileRoute("/clients/")({
 function ClientsPage() {
 	const navigate = useNavigate();
 	const { toast } = useToast();
+	const isMobile = useIsMobile();
 	const posthog = usePostHog();
 	const [open, setOpen] = useState(false);
-	const [name, setName] = useState("");
-	const [email, setEmail] = useState("");
-	const [streetName, setStreetName] = useState("");
-	const [buildingName, setBuildingName] = useState("");
-	const [unitNumber, setUnitNumber] = useState("");
-	const [postalCode, setPostalCode] = useState("");
-	const [contactPerson, setContactPerson] = useState("");
 	const [selectedClients, setSelectedClients] = useState<ClientRow[]>([]);
+	const [isSelectionOn, setIsSelectionOn] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [editingClientId, setEditingClientId] = useState<Id<"clients">>();
 	const [isEditOpen, setIsEditOpen] = useState(false);
 
-	const { currentUser: convexUser, clients, invoices } = useAppData();
-	const createClient = useMutation(api.clients.create);
+	const { clients, invoices } = useAppData();
 	const deleteClient = useMutation(api.clients.remove);
-
-	const handleSubmit = async (event: React.FormEvent) => {
-		event.preventDefault();
-		if (!convexUser?._id) return;
-
-		await createClient({
-			userId: convexUser._id,
-			name,
-			email: email || undefined,
-			streetName: streetName.trim() || undefined,
-			buildingName: buildingName.trim() || undefined,
-			unitNumber: unitNumber.trim() || undefined,
-			postalCode: postalCode.trim() || undefined,
-			contactPerson: contactPerson || undefined,
-		});
-
-		posthog.capture("client_created", {
-			source: "clients_page",
-			has_email: Boolean(email),
-			has_address: Boolean(streetName.trim()),
-		});
-
-		setName("");
-		setEmail("");
-		setStreetName("");
-		setBuildingName("");
-		setUnitNumber("");
-		setPostalCode("");
-		setContactPerson("");
-		setOpen(false);
-	};
 
 	// Whoever is furthest behind comes first, until the user sorts the table.
 	const tableData = useMemo<ClientRow[]>(
@@ -139,11 +95,18 @@ function ClientsPage() {
 		[selectedClients],
 	);
 	const selectedCount = selectedIds.length;
+	// Phones show the ticks only on request, to leave room for names.
+	const isSelecting = isMobile && (isSelectionOn || selectedCount > 0);
 
 	const handleRowClick = useCallback(
-		(client: ClientRow) =>
-			void navigate({ to: "/clients/$id", params: { id: client._id } }),
-		[navigate],
+		(client: ClientRow, row: Row<ClientRow>) => {
+			if (isSelecting) {
+				row.toggleSelected();
+				return;
+			}
+			void navigate({ to: "/clients/$id", params: { id: client._id } });
+		},
+		[isSelecting, navigate],
 	);
 
 	const handleEditClient = useCallback((client: ClientRow) => {
@@ -184,6 +147,7 @@ function ClientsPage() {
 				await deleteClient({ clientId });
 			}
 			clearSelection();
+			setIsSelectionOn(false);
 			toast({
 				title: `${countLabel(selectedIds.length, "client")} deleted`,
 			});
@@ -204,92 +168,10 @@ function ClientsPage() {
 	return (
 		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<PageHeader title="Clients">
-				<Dialog open={open} onOpenChange={setOpen}>
-					<DialogTrigger asChild>
-						<Button>
-							<Plus />
-							Add client
-						</Button>
-					</DialogTrigger>
-					<DialogContent className="sm:max-w-[520px]" aria-describedby={undefined}>
-						<form onSubmit={handleSubmit} className="space-y-6">
-							<DialogHeader>
-								<DialogTitle>Add client</DialogTitle>
-							</DialogHeader>
-							<div className="grid gap-4">
-								<div className="grid gap-2">
-									<Label htmlFor="client-name">Name *</Label>
-									<Input
-										id="client-name"
-										value={name}
-										onChange={(event) => setName(event.target.value)}
-										required
-									/>
-								</div>
-								<div className="grid gap-2">
-									<Label htmlFor="client-email">Email</Label>
-									<Input
-										id="client-email"
-										type="email"
-										value={email}
-										onChange={(event) => setEmail(event.target.value)}
-									/>
-								</div>
-								<div className="grid gap-2">
-									<Label htmlFor="client-contact">Contact person</Label>
-									<Input
-										id="client-contact"
-										value={contactPerson}
-										onChange={(event) => setContactPerson(event.target.value)}
-									/>
-								</div>
-								<div className="grid gap-4 sm:grid-cols-2">
-									<div className="grid gap-2 sm:col-span-2">
-										<Label htmlFor="client-street">Street name</Label>
-										<Input
-											id="client-street"
-											value={streetName}
-											onChange={(event) => setStreetName(event.target.value)}
-											placeholder="123 Main Street"
-										/>
-									</div>
-									<div className="grid gap-2">
-										<Label htmlFor="client-building">Building name</Label>
-										<Input
-											id="client-building"
-											value={buildingName}
-											onChange={(event) =>
-												setBuildingName(event.target.value)
-											}
-											placeholder="Sunrise Plaza"
-										/>
-									</div>
-									<div className="grid gap-2">
-										<Label htmlFor="client-unit">Unit number</Label>
-										<Input
-											id="client-unit"
-											value={unitNumber}
-											onChange={(event) => setUnitNumber(event.target.value)}
-											placeholder="12-34"
-										/>
-									</div>
-									<div className="grid gap-2">
-										<Label htmlFor="client-postal">Postal code</Label>
-										<Input
-											id="client-postal"
-											value={postalCode}
-											onChange={(event) => setPostalCode(event.target.value)}
-											placeholder="123456"
-										/>
-									</div>
-								</div>
-							</div>
-							<DialogFooter>
-								<Button type="submit">Add client</Button>
-							</DialogFooter>
-						</form>
-					</DialogContent>
-				</Dialog>
+				<Button onClick={() => setOpen(true)}>
+					<Plus />
+					Add client
+				</Button>
 			</PageHeader>
 
 			{!isLoaded && (
@@ -319,9 +201,9 @@ function ClientsPage() {
 					enableRowSelection
 					onSelectionChange={setSelectedClients}
 					renderToolbar={(table) =>
-						selectedCount > 0 ? (
-							<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-								<span className="text-sm text-muted-foreground">
+						isSelecting || selectedCount > 0 ? (
+							<>
+								<span className="mr-auto text-sm text-muted-foreground md:mr-0">
 									{selectedCount} selected
 								</span>
 								<AlertDialog>
@@ -329,8 +211,7 @@ function ClientsPage() {
 										<Button
 											variant="destructive"
 											size="sm"
-											className="w-full sm:w-auto"
-											disabled={isDeleting}
+											disabled={isDeleting || selectedCount === 0}
 										>
 											{isDeleting ? (
 												<Loader2 className="h-4 w-4 animate-spin" />
@@ -373,18 +254,49 @@ function ClientsPage() {
 										</AlertDialogFooter>
 									</AlertDialogContent>
 								</AlertDialog>
-							</div>
+								{isSelecting ? (
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											table.resetRowSelection(true);
+											setIsSelectionOn(false);
+										}}
+										disabled={isDeleting}
+									>
+										Done
+									</Button>
+								) : null}
+							</>
+						) : isMobile ? (
+							<Button variant="outline" onClick={() => setIsSelectionOn(true)}>
+								Select
+							</Button>
 						) : null
 					}
 					meta={{
 						onEditClient: handleEditClient,
 						onDeleteClient: handleDeleteClient,
 						isDeleting,
+						isSelecting,
 					}}
-					columnClassNames={COLUMN_CLASS_NAMES}
+					columnClassNames={{
+						...COLUMN_CLASS_NAMES,
+						select: isSelecting ? "" : "max-md:hidden",
+						actions: cn(
+							COLUMN_CLASS_NAMES.actions,
+							isSelecting && "max-md:hidden",
+						),
+					}}
 					onRowClick={handleRowClick}
 				/>
 			)}
+
+			<ClientCreateDialog
+				open={open}
+				onOpenChange={setOpen}
+				source="clients_page"
+			/>
 
 			<ClientEditSheet
 				key={editingClientId}
