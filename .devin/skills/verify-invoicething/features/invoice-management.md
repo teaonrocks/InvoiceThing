@@ -197,8 +197,9 @@ await expect(status).toBeEnabled();
 expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1005").status).toBe("paid");
 await shot("list");
 await goto("/dashboard", "Dashboard");
-await expect(page.getByText("3 unpaid invoices", { exact: true })).toBeVisible();
-await expect(page.getByRole("definition").filter({ hasText: "$8,600.00" })).toBeVisible();
+const outstanding = page.getByRole("link", { name: /^Outstanding/ });
+await expect(outstanding).toContainText("3 unpaid invoices");
+await expect(outstanding).toContainText("$8,600.00");
 JS
 ```
 

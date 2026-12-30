@@ -11,7 +11,11 @@ interface AppDataContextValue {
 	isClerkLoaded: boolean;
 	currentUser: Doc<"users"> | null | undefined;
 	invoices:
-		| (Doc<"invoices"> & { client?: Doc<"clients"> | null })[]
+		| (Doc<"invoices"> & {
+				client?: Doc<"clients"> | null;
+				claimsCount: number;
+				claimsTotal: number;
+		  })[]
 		| undefined;
 	clients: Doc<"clients">[] | undefined;
 	isReady: boolean;

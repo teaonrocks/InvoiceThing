@@ -18,7 +18,7 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 ## How to get to it (user POV)
 
 - Choose `New invoice` on the Invoices page, or in the top bar on other pages.
-- On a phone, choose the round `New invoice` button in the bottom bar.
+- On a phone, choose the round `Create` button in the bottom bar, then `New invoice`.
 - Choose `Create invoice` beside a calendar event. This needs a connected Google account.
 - To leave, use any link, the phone menu, search if the app has it, `Cancel`, or the browser's Back button, or close or reload the tab.
 - To edit, choose `Edit` on an invoice, `Edit invoice` in its row menu, or the pencil in its preview.
@@ -182,7 +182,12 @@ const pick = async (field, date) => {
 };
 const open = async (number) => {
 	await goto("/invoices", "Invoices");
-	await page.getByRole("link", { name: "New invoice" }).click();
+	if (page.viewportSize().width < 768) {
+		await page.getByRole("button", { name: "Create", exact: true }).click();
+		await page.getByRole("menuitem", { name: "New invoice" }).click();
+	} else {
+		await page.getByRole("link", { name: "New invoice" }).click();
+	}
 	await expect(page.getByLabel("Invoice number *")).toHaveValue(number);
 };
 await goto("/settings", "Settings");
@@ -681,7 +686,8 @@ const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
 const searchButton = page.getByRole("button", { name: "Search or jump to" });
 const sidebar = page.getByRole("dialog", { name: "Sidebar" });
 await goto("/dashboard", "Dashboard");
-await page.getByRole("link", { name: "New invoice" }).click();
+await page.getByRole("button", { name: "Create", exact: true }).click();
+await page.getByRole("menuitem", { name: "New invoice" }).click();
 await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-1008");
 await notes.fill("Bring cables");
 const waysOut = {

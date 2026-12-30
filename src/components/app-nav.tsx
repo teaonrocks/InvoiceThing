@@ -74,7 +74,7 @@ function TopBar() {
 						)}
 						<Button
 							variant="ghost"
-							className="max-xl:size-10 max-xl:px-0 xl:bg-foreground/8 xl:px-4 xl:hover:bg-foreground/15"
+							className="max-xl:size-10 max-xl:px-0 xl:bg-foreground/6 xl:px-4 xl:hover:bg-foreground/10"
 							aria-label="Search or jump to"
 							title="Search or jump to"
 							onClick={() => setSearchOpen(true)}
@@ -84,9 +84,9 @@ function TopBar() {
 							<ShortcutHint className="ml-2 max-xl:hidden" />
 						</Button>
 						<Button
-							variant={isSettings ? "default" : "ghost"}
+							variant="ghost"
 							size="icon"
-							className="max-md:hidden"
+							className={cn("max-md:hidden", isSettings && "bg-foreground/10")}
 							asChild
 						>
 							<Link
@@ -119,7 +119,7 @@ function SectionTabs({ path }: { path: string }) {
 	return (
 		<nav
 			aria-label="Main"
-			className="hidden rounded-full bg-foreground/8 p-1 md:flex"
+			className="hidden rounded-xl bg-foreground/6 p-1 md:flex"
 		>
 			{tabs.map((item) => {
 				const isActive = isInSection(path, item.href);
@@ -130,10 +130,10 @@ function SectionTabs({ path }: { path: string }) {
 						preload="intent"
 						aria-current={isActive ? "page" : undefined}
 						className={cn(
-							"flex h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+							"flex h-9 items-center rounded-md px-4 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 							isActive
-								? "bg-primary text-primary-foreground"
-								: "hover:bg-foreground/8",
+								? "bg-background shadow-sm dark:bg-foreground/15"
+								: "text-muted-foreground hover:text-foreground",
 						)}
 					>
 						{item.label}

@@ -40,6 +40,8 @@ export interface InvoiceRow {
 	clientName: string;
 	clientEmail?: string;
 	clientContact?: string | null;
+	claimsCount?: number;
+	claimsMissingReceipt?: number;
 }
 
 interface InvoiceColumnMeta {

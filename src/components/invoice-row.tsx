@@ -67,14 +67,14 @@ export function InvoiceRow({
 			<StatusRail status={invoice.status} />
 			<span className="min-w-0 flex-1 space-y-1">
 				<span className="flex items-baseline justify-between gap-3 font-semibold">
-					<span className="font-number truncate">
+					<span className="font-number min-w-0 wrap-anywhere">
 						{invoice.clientName ?? number}
 					</span>
 					<span className="font-number shrink-0">
 						{formatInvoiceCurrency(invoice.total)}
 					</span>
 				</span>
-				<span className="font-number block truncate text-sm text-muted-foreground">
+				<span className="font-number block wrap-anywhere text-sm text-muted-foreground">
 					{[
 						INVOICE_STATUS_LABELS[invoice.status],
 						invoice.clientName && number,

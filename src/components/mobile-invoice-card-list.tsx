@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { format } from "date-fns";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { InvoiceRow } from "@/components/invoice-row";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { EmptyState } from "@/components/ui/empty-state";
 import { InvoiceStatusSelect } from "@/components/invoice-status-select";
 import type { InvoiceStatus } from "@/components/invoice-status-badge";
-import { Camera } from "lucide-react";
+import { describeDueDate } from "@/lib/client-totals";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import { cn } from "@/lib/utils";
+import { Camera, Download, Eye, MoreHorizontal, Pencil } from "lucide-react";
 
 export type MobileInvoiceCardRow = {
 	_id: Id<"invoices">;
@@ -29,100 +38,119 @@ type MobileInvoiceCardListProps = {
 	invoices: MobileInvoiceCardRow[];
 	onStatusChange: (invoiceId: Id<"invoices">, status: InvoiceStatus) => void;
 	onUploadReceipt: (invoiceId: Id<"invoices">) => void;
-	onRowClick?: (invoice: MobileInvoiceCardRow) => void;
+	onPreview: (invoice: MobileInvoiceCardRow) => void;
+	onDownloadPdf: (invoice: MobileInvoiceCardRow) => void;
 	disableActions?: boolean;
-	filter?: string;
-	onFilterChange?: (value: string) => void;
 };
 
 export function MobileInvoiceCardList({
 	invoices,
 	onStatusChange,
 	onUploadReceipt,
-	onRowClick,
+	onPreview,
+	onDownloadPdf,
 	disableActions,
-	filter,
-	onFilterChange,
 }: MobileInvoiceCardListProps) {
 	const [visibleCount, setVisibleCount] = useState(rememberedCount);
 	const showMore = () => {
 		rememberedCount = visibleCount + PAGE_SIZE;
 		setVisibleCount(rememberedCount);
 	};
-	const normalizedFilter = filter?.trim().toLowerCase() ?? "";
-	const filtered = normalizedFilter
-		? invoices.filter(
-				(inv) =>
-					inv.clientName.toLowerCase().includes(normalizedFilter) ||
-					inv.invoiceNumber.toLowerCase().includes(normalizedFilter),
-			)
-		: invoices;
+
+	if (invoices.length === 0) return <EmptyState />;
 
 	return (
 		<div>
-			{onFilterChange ? (
-				<Input
-					type="search"
-					placeholder="Filter by client or number"
-					aria-label="Filter by client or number"
-					value={filter ?? ""}
-					onChange={(e) => onFilterChange(e.target.value)}
-					className="mb-3 rounded-full border-transparent bg-card px-4"
-				/>
-			) : null}
-
-			{filtered.length === 0 ? (
-				<p className="py-8 text-center text-sm text-muted-foreground">
-					No matches
-				</p>
-			) : (
-				<ul className="divide-y">
-					{filtered.slice(0, visibleCount).map((invoice) => (
-						<li key={invoice._id} className="py-2">
-							<button
-								type="button"
-								className="w-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-								onClick={() => onRowClick?.(invoice)}
+			<ul className="divide-y border-t">
+				{invoices.slice(0, visibleCount).map((invoice) => {
+					const claims = claimsLabel(invoice);
+					const due = describeDueDate(invoice);
+					return (
+						<li key={invoice._id} className="relative py-3">
+							<Link
+								to="/invoices/$id"
+								params={{ id: invoice._id }}
+								className="block rounded-lg after:absolute after:inset-0 after:rounded-lg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
 							>
-								<InvoiceRow
-									invoice={invoice}
-									detail={claimsLabel(invoice)}
-								/>
-							</button>
-							<div className="flex gap-2 pb-2">
-								<InvoiceStatusSelect
-									value={invoice.status}
-									onValueChange={(status) =>
-										onStatusChange(invoice._id, status)
-									}
-									disabled={disableActions}
-									triggerClassName="min-w-0 flex-1"
-								/>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									onClick={() => onUploadReceipt(invoice._id)}
-									disabled={disableActions}
-								>
-									<Camera />
-									Receipt
-								</Button>
-								<Button variant="outline" size="sm" asChild>
-									<Link
-										to="/invoices/$id"
-										params={{ id: invoice._id }}
-										aria-label={`Open invoice ${invoice.invoiceNumber}`}
+								<span className="flex items-baseline justify-between gap-3 font-semibold">
+									<span className="min-w-0 wrap-anywhere">
+										{invoice.clientName}
+									</span>{" "}
+									<span className="font-number shrink-0">
+										{formatInvoiceCurrency(invoice.total)}
+									</span>
+								</span>{" "}
+								<span className="font-number mt-1 block text-sm text-muted-foreground wrap-anywhere">
+									#{invoice.invoiceNumber} ·{" "}
+									<span
+										className={cn(
+											due?.endsWith("late") && "font-medium text-destructive",
+										)}
 									>
-										Open
-									</Link>
-								</Button>
+										{invoice.status === "paid"
+											? `issued ${format(invoice.issueDate, "MMM d, yyyy")}`
+											: due ?? `due ${format(invoice.dueDate, "MMM d, yyyy")}`}
+									</span>
+								</span>
+							</Link>
+							<div className="mt-2 flex items-center gap-3">
+								<div className="relative z-1">
+									<InvoiceStatusSelect
+										value={invoice.status}
+										onValueChange={(status) =>
+											onStatusChange(invoice._id, status)
+										}
+										disabled={disableActions}
+									/>
+								</div>
+								<span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+									{claims}
+								</span>
+								<DropdownMenu>
+									<DropdownMenuTrigger asChild>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="relative z-1 -mr-2.5"
+											aria-label={`Actions for invoice ${invoice.invoiceNumber}`}
+										>
+											<MoreHorizontal />
+										</Button>
+									</DropdownMenuTrigger>
+									<DropdownMenuContent align="end" className="w-48">
+										<DropdownMenuItem
+											onSelect={() => onUploadReceipt(invoice._id)}
+											disabled={disableActions}
+										>
+											<Camera />
+											Add receipt
+										</DropdownMenuItem>
+										<DropdownMenuItem onSelect={() => onPreview(invoice)}>
+											<Eye />
+											Preview
+										</DropdownMenuItem>
+										<DropdownMenuItem asChild>
+											<Link to="/invoices/$id/edit" params={{ id: invoice._id }}>
+												<Pencil />
+												Edit invoice
+											</Link>
+										</DropdownMenuItem>
+										<DropdownMenuItem
+											onSelect={() => onDownloadPdf(invoice)}
+											disabled={disableActions}
+										>
+											<Download />
+											Download PDF
+										</DropdownMenuItem>
+									</DropdownMenuContent>
+								</DropdownMenu>
 							</div>
 						</li>
-					))}
-				</ul>
-			)}
-			{filtered.length > visibleCount ? (
+					);
+				})}
+			</ul>
+			{invoices.length > visibleCount ? (
 				<Button
 					type="button"
 					variant="outline"

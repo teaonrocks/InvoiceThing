@@ -277,6 +277,10 @@ export const getByUser = query({
 					.withIndex("by_invoice", (q) => q.eq("invoiceId", invoice._id))
 					.collect();
 				const claimsCount = claims.length;
+				const claimsTotal = claims.reduce(
+					(sum, claim) => sum + claim.amount,
+					0,
+				);
 				const claimsMissingReceipt = claims.filter(
 					(claim) => !claim.imageStorageId,
 				).length;
@@ -284,6 +288,7 @@ export const getByUser = query({
 					...invoice,
 					client,
 					claimsCount,
+					claimsTotal,
 					claimsMissingReceipt,
 				};
 			}),

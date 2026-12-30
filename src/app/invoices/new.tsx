@@ -466,9 +466,12 @@ function NewInvoicePage() {
 		);
 	}
 
+	const preview = <InvoiceEditorPreview data={previewData} />;
+
 	return (
 		<InvoiceFormPage
 			title="New invoice"
+			preview={preview}
 			actions={
 				<InvoiceFormActions
 					placement="header"
@@ -481,7 +484,7 @@ function NewInvoicePage() {
 		>
 			<InvoiceEditorLayout
 				onSubmit={handleSubmit}
-				preview={<InvoiceEditorPreview data={previewData} />}
+				preview={preview}
 				controls={
 					<div
 						className={cn("space-y-8", calendarInvoice && "ph-no-capture")}

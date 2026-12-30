@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { Table as TableInstance, TableMeta } from "@tanstack/react-table";
+import type { Row, Table as TableInstance, TableMeta } from "@tanstack/react-table";
 import {
 	ColumnDef,
 	ColumnFiltersState,
@@ -40,7 +40,7 @@ interface DataTableProps<TData, TValue> {
 	renderToolbar?: (table: TableInstance<TData>) => React.ReactNode;
 	renderFooter?: (table: TableInstance<TData>) => React.ReactNode;
 	meta?: TableMeta<TData>;
-	onRowClick?: (row: TData) => void;
+	onRowClick?: (rowData: TData, row: Row<TData>) => void;
 	pageSize?: number;
 	/** Classes for a column's heading and cells, by column id. */
 	columnClassNames?: Record<string, string>;
@@ -125,7 +125,7 @@ export function DataTable<TData extends { _id: string }, TValue>({
 	}, [onSelectionChange, selectedRows]);
 
 	const handleRowClick = React.useCallback(
-		(rowData: TData, event: React.MouseEvent<HTMLTableRowElement>) => {
+		(row: Row<TData>, event: React.MouseEvent<HTMLTableRowElement>) => {
 			if (!onRowClick) return;
 			if (document.querySelector('[role="alertdialog"][data-state="open"]')) {
 				return;
@@ -135,16 +135,17 @@ export function DataTable<TData extends { _id: string }, TValue>({
 				"button, a, input, textarea, select, [role='menuitem'], [role='checkbox'], [data-no-row-click]"
 			);
 			if (interactive) return;
-			onRowClick(rowData);
+			onRowClick(row.original, row);
 		},
 		[onRowClick]
 	);
 
 	return (
 		<div className="space-y-4">
-			<div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-				<div className="flex flex-1 flex-wrap items-center gap-2">
-					{filterKey ? (
+			<div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:justify-between">
+				{filterKey ? (
+					// Takes nearly all the spare room until the toolbar needs its own line
+					<div className="min-w-0 grow-[999] basis-40">
 						<Input
 							placeholder={filterPlaceholder}
 							value={
@@ -154,17 +155,15 @@ export function DataTable<TData extends { _id: string }, TValue>({
 								table.getColumn(filterKey)?.setFilterValue(event.target.value)
 							}
 							aria-label={filterPlaceholder}
-							className="max-w-full rounded-full border-transparent bg-card px-4 sm:max-w-sm"
+							className="md:max-w-sm"
 						/>
-					) : null}
-				</div>
-				<div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-					{renderToolbar ? (
-						<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
-							{renderToolbar(table)}
-						</div>
-					) : null}
-				</div>
+					</div>
+				) : null}
+				{renderToolbar ? (
+					<div className="flex grow flex-wrap items-center justify-end gap-2 empty:hidden">
+						{renderToolbar(table)}
+					</div>
+				) : null}
 			</div>
 			<div className={tableShellClassName}>
 				<Table>
@@ -195,7 +194,7 @@ export function DataTable<TData extends { _id: string }, TValue>({
 								<TableRow
 									key={row.id}
 									data-state={row.getIsSelected() && "selected"}
-									onClick={(event) => handleRowClick(row.original, event)}
+									onClick={(event) => handleRowClick(row, event)}
 									className={cn(
 										onRowClick && "cursor-pointer",
 										row.getIsSelected() && "bg-card"
@@ -233,9 +232,9 @@ export function DataTable<TData extends { _id: string }, TValue>({
 						Page {table.getState().pagination.pageIndex + 1} of{" "}
 						{table.getPageCount()}
 					</span>
-					<div className="flex rounded-full bg-secondary">
+					<div className="flex gap-1">
 						<Button
-							variant="ghost"
+							variant="outline"
 							size="icon"
 							onClick={() => table.previousPage()}
 							disabled={!table.getCanPreviousPage()}
@@ -244,7 +243,7 @@ export function DataTable<TData extends { _id: string }, TValue>({
 							<ChevronLeft />
 						</Button>
 						<Button
-							variant="ghost"
+							variant="outline"
 							size="icon"
 							onClick={() => table.nextPage()}
 							disabled={!table.getCanNextPage()}

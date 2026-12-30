@@ -384,9 +384,12 @@ function EditInvoicePage() {
 		);
 	}
 
+	const preview = <InvoiceEditorPreview data={previewData} />;
+
 	return (
 		<InvoiceFormPage
 			title="Edit invoice"
+			preview={preview}
 			actions={
 				<InvoiceFormActions
 					placement="header"
@@ -399,7 +402,7 @@ function EditInvoicePage() {
 		>
 			<InvoiceEditorLayout
 				onSubmit={handleSubmit}
-				preview={<InvoiceEditorPreview data={previewData} />}
+				preview={preview}
 				controls={
 					<>
 						<InvoiceDetailsFields

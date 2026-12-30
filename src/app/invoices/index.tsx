@@ -81,11 +81,19 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { countLabel, formatAddressParts } from "@/lib/utils";
-import {
-	MobileInvoiceCardList,
-	type MobileInvoiceCardRow,
-} from "@/components/mobile-invoice-card-list";
+import { MobileInvoiceCardList } from "@/components/mobile-invoice-card-list";
 import { useMobileReceipt } from "@/components/mobile-app-shell";
+import {
+	filterInvoices,
+	parseInvoiceListSearch,
+	type InvoiceListSearch,
+} from "@/lib/invoice-filters";
+import {
+	InvoiceListTotal,
+	InvoiceSearchAndDates,
+	InvoiceStatusTabs,
+	ResetPageOnFilter,
+} from "./-filters";
 
 const STATUS_OPTIONS = INVOICE_STATUS_OPTIONS;
 
@@ -133,10 +141,13 @@ type InvoiceListEntry = Doc<"invoices"> & {
 };
 
 export const Route = createFileRoute("/invoices/")({
+	validateSearch: parseInvoiceListSearch,
 	component: InvoicesPage,
 });
 
 function InvoicesPage() {
+	const { status = "all", from, to } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const { openReceiptSheet } = useMobileReceipt();
 	const isMobile = useIsMobile();
 	const { toast } = useToast();
@@ -167,7 +178,7 @@ function InvoicesPage() {
 	const [previewCache, setPreviewCache] = useState<
 		Record<string, InvoicePreview>
 	>({});
-	const [mobileFilter, setMobileFilter] = useState("");
+	const [filterText, setFilterText] = useState("");
 
 	const invoiceList = useMemo(() => invoices ?? [], [invoices]);
 
@@ -307,7 +318,7 @@ function InvoicesPage() {
 		return mapPreviewToDownloadInvoice(invoiceForPreview);
 	}, [invoiceForPreview, previewInvoice]);
 
-	const tableData: InvoiceRow[] = useMemo(
+	const rows: InvoiceRow[] = useMemo(
 		() =>
 			invoiceList.map((invoice) => ({
 				_id: invoice._id as Id<"invoices">,
@@ -320,20 +331,6 @@ function InvoicesPage() {
 				clientName: invoice.client?.name ?? "Unknown client",
 				clientEmail: invoice.client?.email ?? undefined,
 				clientContact: invoice.client?.contactPerson ?? undefined,
-			})),
-		[invoiceList],
-	);
-
-	const mobileCardData: MobileInvoiceCardRow[] = useMemo(
-		() =>
-			invoiceList.map((invoice) => ({
-				_id: invoice._id as Id<"invoices">,
-				invoiceNumber: invoice.invoiceNumber,
-				status: invoice.status as InvoiceStatus,
-				total: invoice.total,
-				issueDate: invoice.issueDate,
-				dueDate: invoice.dueDate,
-				clientName: invoice.client?.name ?? "Unknown client",
 				claimsCount:
 					"claimsCount" in invoice
 						? (invoice.claimsCount as number | undefined)
@@ -344,6 +341,29 @@ function InvoicesPage() {
 						: undefined,
 			})),
 		[invoiceList],
+	);
+
+	const { invoices: filteredRows, counts } = useMemo(
+		() => filterInvoices(rows, { status, from, to, text: filterText }),
+		[rows, status, from, to, filterText],
+	);
+	const issueDates = useMemo(() => rows.map((row) => row.issueDate), [rows]);
+
+	const updateSearch = (changes: InvoiceListSearch) =>
+		void navigate({
+			search: (current) => ({ ...current, ...changes }),
+			replace: true,
+			resetScroll: false,
+		});
+
+	const listTotal = (
+		<InvoiceListTotal
+			invoices={filteredRows}
+			onClearFilters={() => {
+				setFilterText("");
+				updateSearch({ status: undefined, from: undefined, to: undefined });
+			}}
+		/>
 	);
 
 	const selectedIds = useMemo(
@@ -488,7 +508,7 @@ function InvoicesPage() {
 	]);
 
 	const handleDownloadInvoicePdf = useCallback(
-		async (invoice: InvoiceRow) => {
+		async (invoice: Pick<InvoiceRow, "_id" | "invoiceNumber">) => {
 			setDownloadingInvoiceId(invoice._id);
 			try {
 				await downloadInvoicePdf(
@@ -608,23 +628,38 @@ function InvoicesPage() {
 
 				{invoiceList.length > 0 && (
 					<div className="space-y-4">
+						<InvoiceStatusTabs
+							value={status}
+							counts={counts}
+							onChange={(next) =>
+								updateSearch({ status: next === "all" ? undefined : next })
+							}
+						/>
+						<InvoiceSearchAndDates
+							text={filterText}
+							onTextChange={setFilterText}
+							from={from}
+							to={to}
+							onDatesChange={updateSearch}
+							issueDates={issueDates}
+						/>
 						{isMobile ? (
-							<MobileInvoiceCardList
-								invoices={mobileCardData}
-								filter={mobileFilter}
-								onFilterChange={setMobileFilter}
-								onStatusChange={handleStatusChange}
-								onUploadReceipt={(id) => openReceiptSheet(id)}
-								onRowClick={handleRowPreview}
-								disableActions={isBusy}
-							/>
+							<div className="space-y-2">
+								{listTotal}
+								<MobileInvoiceCardList
+									invoices={filteredRows}
+									onStatusChange={handleStatusChange}
+									onUploadReceipt={openReceiptSheet}
+									onPreview={handleRowPreview}
+									onDownloadPdf={handleDownloadInvoicePdf}
+									disableActions={isBusy}
+								/>
+							</div>
 						) : (
 							<DataTable
 								columns={columns}
 								columnClassNames={INVOICE_COLUMN_CLASS_NAMES}
-								data={tableData}
-								filterKey="clientName"
-								filterPlaceholder="Filter by client"
+								data={filteredRows}
 								enableRowSelection
 								onSelectionChange={setSelectedInvoices}
 								meta={{
@@ -633,92 +668,67 @@ function InvoicesPage() {
 									isDeleting,
 									downloadingInvoiceId,
 								}}
-								renderToolbar={(table) =>
-									selectedCount > 0 ? (
-										<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-											<span className="text-sm text-muted-foreground">
-												{selectedCount} selected
-											</span>
-											<DropdownMenu>
-												<DropdownMenuTrigger asChild>
-													<Button
-														variant="outline"
-														size="sm"
-														className="w-full sm:w-auto"
-														disabled={isBusy}
-													>
-														{isBulkUpdating ? (
-															<Loader2 className="h-4 w-4 animate-spin" />
-														) : (
-															<FileText className="h-4 w-4" />
-														)}
-														Set status
-													</Button>
-												</DropdownMenuTrigger>
-												<DropdownMenuContent align="start">
-													<DropdownMenuLabel>Mark as</DropdownMenuLabel>
-													{STATUS_OPTIONS.map((option) => (
-														<DropdownMenuItem
-															key={option.value}
-															onClick={() => handleBulkStatusChange(option.value)}
+								renderToolbar={(table) => (
+									<>
+										<ResetPageOnFilter
+											table={table}
+											filterKey={JSON.stringify([status, from, to, filterText])}
+										/>
+										{listTotal}
+										{selectedCount > 0 ? (
+											<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+												<span className="text-sm text-muted-foreground">
+													{selectedCount} selected
+												</span>
+												<DropdownMenu>
+													<DropdownMenuTrigger asChild>
+														<Button
+															variant="outline"
+															size="sm"
+															className="w-full sm:w-auto"
+															disabled={isBusy}
 														>
-															{option.label}
-														</DropdownMenuItem>
-													))}
-												</DropdownMenuContent>
-											</DropdownMenu>
-											<Button
-												variant="outline"
-												size="sm"
-												className="w-full sm:w-auto"
-												onClick={handleBulkDownload}
-												disabled={isBusy}
-											>
-												{isDownloading ? (
-													<Loader2 className="h-4 w-4 animate-spin" />
-												) : (
-													<Download className="h-4 w-4" />
-												)}
-												Download PDFs
-											</Button>
-											<AlertDialog>
-												<AlertDialogTrigger asChild>
-													<Button
-														variant="destructive"
-														size="sm"
-														className="w-full sm:w-auto"
-														disabled={isBusy}
-													>
-														{isDeleting ? (
-															<Loader2 className="h-4 w-4 animate-spin" />
-														) : (
-															<Trash2 className="h-4 w-4" />
-														)}
-														Delete
-													</Button>
-												</AlertDialogTrigger>
-												<AlertDialogContent>
-													<AlertDialogHeader>
-														<AlertDialogTitle>
-															Delete {countLabel(selectedCount, "invoice")}?
-														</AlertDialogTitle>
-														<AlertDialogDescription>
-															This also deletes their line items, expenses, and receipts. You
-															can't undo this.
-														</AlertDialogDescription>
-													</AlertDialogHeader>
-													<AlertDialogFooter>
-														<AlertDialogCancel disabled={isDeleting}>
-															Cancel
-														</AlertDialogCancel>
-														<AlertDialogAction
-															onClick={() =>
-																void handleBulkDelete(() =>
-																	table.resetRowSelection(true),
-																)
-															}
-															disabled={isDeleting}
-															className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
+															{isBulkUpdating ? (
+																<Loader2 className="h-4 w-4 animate-spin" />
+															) : (
+																<FileText className="h-4 w-4" />
+															)}
+															Set status
+														</Button>
+													</DropdownMenuTrigger>
+													<DropdownMenuContent align="start">
+														<DropdownMenuLabel>Mark as</DropdownMenuLabel>
+														{STATUS_OPTIONS.map((option) => (
+															<DropdownMenuItem
+																key={option.value}
+																onClick={() => handleBulkStatusChange(option.value)}
+															>
+																{option.label}
+															</DropdownMenuItem>
+														))}
+													</DropdownMenuContent>
+												</DropdownMenu>
+												<Button
+													variant="outline"
+													size="sm"
+													className="w-full sm:w-auto"
+													onClick={handleBulkDownload}
+													disabled={isBusy}
+												>
+													{isDownloading ? (
+														<Loader2 className="h-4 w-4 animate-spin" />
+													) : (
+														<Download className="h-4 w-4" />
+													)}
+													Download PDFs
+												</Button>
+												<AlertDialog>
+													<AlertDialogTrigger asChild>
+														<Button
+															variant="destructive"
+															size="sm"
+															className="w-full sm:w-auto"
+															disabled={isBusy}
 														>
 															{isDeleting ? (
 																<Loader2 className="h-4 w-4 animate-spin" />
@@ -726,13 +736,45 @@ function InvoicesPage() {
 																<Trash2 className="h-4 w-4" />
 															)}
 															Delete
-														</AlertDialogAction>
-													</AlertDialogFooter>
-												</AlertDialogContent>
-											</AlertDialog>
-										</div>
-									) : null
-								}
+														</Button>
+													</AlertDialogTrigger>
+													<AlertDialogContent>
+														<AlertDialogHeader>
+															<AlertDialogTitle>
+																Delete {countLabel(selectedCount, "invoice")}?
+															</AlertDialogTitle>
+															<AlertDialogDescription>
+																This also deletes their line items, expenses, and receipts. You
+																can't undo this.
+															</AlertDialogDescription>
+														</AlertDialogHeader>
+														<AlertDialogFooter>
+															<AlertDialogCancel disabled={isDeleting}>
+																Cancel
+															</AlertDialogCancel>
+															<AlertDialogAction
+																onClick={() =>
+																	void handleBulkDelete(() =>
+																		table.resetRowSelection(true),
+																	)
+																}
+																disabled={isDeleting}
+																className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
+															>
+																{isDeleting ? (
+																	<Loader2 className="h-4 w-4 animate-spin" />
+																) : (
+																	<Trash2 className="h-4 w-4" />
+																)}
+																Delete
+															</AlertDialogAction>
+														</AlertDialogFooter>
+													</AlertDialogContent>
+												</AlertDialog>
+											</div>
+										) : null}
+									</>
+								)}
 								onRowClick={handleRowPreview}
 							/>
 						)}

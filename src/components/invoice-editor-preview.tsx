@@ -312,7 +312,7 @@ function ClassicInvoicePreview({
 
 	return (
 		<div
-			className="invoice-preview @container flex-1 overflow-hidden rounded-3xl border"
+			className="invoice-preview @container flex-1 overflow-hidden rounded-md border border-black/10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_rgb(0_0_0/0.08)]"
 			style={
 				{
 					fontFamily: branding.fontCssFamily,
@@ -605,17 +605,17 @@ function ClassicInvoicePreview({
 							</div>
 						) : null}
 						<div
-							className="flex w-full min-w-[16rem] border-t pt-2 @xl:w-[15rem]"
+							className="flex w-full min-w-[16rem] items-baseline border-t-2 pt-3 @xl:w-[15rem]"
 							style={{ borderColor: textColors.accent }}
 						>
 							<span
-								className="mr-4 flex-1 text-right text-base font-bold"
+								className="mr-4 flex-1 text-right text-lg font-bold"
 								style={{ color: textColors.accent }}
 							>
 								Total:
 							</span>
 							<span
-								className="font-number w-28 text-right text-base font-medium"
+								className="font-number shrink-0 text-right text-lg font-bold"
 								style={{ color: textColors.accent }}
 							>
 								{formatInvoiceCurrency(data.total)}

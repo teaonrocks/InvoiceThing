@@ -16,11 +16,11 @@ Clients lets a user keep the people and companies they bill, with contact detail
 
 ## How to get to it (user POV)
 
-- Choose `Clients` in the top bar, then `Add client`. On a phone, it is in the menu at the top right.
+- Choose `Clients` in the top bar, then `Add client`. On a phone, `Clients` is in the bottom bar, and its round `Create` button has `New client`.
 - Choose a row to open the client. Choose any detail there to change it.
 - On the client's page, choose `Invoice client`, or open the `More actions` menu for `Delete client`.
 - Open a row's menu for `Edit client` and `Delete`.
-- Tick one or more rows, then choose `Delete` above the table.
+- Tick one or more rows, then choose `Delete` above the table. On a phone, choose `Select` first, and `Done` to stop.
 - Create a client while writing an invoice. [Create and edit an invoice](./invoice-editor.md) covers that path.
 
 ## Driving it with control.mjs
@@ -624,6 +624,69 @@ expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLess
 JS
 ```
 
+- **Create from the phone menu.** `New client` opens the form over the dashboard. The full name shows in the list.
+
+```bash
+$V drive clients/phone-create <<'JS'
+const name = "Harbour Audio and Post Production Partners International";
+await page.setViewportSize({ width: 390, height: 844 });
+await goto("/dashboard", "Dashboard");
+await page.getByRole("button", { name: "Create", exact: true }).click();
+await expect(page.getByRole("menuitem")).toHaveText(["New invoice", "Scan receipt", "New client"]);
+await shot("menu");
+await page.getByRole("menuitem", { name: "New client" }).click();
+const form = page.getByRole("dialog", { name: "Add client" });
+await expect(form.getByLabel("Name *")).toBeFocused();
+await form.getByLabel("Name *").fill(name);
+await shot("form");
+await form.getByRole("button", { name: "Add client" }).click();
+await expect(form).toBeHidden();
+await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Clients" }).click();
+await expect(page.getByRole("heading", { name: "Clients", level: 1 })).toBeVisible();
+const link = page.getByRole("link", { name });
+for (const width of [390, 320]) {
+	await page.setViewportSize({ width, height: 700 });
+	await expect(link).toBeVisible();
+	expect(await link.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+	const table = page.locator('[data-slot="table-container"]');
+	expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+	await shot(`list-${width}`);
+}
+expect((await db("clients")).filter((c) => c.name === name)).toHaveLength(1);
+JS
+```
+
+- **Delete several on a phone.** The ticks appear after `Select`. A tap on a row then ticks it, and `Done` clears the ticks.
+
+```bash
+$V drive clients/phone-select <<'JS'
+await page.setViewportSize({ width: 390, height: 844 });
+await goto("/clients", "Clients");
+const boxes = page.getByRole("checkbox", { name: /^Select client/ });
+const ticked = page.getByRole("checkbox", { name: /^Select client/, checked: true });
+const select = page.getByRole("button", { name: "Select", exact: true });
+const remove = page.getByRole("button", { name: "Delete", exact: true });
+await expect(select).toBeVisible();
+await expect(boxes).toHaveCount(0);
+await select.click();
+await expect(boxes).toHaveCount(2);
+await expect(remove).toBeDisabled();
+await page.getByText("Acme Studio", { exact: true }).click();
+await expect(page.getByText("1 selected", { exact: true })).toBeVisible();
+await shot("selecting");
+await page.getByRole("button", { name: "Done" }).click();
+await expect(boxes).toHaveCount(0);
+await select.click();
+await expect(ticked).toHaveCount(0);
+await page.getByRole("checkbox", { name: "Select all" }).click();
+await remove.click();
+await page.getByRole("alertdialog", { name: "Delete 2 clients?" }).getByRole("button", { name: "Delete" }).click();
+await expect(page.getByText("No clients yet")).toBeVisible();
+expect(await db("clients")).toHaveLength(0);
+JS
+```
+
 - **Delete, with cancel first.** Cancel once, and the client stays. Confirm the second time, and it goes. Its invoices are kept.
 
 ```bash
@@ -753,6 +816,6 @@ JS
 
 - Run `$V reseed` between these journeys. They delete each other's clients.
 - Editing in place shows no message unless the save fails. The new value is the only sign.
-- Adding a client shows no confirmation message. The dialog closing and the new row are the only signs.
+- Adding a client closes the dialog and shows a message with the name, so match the name exactly when looking for the row.
 - Cancelling the delete dialog leaves the row's menu open. Press Escape before using the page again.
 - A closing dialog or an open menu hides the page from role locators, so a check that a row or tick is gone can pass too early. Check with text, or check something visible first.

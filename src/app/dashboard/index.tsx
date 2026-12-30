@@ -1,10 +1,14 @@
-import { Suspense, lazy, useMemo } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useAppData } from "@/context/app-data-provider";
+import { Suspense, lazy } from "react";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { DashboardFollowUps } from "@/components/dashboard-follow-ups";
+import { DashboardOutlook } from "@/components/dashboard-outlook";
+import { DashboardStats } from "@/components/dashboard-stats";
 import { PageHeader, Section } from "@/components/page";
 import { RecentInvoices } from "@/components/recent-invoices";
-import { Stat } from "@/components/stat";
-import { createFileRoute } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAppData } from "@/context/app-data-provider";
 
 const DashboardCharts = lazy(() =>
 	import("@/components/dashboard-charts").then((mod) => ({
@@ -17,114 +21,52 @@ export const Route = createFileRoute("/dashboard/")({
 	component: DashboardPage,
 });
 
-type DashboardStats = {
-	totalOutstanding: number;
-	totalOverdue: number;
-	averageInvoiceValue: number;
-	unpaidInvoices: number;
-	overdueInvoices: number;
-	totalInvoices: number;
-};
-
-type InvoiceForStats = {
-	status: string;
-	total: number;
-};
-
-function computeStatsFromInvoices(
-	invoices: InvoiceForStats[],
-): DashboardStats {
-	const unpaidInvoices = invoices.filter(
-		(inv) => inv.status === "sent" || inv.status === "overdue",
-	);
-	const overdueInvoices = invoices.filter((inv) => inv.status === "overdue");
-	const billableInvoices = invoices.filter((inv) => inv.status !== "draft");
-
-	const totalOutstanding = unpaidInvoices.reduce(
-		(sum, inv) => sum + inv.total,
-		0,
-	);
-	const totalOverdue = overdueInvoices.reduce(
-		(sum, inv) => sum + inv.total,
-		0,
-	);
-	const averageInvoiceValue =
-		billableInvoices.length > 0
-			? billableInvoices.reduce((sum, inv) => sum + inv.total, 0) /
-				billableInvoices.length
-			: 0;
-
-	return {
-		totalOutstanding,
-		totalOverdue,
-		averageInvoiceValue,
-		unpaidInvoices: unpaidInvoices.length,
-		overdueInvoices: overdueInvoices.length,
-		totalInvoices: billableInvoices.length,
-	};
-}
-
 function DashboardPage() {
 	// Get data from context - this persists across navigation and uses Convex cache
 	const { invoices } = useAppData();
-	const invoiceList = invoices ?? [];
-
-	const displayStats = useMemo(
-		() => (invoices ? computeStatsFromInvoices(invoices) : null),
-		[invoices],
-	);
+	const chartsSkeleton = <Skeleton className="h-96 w-full rounded-3xl" />;
 
 	return (
 		<div className="mx-auto w-full min-w-0 max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<PageHeader title="Dashboard" />
 
 			<div className="min-w-0 space-y-10">
-				<dl className="grid grid-cols-2 items-end gap-x-6 gap-y-6 md:grid-cols-[2fr_1fr_1fr]">
-					<Stat
-						large
-						label="Outstanding"
-						value={displayStats?.totalOutstanding}
-						detail={
-							displayStats?.unpaidInvoices === 1
-								? "1 unpaid invoice"
-								: `${displayStats?.unpaidInvoices} unpaid invoices`
-						}
-					/>
-					<Stat
-						label="Overdue"
-						value={displayStats?.totalOverdue}
-						detail={
-							displayStats?.overdueInvoices === 1
-								? "1 overdue invoice"
-								: `${displayStats?.overdueInvoices} overdue invoices`
-						}
-					/>
-					<Stat
-						label="Average invoice"
-						value={displayStats?.averageInvoiceValue}
-						detail={
-							displayStats?.totalInvoices === 1
-								? "Based on 1 invoice"
-								: `Based on ${displayStats?.totalInvoices} invoices`
-						}
-					/>
-				</dl>
+				<DashboardStats invoices={invoices} />
 
-				<Suspense fallback={<Skeleton className="h-80 w-full rounded-3xl" />}>
-					<DashboardCharts
-						invoices={invoiceList}
-						isLoading={invoices === undefined}
-					/>
-				</Suspense>
-
-				<Section title="Recent invoices">
-					<div className="px-1">
-						<RecentInvoices
-							invoices={invoiceList}
-							isLoading={invoices === undefined}
+				{invoices?.length === 0 ? (
+					<div className="flex flex-col items-center gap-4 border-y py-12">
+						<EmptyState
+							className="min-h-0"
+							message="No invoices yet"
+							description="Create one to see what you're owed and when it's due."
 						/>
+						<Button asChild>
+							<Link to="/invoices/new">New invoice</Link>
+						</Button>
 					</div>
-				</Section>
+				) : (
+					<>
+						<DashboardFollowUps invoices={invoices} />
+						{invoices ? (
+							<>
+								<DashboardOutlook invoices={invoices} />
+								<Suspense fallback={chartsSkeleton}>
+									<DashboardCharts invoices={invoices} />
+								</Suspense>
+							</>
+						) : (
+							chartsSkeleton
+						)}
+						<Section title="Recent invoices">
+							<div className="px-1">
+								<RecentInvoices
+									invoices={invoices ?? []}
+									isLoading={invoices === undefined}
+								/>
+							</div>
+						</Section>
+					</>
+				)}
 			</div>
 		</div>
 	);

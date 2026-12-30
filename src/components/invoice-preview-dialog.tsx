@@ -482,7 +482,7 @@ export function InvoicePreviewDialog({
 											<p className="mb-2 text-sm font-medium text-muted-foreground">
 												Notes
 											</p>
-											<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
+											<p className="whitespace-pre-line text-sm">
 												{invoiceForPreview.notes}
 											</p>
 										</div>

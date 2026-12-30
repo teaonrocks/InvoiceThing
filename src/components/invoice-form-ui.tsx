@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { format } from "date-fns";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -48,18 +48,41 @@ export const INVOICE_EDITOR_FORM_ID = "invoice-editor-form";
 export function InvoiceFormPage({
 	title,
 	actions,
+	preview,
 	children,
 }: {
 	title: string;
 	actions?: ReactNode;
+	preview: ReactNode;
 	children: ReactNode;
 }) {
+	const isMobile = useIsMobile();
+
 	return (
 		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 				<h1 className="text-3xl font-bold tracking-tight">
 					{title}
 				</h1>
+				{isMobile ? (
+					<Sheet>
+						<SheetTrigger asChild>
+							<Button type="button" variant="outline" size="sm">
+								Preview
+							</Button>
+						</SheetTrigger>
+						<SheetContent
+							side="bottom"
+							className="max-h-[85vh] overflow-y-auto"
+							aria-describedby={undefined}
+						>
+							<SheetHeader>
+								<SheetTitle>Preview</SheetTitle>
+							</SheetHeader>
+							<div className="mt-4">{preview}</div>
+						</SheetContent>
+					</Sheet>
+				) : null}
 				{actions}
 			</div>
 			{children}
@@ -89,7 +112,6 @@ export function InvoiceEditorLayout({
 	preview: ReactNode;
 }) {
 	const isMobile = useIsMobile();
-	const [previewOpen, setPreviewOpen] = useState(false);
 	const isPressing = useRef(false);
 
 	return (
@@ -107,33 +129,6 @@ export function InvoiceEditorLayout({
 			onClick={isMobile ? revealField : undefined}
 			className="relative mt-6"
 		>
-			{isMobile ? (
-				<div className="mb-4 flex justify-end">
-					<Sheet open={previewOpen} onOpenChange={setPreviewOpen}>
-						<SheetTrigger asChild>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-							>
-								Preview
-							</Button>
-						</SheetTrigger>
-						<SheetContent
-							side="bottom"
-							className="max-h-[85vh] overflow-y-auto"
-						>
-							<SheetHeader>
-								<SheetTitle className="text-left">
-									Preview
-								</SheetTitle>
-							</SheetHeader>
-							<div className="mt-4">{preview}</div>
-						</SheetContent>
-					</Sheet>
-				</div>
-			) : null}
-
 			<div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-6 xl:gap-8">
 				<div
 					className="min-w-0 space-y-8"
@@ -143,7 +138,7 @@ export function InvoiceEditorLayout({
 				<div
 					className={cn(
 						"min-w-0",
-						isMobile ? "hidden" : "lg:sticky lg:top-22 lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto",
+						isMobile ? "hidden" : "lg:-mx-3 lg:px-3 lg:pb-6 lg:sticky lg:top-22 lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto",
 					)}
 				>
 					{preview}
@@ -197,7 +192,7 @@ export function InvoiceDetailsFields({
 }) {
 	return (
 		<Section title="Invoice details">
-			<div className="space-y-4 rounded-3xl bg-card p-5">
+			<div className="space-y-4 px-1">
 				<div className="space-y-2">
 					<Label htmlFor="client">Client *</Label>
 					<ClientSelector
@@ -356,7 +351,7 @@ export function InvoiceFormActions({
 	return (
 		<div
 			data-invoice-form-bar
-			className="glass fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 rounded-full p-2 md:hidden"
+			className="fixed inset-x-0 bottom-0 z-20 border-t bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
 		>
 			<div className="flex gap-2">
 				<Button
@@ -409,7 +404,7 @@ export function InvoiceLineItemsEditor({
 				</Button>
 			}
 		>
-			<div className="divide-y rounded-3xl bg-card px-5">
+			<div className="divide-y border-y px-1">
 				{lineItems.map((item, index) => (
 					<div
 						key={item.id}
@@ -437,12 +432,12 @@ export function InvoiceLineItemsEditor({
 									type="button"
 									variant="ghost"
 									size="icon"
-									className="-mr-2 shrink-0"
+									className="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
 									onClick={() => onRemove(item.id)}
 									disabled={lineItems.length === 1}
 									aria-label="Remove line item"
 								>
-									<Trash2 className="h-4 w-4 text-destructive" />
+									<Trash2 className="h-4 w-4" />
 								</Button>
 							</div>
 						</div>
@@ -539,11 +534,11 @@ export function InvoiceClaimsEditor({
 					Costs your client pays you back for, such as travel or materials.
 				</p>
 			) : (
-				<div className="space-y-4">
+				<div className="divide-y border-y px-1">
 					{claims.map((claim) => (
 						<div
 							key={claim.id}
-							className="space-y-4 rounded-3xl bg-card p-5"
+							className="space-y-4 py-5"
 						>
 							<div className="grid grid-cols-2 gap-4">
 								<div className="col-span-2 space-y-2">
@@ -562,11 +557,11 @@ export function InvoiceClaimsEditor({
 											type="button"
 											variant="ghost"
 											size="icon"
-											className="-mr-2 shrink-0"
+											className="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
 											onClick={() => onRemove(claim.id)}
 											aria-label="Remove expense"
 										>
-											<Trash2 className="h-4 w-4 text-destructive" />
+											<Trash2 className="h-4 w-4" />
 										</Button>
 									</div>
 								</div>
@@ -622,7 +617,7 @@ export function InvoiceClaimsEditor({
 								</div>
 							</div>
 
-							<div className="border-t border-border pt-4">
+							<div>
 								<Label className="mb-2 block">Receipt</Label>
 								{uploads.get(claim.id)?.status === "failed" ? (
 									<div className="mb-2 flex items-center justify-between gap-3">
@@ -671,7 +666,7 @@ export function InvoiceNotesSection({
 }) {
 	return (
 		<Section title="Notes">
-			<div className="rounded-3xl bg-card px-5 py-2">
+			<div className="px-1">
 				<Textarea
 					id="notes"
 					aria-label="Notes"
@@ -679,7 +674,7 @@ export function InvoiceNotesSection({
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
 					rows={4}
-					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 focus-visible:ring-0"
+					className="min-h-[6rem] resize-y"
 				/>
 			</div>
 		</Section>
