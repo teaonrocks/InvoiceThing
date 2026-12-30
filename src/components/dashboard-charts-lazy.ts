@@ -1,7 +1,7 @@
 import { lazy } from "react";
 
-/** Replaced in production builds by the `chartFiles` plugin in vite.config.ts. */
-declare const __DASHBOARD_CHART_FILES__: string[];
+/** Replaced in production builds by the `chartsUrl` plugin in vite.config.ts. */
+declare const __DASHBOARD_CHARTS_URL__: string;
 
 // How long the download can go without new data. There is no limit on the total
 // time, because stopping a slow download that is still moving starts it again.
@@ -14,16 +14,18 @@ async function downloadCharts() {
 	const stop = () => controller.abort();
 	let timer = setTimeout(stop, STALL_LIMIT_MS);
 
-	await Promise.allSettled(
-		__DASHBOARD_CHART_FILES__.map(async (file) => {
-			const response = await fetch(file, { signal: controller.signal });
-			const reader = response.body?.getReader();
-			while (reader && !(await reader.read()).done) {
-				clearTimeout(timer);
-				timer = setTimeout(stop, STALL_LIMIT_MS);
-			}
-		}),
-	);
+	try {
+		const response = await fetch(__DASHBOARD_CHARTS_URL__, {
+			signal: controller.signal,
+		});
+		const reader = response.body?.getReader();
+		while (reader && !(await reader.read()).done) {
+			clearTimeout(timer);
+			timer = setTimeout(stop, STALL_LIMIT_MS);
+		}
+	} catch {
+		// The import makes its own request.
+	}
 	clearTimeout(timer);
 	if (controller.signal.aborted) {
 		await new Promise((resolve) => setTimeout(resolve, STOP_DELAY_MS));
@@ -38,7 +40,7 @@ const download =
 	import.meta.env.PROD && !import.meta.env.SSR ? downloadCharts() : undefined;
 
 export const DashboardCharts = lazy(async () => {
-	// Importing during the download could fetch the same files twice.
+	// Importing during the download could fetch the same file twice.
 	await download;
 	const mod = await import("@/components/dashboard-charts");
 	return { default: mod.DashboardCharts };
