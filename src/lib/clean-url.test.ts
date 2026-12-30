@@ -17,16 +17,11 @@ test.each([
 	expect(cleanUrl(url)).toBe(cleaned);
 });
 
-test("cleans nested addresses and leaves other values alone", () => {
+test("cleans addresses inside messages and leaves other values alone", () => {
 	expect(
 		cleanUrls({
-			$referrer: "$direct",
-			count: 2,
-			metric: { $current_url: "https://example.com/?__clerk_db_jwt=secret" },
+			value: 'No "https://example.com/?__clerk_db_jwt=secret", retry\nlater?',
+			lineno: 2,
 		}),
-	).toEqual({
-		$referrer: "$direct",
-		count: 2,
-		metric: { $current_url: "https://example.com/" },
-	});
+	).toEqual({ value: 'No "https://example.com/", retry\nlater?', lineno: 2 });
 });

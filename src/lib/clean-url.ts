@@ -1,30 +1,9 @@
 /** The campaign parameters that posthog-js reads from an address. */
-export const CAMPAIGN_PARAMS = [
-	"utm_source",
-	"utm_medium",
-	"utm_campaign",
-	"utm_content",
-	"utm_term",
-	"gad_source",
-	"mc_cid",
-	"gclid",
-	"gclsrc",
-	"dclid",
-	"gbraid",
-	"wbraid",
-	"fbclid",
-	"msclkid",
-	"twclid",
-	"li_fat_id",
-	"igshid",
-	"ttclid",
-	"rdt_cid",
-	"epik",
-	"qclid",
-	"sccid",
-	"irclid",
-	"_kx",
-];
+export const CAMPAIGN_PARAMS = (
+	"utm_source utm_medium utm_campaign utm_content utm_term gad_source mc_cid " +
+	"gclid gclsrc dclid gbraid wbraid fbclid msclkid twclid li_fat_id " +
+	"igshid ttclid rdt_cid epik qclid sccid irclid _kx"
+).split(" ");
 
 const ALLOWED_PARAMS = new Set([
 	...CAMPAIGN_PARAMS,
@@ -49,11 +28,9 @@ export function cleanUrl(value: string) {
 	}
 }
 
-/** Copies JSON data and cleans every address in it, however deep. */
+/** Copies JSON data and cleans every address in it, also inside messages. */
 export function cleanUrls<T>(data: T): T {
-	return JSON.parse(JSON.stringify(data), (_key, value) =>
-		typeof value === "string" && /^https?:\/\//i.test(value)
-			? cleanUrl(value)
-			: value,
+	return JSON.parse(
+		JSON.stringify(data).replace(/https?:\/\/[^\s"\\]+/gi, cleanUrl),
 	);
 }

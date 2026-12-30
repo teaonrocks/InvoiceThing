@@ -5,14 +5,12 @@
 // until it has downloaded the same script.
 import "posthog-js/dist/exception-autocapture";
 import posthog from "posthog-js";
-import { CAMPAIGN_PARAMS, cleanUrls } from "./clean-url";
+import { CAMPAIGN_PARAMS } from "./clean-url";
 
 const posthogHost =
 	import.meta.env.VITE_PUBLIC_POSTHOG_HOST ||
 	import.meta.env.VITE_POSTHOG_HOST ||
 	"https://us.posthog.com";
-
-const INITIAL_PERSON_INFO = "$initial_person_info";
 
 interface InitOptions {
 	token: string;
@@ -31,33 +29,21 @@ export function initPostHog({ token, landingUrl }: InitOptions) {
 		capture_heatmaps: false,
 		disable_session_recording: true,
 		debug: import.meta.env.DEV,
-		before_send: (event) =>
-			event && {
-				...event,
-				properties: cleanUrls(event.properties),
-				...(event.$set && { $set: cleanUrls(event.$set) }),
-				...(event.$set_once && { $set_once: cleanUrls(event.$set_once) }),
-			},
 		// init() calls this after it starts to watch route changes, and before it
-		// decides whether to send the first pageview, which posthog.ts sends.
-		loaded: (loading) => {
-			loading.set_config({ capture_pageview: false });
-			// Feature flag requests send this without before_send. An earlier visit may
-			// have stored an address that was not cleaned.
-			loading.register({
-				[INITIAL_PERSON_INFO]: cleanUrls(
-					loading.get_property(INITIAL_PERSON_INFO) ?? {
-						r: document.referrer || "$direct",
-						u: landingUrl,
-					},
-				),
-			});
+		// decides whether to send the first pageview. posthog.ts sends that one, and
+		// then turns this back on.
+		loaded: (loading) => loading.set_config({ capture_pageview: false }),
+	});
+
+	// posthog-js stores the current address as the person's first one, which may
+	// already be a later page.
+	client.register_once({
+		$initial_person_info: {
+			r: document.referrer.slice(0, 1000) || "$direct",
+			u: landingUrl.slice(0, 1000),
 		},
 	});
-	// Go back to the value that "defaults" gives, so route changes are sent.
-	client.set_config({ capture_pageview: "history_change" });
-
-	// posthog-js reads these from the current address, which may be a later page.
+	// It reads the campaign from the current address too.
 	const { searchParams } = new URL(landingUrl);
 	if (CAMPAIGN_PARAMS.some((name) => searchParams.get(name))) {
 		client.register_for_session(

@@ -74,11 +74,15 @@ function setup() {
 						]);
 					},
 					identify: (id) => sent.push(["identify", id]),
-					captureException: (error) => sent.push(["handled", error]),
+					captureException: (error) => sent.push(["late", String(error)]),
+					set_config: () => sent.push(["routes on"]),
 					exceptions: {
-						buildProperties: (error, { handled }) => ({ error, handled }),
-						sendExceptionEvent: ({ error, handled, $pathname }) =>
-							sent.push(["uncaught", error, handled, $pathname]),
+						buildProperties: (error, { handled }) => ({
+							message: error instanceof Error ? error.message : "not an error",
+							handled,
+						}),
+						sendExceptionEvent: ({ message, handled, $pathname }) =>
+							sent.push(["error", message, handled, $pathname]),
 					},
 				};
 			});
@@ -108,8 +112,7 @@ test("early calls arrive in order, with their own time and page", async () => {
 	client.capture("opened");
 	vi.setSystemTime(START.getTime() + 100);
 	client.identify("user_1");
-	const error = new Error("failed");
-	client.captureException(error);
+	client.captureException(new Error("failed"));
 	await navigate("/dashboard");
 	client.capture("viewed");
 	expect(sent).toEqual([]);
@@ -118,10 +121,11 @@ test("early calls arrive in order, with their own time and page", async () => {
 	client.capture("saved", { $pathname: "live" });
 	const start = START.getTime();
 	expect(sent).toEqual([
+		["routes on"],
 		["$pageview", "/", start],
 		["opened", "/", start],
 		["identify", "user_1"],
-		["handled", error],
+		["error", "failed", true, "/"],
 		["$pageview", "/dashboard", start + 100],
 		["viewed", "/dashboard", start + 100],
 		["saved", "live", undefined],
@@ -136,44 +140,46 @@ test("only a change of path before the load is a pageview", async () => {
 	await loaded();
 	await navigate("/clients");
 	expect(withoutTimes(sent)).toEqual([
+		["routes on"],
 		["$pageview", "/"],
 		["$pageview", "/privacy"],
 		["$pageview", "/"],
 	]);
 });
 
-test("a page that opens hidden is counted once it is seen", async () => {
+test("a page that opens hidden is counted from when it is seen", async () => {
 	tab.visibilityState = "hidden";
 	const { sent, loaded, navigate } = setup();
-	tab.dispatchEvent(new Event("visibilitychange"));
+	await navigate("/dashboard");
 	vi.setSystemTime(START.getTime() + 100);
 	tab.visibilityState = "visible";
 	tab.dispatchEvent(new Event("visibilitychange"));
-	await navigate("/dashboard");
+	await navigate("/clients");
 	await loaded();
-	tab.dispatchEvent(new Event("visibilitychange"));
 	const seen = START.getTime() + 100;
 	expect(sent).toEqual([
-		["$pageview", "/", seen],
+		["routes on"],
 		["$pageview", "/dashboard", seen],
+		["$pageview", "/clients", seen],
 	]);
 });
 
-test("a page first seen after the load is still counted", async () => {
+test("posthog-js reports routes only once the page is seen", async () => {
 	tab.visibilityState = "hidden";
 	const { sent, loaded } = setup();
 	await loaded();
 	expect(sent).toEqual([]);
 	tab.visibilityState = "visible";
 	tab.dispatchEvent(new Event("visibilitychange"));
-	expect(sent).toEqual([["$pageview", undefined, undefined]]);
+	expect(withoutTimes(sent)).toEqual([["$pageview", undefined], ["routes on"]]);
 });
 
 test("login tokens are not kept after they leave the address", async () => {
 	page.location = new URL(
 		"https://example.com/?utm_source=ad&__clerk_db_jwt=secret#secret",
 	);
-	const { landingUrls, urls, loaded, navigate } = setup();
+	const { sent, landingUrls, urls, loaded, navigate } = setup();
+	throwUncaught(new Error(`Failed at ${page.location}`));
 	await navigate("/?utm_source=ad");
 	await navigate("/dashboard");
 	await loaded();
@@ -182,39 +188,41 @@ test("login tokens are not kept after they leave the address", async () => {
 		"https://example.com/?utm_source=ad",
 		"https://example.com/dashboard",
 	]);
+	expect(sent[2]).toEqual([
+		"error",
+		"Failed at https://example.com/?utm_source=ad",
+		false,
+		"/",
+	]);
 });
 
-test("a full queue still switches to the latest account", async () => {
+test("a full queue keeps only the latest identity", async () => {
 	const { client, sent, loaded } = setup();
-	client.identify("user_a");
 	for (let i = 0; i < 100; i++) client.capture(`event ${i}`);
-	for (let i = 0; i < 100; i++) client.identify("user_b");
+	for (let i = 0; i < 100; i++) client.identify(i % 2 ? "user_b" : "user_a");
+	client.capture("dropped");
 	await loaded();
-	expect(sent).toHaveLength(51);
-	expect(sent[1]).toEqual(["identify", "user_a"]);
-	expect(sent[50]).toEqual(["identify", "user_b"]);
+	expect(sent).toHaveLength(52);
+	expect(sent[50]).toEqual(["event 48", "/", START.getTime()]);
+	expect(sent[51]).toEqual(["identify", "user_b"]);
 });
 
 test("a stalled page does not hold PostHog back forever", async () => {
 	tab.readyState = "interactive";
 	const { sent, loaded } = setup();
 	await loaded();
-	expect(withoutTimes(sent)).toEqual([["$pageview", "/"]]);
+	expect(withoutTimes(sent)).toEqual([["routes on"], ["$pageview", "/"]]);
 });
 
 test("uncaught errors are sent once, and left to posthog-js after it loads", async () => {
 	const { sent, loaded } = setup();
-	const error = new Error("early");
-	throwUncaught(error);
-	const rejection = Object.assign(new Event("unhandledrejection"), {
-		reason: "early",
-	});
-	page.dispatchEvent(rejection);
+	throwUncaught(new Error("early"));
+	page.dispatchEvent(new Event("unhandledrejection"));
 	await loaded();
 	throwUncaught(new Error("late"));
-	expect(sent.slice(1)).toEqual([
-		["uncaught", error, false, "/"],
-		["uncaught", rejection, false, "/"],
+	expect(sent.slice(2)).toEqual([
+		["error", "early", false, "/"],
+		["error", "not an error", false, "/"],
 	]);
 });
 
@@ -223,9 +231,9 @@ test("the queue keeps the first 50 calls, and an error loop takes at most 10", a
 	for (let i = 0; i < 100; i++) throwUncaught(new Error("loop"));
 	for (let i = 0; i < 100; i++) client.capture(`event ${i}`);
 	await loaded();
-	expect(sent).toHaveLength(50);
-	expect(sent[10]).toMatchObject(["uncaught", { message: "loop" }, false, "/"]);
-	expect(sent[49]).toEqual(["event 38", "/", START.getTime()]);
+	expect(sent).toHaveLength(51);
+	expect(sent[11]).toEqual(["error", "loop", false, "/"]);
+	expect(sent[50]).toEqual(["event 38", "/", START.getTime()]);
 });
 
 test("calls do nothing when the download fails", async () => {
@@ -254,5 +262,5 @@ test("waits for an idle page where the browser can report one", async () => {
 	expect(sent).toEqual([]);
 	idle[0]();
 	await finished;
-	expect(withoutTimes(sent)).toEqual([["$pageview", "/"]]);
+	expect(withoutTimes(sent)).toEqual([["routes on"], ["$pageview", "/"]]);
 });

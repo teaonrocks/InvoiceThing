@@ -1,5 +1,5 @@
 import type { RouterHistory } from "@tanstack/react-router";
-import { cleanUrl } from "./clean-url";
+import { cleanUrl, cleanUrls } from "./clean-url";
 
 type Properties = Record<string, unknown>;
 
@@ -11,7 +11,8 @@ interface Client {
 		options?: { timestamp: Date },
 	): unknown;
 	identify(distinctId: string): unknown;
-	captureException(error: unknown, properties?: Properties): unknown;
+	captureException(error: unknown): unknown;
+	set_config(config: { capture_pageview: "history_change" }): void;
 	exceptions?: {
 		buildProperties(error: unknown, metadata: { handled: boolean }): object;
 		sendExceptionEvent(properties: Properties): unknown;
@@ -46,22 +47,26 @@ const MAX_QUEUED_UNCAUGHT_ERRORS = 10;
 /** Stands in for posthog-js, and queues calls until it has loaded. */
 export function createDeferredPostHog() {
 	let state: State = { kind: "off" };
-	let queuedId: string | undefined;
+	let hasFirstPageview = false;
 
 	/** Keeps a call until posthog-js has loaded. Drops it if that will not happen. */
-	const enqueue = (send: QueuedCall["send"], limit = MAX_QUEUED_CALLS) => {
-		if (state.kind !== "waiting" || state.calls.length >= limit) return;
+	const enqueue = (send: QueuedCall["send"], isIdentity = false) => {
+		if (state.kind !== "waiting") return;
+		const { calls } = state;
+		if (calls.length >= MAX_QUEUED_CALLS && !isIdentity) return;
 		// posthog-js reads the address when it sends an event, which may be on a
-		// later page.
+		// later page. Clerk may also have removed a login token by then.
 		const { href, pathname } = window.location;
 		const $current_url = cleanUrl(href);
-		state.calls.push({
+		// A full queue has one more place, for the latest identity. Without it, later
+		// events would go to the wrong account.
+		calls[Math.min(calls.length, MAX_QUEUED_CALLS)] = {
 			send,
 			origin: {
 				page: { $current_url, $pathname: pathname },
 				timestamp: new Date(),
 			},
-		});
+		};
 	};
 
 	const enqueueCapture = (event: string, properties?: Properties) =>
@@ -69,16 +74,33 @@ export function createDeferredPostHog() {
 			client.capture(event, { ...page, ...properties }, { timestamp }),
 		);
 
+	const enqueueException = (error: unknown, handled: boolean) =>
+		enqueue(({ exceptions }, { page }) =>
+			exceptions?.sendExceptionEvent({
+				...cleanUrls(exceptions.buildProperties(error, { handled })),
+				...page,
+			}),
+		);
+
 	const capture = (event: string, properties?: Properties) => {
 		if (state.kind === "ready") state.client.capture(event, properties);
 		else enqueueCapture(event, properties);
+	};
+
+	/** Lets posthog-js report route changes, but not before the first pageview. */
+	const trackRoutes = () => {
+		if (state.kind !== "ready" || !hasFirstPageview) return;
+		// The value that "defaults" gives.
+		state.client.set_config({ capture_pageview: "history_change" });
 	};
 
 	/** Sends the first pageview when the page is seen, as posthog-js does. */
 	const captureFirstPageview = () => {
 		if (document.visibilityState !== "visible") return;
 		document.removeEventListener("visibilitychange", captureFirstPageview);
+		hasFirstPageview = true;
 		capture("$pageview");
+		trackRoutes();
 	};
 
 	/** Records what posthog-js reports by itself after it loads. */
@@ -86,12 +108,7 @@ export function createDeferredPostHog() {
 		let uncaughtErrors = 0;
 		const recordUncaught = (error: unknown) => {
 			if (uncaughtErrors++ >= MAX_QUEUED_UNCAUGHT_ERRORS) return;
-			enqueue(({ exceptions }, { page }) =>
-				exceptions?.sendExceptionEvent({
-					...exceptions.buildProperties(error, { handled: false }),
-					...page,
-				}),
-			);
+			enqueueException(error, false);
 		};
 		const onError = (event: ErrorEvent) =>
 			recordUncaught(event.error || event.message);
@@ -104,6 +121,7 @@ export function createDeferredPostHog() {
 			queueMicrotask(() => {
 				if (window.location.pathname === pathname) return;
 				pathname = window.location.pathname;
+				if (!hasFirstPageview) return;
 				enqueueCapture("$pageview", {
 					navigation_type:
 						action.type === "PUSH"
@@ -138,6 +156,7 @@ export function createDeferredPostHog() {
 			// could be reported twice or not at all.
 			const client = init(landingUrl);
 			state = { kind: "ready", client };
+			trackRoutes();
 			for (const { send, origin } of calls) send(client, origin);
 		} catch (error) {
 			state = { kind: "off" };
@@ -153,17 +172,11 @@ export function createDeferredPostHog() {
 			capture,
 			identify(distinctId: string) {
 				if (state.kind === "ready") state.client.identify(distinctId);
-				else if (distinctId !== queuedId) {
-					// Goes past the limit, or later events would go to the wrong account.
-					queuedId = distinctId;
-					enqueue((client) => client.identify(distinctId), Infinity);
-				}
+				else enqueue((client) => client.identify(distinctId), true);
 			},
 			captureException(error: unknown) {
 				if (state.kind === "ready") state.client.captureException(error);
-				else {
-					enqueue((client, { page }) => client.captureException(error, page));
-				}
+				else enqueueException(error, true);
 			},
 		},
 	};
