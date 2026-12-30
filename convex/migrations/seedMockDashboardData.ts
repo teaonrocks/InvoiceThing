@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { summarizeClaims } from "../claimSummary";
 
 const SEED_INVOICE_NUMBERS = [
 	"INV-1001",
@@ -268,6 +269,7 @@ async function insertMockInvoice(
 		tax,
 		total,
 		notes: invoice.notes,
+		...summarizeClaims([]),
 		createdAt: now,
 		updatedAt: now,
 	});
