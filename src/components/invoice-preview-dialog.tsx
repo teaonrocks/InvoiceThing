@@ -41,6 +41,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
 import { formatAddressParts } from "@/lib/utils";
 
 type InvoiceStatus = "draft" | "sent" | "paid" | "overdue";
@@ -298,10 +299,7 @@ export function InvoicePreviewDialog({
 											<div>
 												<p className="text-muted-foreground">Total</p>
 												<p className="font-number font-semibold">
-													{new Intl.NumberFormat("en-US", {
-														style: "currency",
-														currency: "USD",
-													}).format(invoiceForPreview.total)}
+													{formatInvoiceCurrency(invoiceForPreview.total)}
 												</p>
 											</div>
 										</div>
@@ -348,16 +346,10 @@ export function InvoicePreviewDialog({
 																	{item.quantity}
 																</TableCell>
 																<TableCell className="font-number text-right">
-																	{new Intl.NumberFormat("en-US", {
-																		style: "currency",
-																		currency: "USD",
-																	}).format(item.unitPrice)}
+																	{formatInvoiceCurrency(item.unitPrice)}
 																</TableCell>
 																<TableCell className="font-number text-right">
-																	{new Intl.NumberFormat("en-US", {
-																		style: "currency",
-																		currency: "USD",
-																	}).format(item.total)}
+																	{formatInvoiceCurrency(item.total)}
 																</TableCell>
 															</TableRow>
 														))
@@ -422,10 +414,7 @@ export function InvoicePreviewDialog({
 																		: "—"}
 																</TableCell>
 																<TableCell className="font-number text-right">
-																	{new Intl.NumberFormat("en-US", {
-																		style: "currency",
-																		currency: "USD",
-																	}).format(claim.amount)}
+																	{formatInvoiceCurrency(claim.amount)}
 																</TableCell>
 																<TableCell className="text-center">
 																	{claim.hasReceipt ? (
