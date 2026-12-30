@@ -6,6 +6,10 @@ import viteReact from "@vitejs/plugin-react";
 import tsconfigPaths from "vite-tsconfig-paths";
 import tailwindcss from "@tailwindcss/vite";
 
+// PostHog must not receive our login cookies or page addresses. An empty value
+// replaces the header the browser sent.
+const posthogProxyHeaders = { cookie: "", referer: "" };
+
 export default defineConfig({
 	server: {
 		port: 3000,
@@ -13,16 +17,19 @@ export default defineConfig({
 			"/ingest/static": {
 				target: "https://us-assets.i.posthog.com",
 				changeOrigin: true,
+				headers: posthogProxyHeaders,
 				rewrite: (path) => path.replace(/^\/ingest/, ""),
 			},
 			"/ingest/array": {
 				target: "https://us-assets.i.posthog.com",
 				changeOrigin: true,
+				headers: posthogProxyHeaders,
 				rewrite: (path) => path.replace(/^\/ingest/, ""),
 			},
 			"/ingest": {
 				target: "https://us.i.posthog.com",
 				changeOrigin: true,
+				headers: posthogProxyHeaders,
 				rewrite: (path) => path.replace(/^\/ingest/, ""),
 			},
 		},
@@ -64,13 +71,22 @@ export default defineConfig({
 			},
 			routeRules: {
 				"/ingest/static/**": {
-					proxy: "https://us-assets.i.posthog.com/static/**",
+					proxy: {
+						to: "https://us-assets.i.posthog.com/static/**",
+						headers: posthogProxyHeaders,
+					},
 				},
 				"/ingest/array/**": {
-					proxy: "https://us-assets.i.posthog.com/array/**",
+					proxy: {
+						to: "https://us-assets.i.posthog.com/array/**",
+						headers: posthogProxyHeaders,
+					},
 				},
 				"/ingest/**": {
-					proxy: "https://us.i.posthog.com/**",
+					proxy: {
+						to: "https://us.i.posthog.com/**",
+						headers: posthogProxyHeaders,
+					},
 				},
 			},
 		}),
