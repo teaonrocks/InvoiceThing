@@ -1,5 +1,6 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { DashboardCharts } from "@/components/dashboard-charts-lazy";
 import { DashboardFollowUps } from "@/components/dashboard-follow-ups";
 import { DashboardOutlook } from "@/components/dashboard-outlook";
 import { DashboardStats } from "@/components/dashboard-stats";
@@ -10,12 +11,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WrappedBanner } from "@/components/wrapped-banner";
 import { useAppData } from "@/context/app-data-provider";
-
-const DashboardCharts = lazy(() =>
-	import("@/components/dashboard-charts").then((mod) => ({
-		default: mod.DashboardCharts,
-	})),
-);
 
 export const Route = createFileRoute("/dashboard/")({
 	ssr: true,
