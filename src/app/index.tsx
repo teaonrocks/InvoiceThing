@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { createFileRoute, Navigate, Link } from "@tanstack/react-router";
 import { useAuth } from "@clerk/clerk-react";
-import { MotionConfig, motion } from "motion/react";
 import { InvoiceRow, type InvoiceRowData } from "@/components/invoice-row";
 import { Logo } from "@/components/logo";
 
@@ -105,28 +104,20 @@ function Home() {
 						</div>
 					</div>
 
-					<MotionConfig reducedMotion="user">
-						<motion.ul
-							aria-label="Example invoices"
-							className="rounded-3xl bg-card px-4 py-3 sm:px-6"
-							initial="hidden"
-							animate="visible"
-							transition={{ staggerChildren: 0.07, delayChildren: 0.1 }}
-						>
-							{SAMPLE_INVOICES.map((invoice) => (
-								<motion.li
-									key={invoice.invoiceNumber}
-									variants={{
-										hidden: { opacity: 0, y: 12 },
-										visible: { opacity: 1, y: 0 },
-									}}
-									transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-								>
-									<InvoiceRow invoice={invoice} />
-								</motion.li>
-							))}
-						</motion.ul>
-					</MotionConfig>
+					<ul
+						aria-label="Example invoices"
+						className="rounded-3xl bg-card px-4 py-3 sm:px-6"
+					>
+						{SAMPLE_INVOICES.map((invoice, index) => (
+							<li
+								key={invoice.invoiceNumber}
+								className="animate-in fade-in fill-mode-backwards duration-350 ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:slide-in-from-bottom-3"
+								style={{ animationDelay: `${100 + index * 70}ms` }}
+							>
+								<InvoiceRow invoice={invoice} />
+							</li>
+						))}
+					</ul>
 				</section>
 
 				<section className="grid grid-cols-1 gap-8 border-t py-14 lg:grid-cols-2 lg:gap-16 lg:py-20">
