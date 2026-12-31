@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
+import { ConvexError } from "convex/values";
 import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
@@ -23,6 +24,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@clerk/clerk-react";
 import { useAppData } from "@/context/app-data-provider";
+import { InvoiceChangedDialog } from "@/components/invoice-changed-dialog";
 import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
@@ -42,6 +44,17 @@ export const Route = createFileRoute("/invoices_/$id/edit")({
 });
 
 function EditInvoicePage() {
+	const [formKey, setFormKey] = useState(0);
+	// A new form loads the latest version and discards unsaved receipts
+	return (
+		<EditInvoiceForm
+			key={formKey}
+			onLoadLatest={() => setFormKey((current) => current + 1)}
+		/>
+	);
+}
+
+function EditInvoiceForm({ onLoadLatest }: { onLoadLatest: () => void }) {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
 	const { user } = useUser();
@@ -71,6 +84,8 @@ function EditInvoicePage() {
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [original, setOriginal] = useState<InvoiceFormValues>();
+	const [revision, setRevision] = useState<number>();
+	const [hasConflict, setHasConflict] = useState(false);
 	const receipts = useClaimReceipts(setClaims);
 
 	const unsavedChanges = useUnsavedChanges(
@@ -133,6 +148,7 @@ function EditInvoicePage() {
 			setLineItems(loaded.lineItems);
 			setClaims(loaded.claims);
 			setOriginal(loaded);
+			setRevision(invoice.revision);
 		}
 	}, [invoice, clients, original, lineItems]);
 
@@ -311,6 +327,7 @@ function EditInvoicePage() {
 								imageStorageId: claim.imageStorageId,
 							}))
 						: undefined,
+				expectedRevision: revision,
 			})
 
 			posthog.capture("invoice_updated", {
@@ -322,8 +339,13 @@ function EditInvoicePage() {
 
 			receipts.markSaved(claims.map((claim) => claim.imageStorageId));
 			unsavedChanges.allowLeaving();
-			navigate({ to: "/invoices/$id", params: { id } });
+			// Saving again before the page changes would count as an outdated edit
+			await navigate({ to: "/invoices/$id", params: { id } });
 		} catch (error) {
+			if (error instanceof ConvexError && error.data === "Invoice changed") {
+				setHasConflict(true);
+				return;
+			}
 			console.error("Error updating invoice:", error);
 			alert(
 				(await receipts.restoreExpired())
@@ -451,6 +473,11 @@ function EditInvoicePage() {
 				}
 			/>
 			<UnsavedChangesDialog {...unsavedChanges} record="invoice" />
+			<InvoiceChangedDialog
+				open={hasConflict}
+				onOpenChange={setHasConflict}
+				onLoadLatest={onLoadLatest}
+			/>
 		</InvoiceFormPage>
 	);
 }
