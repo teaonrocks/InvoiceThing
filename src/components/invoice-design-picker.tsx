@@ -43,17 +43,22 @@ export function InvoiceDesignPicker({
 	value,
 	onChange,
 	theme,
+	themeDesign = value,
 	logoUrl,
+	disabled,
 }: {
 	value: InvoiceDesign;
 	onChange: (design: InvoiceDesign) => void;
 	theme: InvoiceTheme;
+	/** The design that `theme` was made for. */
+	themeDesign?: InvoiceDesign;
 	logoUrl?: string;
+	disabled?: boolean;
 }) {
 	const name = useId();
 
 	return (
-		<fieldset>
+		<fieldset disabled={disabled}>
 			<legend className="mb-2 text-sm font-medium">Design</legend>
 			<div className="grid grid-cols-2 gap-3 sm:gap-4">
 				{DESIGNS.map((design) => (
@@ -77,7 +82,7 @@ export function InvoiceDesignPicker({
 										...SAMPLE_INVOICE,
 										branding: createInvoiceBranding(
 											design.value,
-											switchInvoiceTheme(theme, value, design.value),
+											switchInvoiceTheme(theme, themeDesign, design.value),
 											logoUrl,
 										),
 									}}

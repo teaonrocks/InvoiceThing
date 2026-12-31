@@ -219,6 +219,7 @@ async function ensureSettings(ctx: MutationCtx, userId: Id<"users">) {
 			invoicePrefix: existing.invoicePrefix || "INV",
 			dueDateDays: existing.dueDateDays ?? 14,
 			taxRate: existing.taxRate ?? 0,
+			invoiceDesign: existing.invoiceDesign ?? "modern",
 			updatedAt: now,
 		});
 		return existing._id;
@@ -233,6 +234,7 @@ async function ensureSettings(ctx: MutationCtx, userId: Id<"users">) {
 		paymentInstructions: "Pay via bank transfer within 14 days.",
 		enableRounding: false,
 		roundingIncrement: 0.05,
+		invoiceDesign: "modern",
 		createdAt: now,
 		updatedAt: now,
 	});

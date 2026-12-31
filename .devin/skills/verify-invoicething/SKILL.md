@@ -64,6 +64,8 @@ The script is the body of an async function. It can use:
 | `shot(label)`          | Saves a screenshot and an accessibility snapshot               |
 | `await db(table)`      | Reads the rows of a table, such as `invoices` or `clients`     |
 | `await addYear()`      | Adds a full year of invoices for Wrapped, and returns the year |
+| `await makeNew()`      | Empties the account, as if the user has just signed up         |
+| `await makeOld()`      | Removes the invoice design, as if saved before designs existed |
 | `await save(download)` | Saves a downloaded file with the evidence and returns its path |
 | `log(...values)`       | Adds a line to the log                                         |
 
