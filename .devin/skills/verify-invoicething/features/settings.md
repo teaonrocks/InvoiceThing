@@ -8,6 +8,7 @@ Settings lets a user choose the defaults for new invoices, how invoices look, an
 - `settings-numbering` changes the invoice prefix.
 - `settings-applied` uses the defaults on the next invoice.
 - `settings-branding` changes the invoice design, logo, colours, and font.
+- `settings-design-step` asks for an invoice design once, before the first page.
 - `settings-theme` switches between the light, dark, and system themes.
 
 ## How to get to it (user POV)
@@ -95,6 +96,48 @@ expect((await db("settings"))[0].logoStorageId).toBe(saved);
 JS
 ```
 
+- **Choose a design once.** An account from before designs existed is asked on any page, starting on Classic. Choosing Modern keeps the other settings and opens the page that was asked for. A new account starts on Modern. Neither is asked again.
+
+```bash
+$V drive settings/design-step <<'JS'
+const step = page.getByRole("heading", { name: "Choose how your invoices look", level: 1 });
+const design = (name) => page.getByRole("radio", { name });
+const next = page.getByRole("button", { name: "Continue" });
+const settings = async () => (await db("settings"))[0];
+await page.goto("about:blank");
+await makeOld();
+const before = await settings();
+expect(before.invoiceDesign).toBeUndefined();
+await goto("/invoices", "Choose how your invoices look");
+await expect(page.getByText("Your invoices use Classic now")).toBeVisible();
+await expect(design("Classic")).toBeChecked();
+await expect(page.getByRole("link", { name: "New invoice" })).toHaveCount(0);
+await shot("existing");
+await page.setViewportSize({ width: 390, height: 844 });
+await shot("existing-phone");
+await page.setViewportSize({ width: 1440, height: 1000 });
+await page.getByText("Modern", { exact: true }).click();
+await next.click();
+await expect(page.getByRole("heading", { name: "Invoices", level: 1 })).toBeVisible();
+expect(await settings()).toEqual({ ...before, invoiceDesign: "modern", invoiceAccentColor: "#0A0A0A", invoiceSecondaryColor: "#F5F5F5", invoiceFontFamily: "inter", updatedAt: expect.any(Number) });
+await goto("/settings", "Settings");
+await expect(design("Modern")).toBeChecked();
+await expect(page.getByLabel("Payment instructions")).toHaveValue(before.paymentInstructions);
+
+await page.goto("about:blank");
+await makeNew();
+await goto("/dashboard", "Choose how your invoices look");
+await expect(page.getByText("This is what your clients will see.")).toBeVisible();
+await expect(design("Modern")).toBeChecked();
+await shot("new");
+await next.click();
+await expect(page.getByText("No invoices yet")).toBeVisible();
+await goto("/invoices/new", "New invoice");
+await expect(page.getByLabel("Invoice number *")).toHaveValue("INV-0001");
+await expect(step).toHaveCount(0);
+JS
+```
+
 - **Switch theme.** Choose `Dark`. The page turns dark and stays dark after a reload.
 
 ```bash
@@ -115,4 +158,4 @@ JS
 - The form shows placeholders until settings load. Wait for the prefix before typing, or the loaded values replace yours.
 - The theme applies straight away and is kept in the browser, so `$V reseed` does not reset it.
 - Changing the prefix continues the numbering. The starting number is used only for the first invoice.
-- `settings-branding` has a recipe for the logo only. Report the design, colours, and font as not driven.
+- `settings-branding` has a recipe for the logo only. `settings-design-step` covers the design. Report the colours and font as not driven.

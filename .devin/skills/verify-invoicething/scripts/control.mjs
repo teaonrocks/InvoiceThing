@@ -284,8 +284,9 @@ async function signIn(state, clerk) {
 	const { browser, page, expect } = await connect(state);
 	try {
 		await page.goto(url);
+		// A new user is asked for an invoice design first
 		await expect(
-			page.getByRole("heading", { name: "Dashboard", level: 1 }),
+			page.getByRole("heading", { name: /^(Dashboard|Choose how)/, level: 1 }),
 		).toBeVisible({ timeout: 60_000 });
 	} catch (error) {
 		// The URL signs in whoever opens it, so keep it out of logs.
@@ -452,15 +453,30 @@ async function start(args) {
 	console.log(`Ready: ${state.appUrl} (evidence in ${evidenceDir})`);
 }
 
-/** Empties every table except users, then seeds, so each journey starts equal. */
-function reseed(state) {
-	const empty = path.join(runDir, "empty.jsonl");
-	fs.writeFileSync(empty, "");
+function replaceTable(table, rows) {
+	const file = path.join(runDir, "import.jsonl");
+	fs.writeFileSync(file, rows.map((row) => JSON.stringify(row)).join("\n"));
+	convex("import", "--table", table, "--replace", "--yes", file);
+}
+
+function emptyTables() {
 	const tables = convex("data").trim().split(/\s+/);
 	for (const table of tables.filter((name) => name !== "users")) {
-		convex("import", "--table", table, "--replace", "--yes", empty);
+		replaceTable(table, []);
 	}
+}
+
+/** Empties every table except users, then seeds, so each journey starts equal. */
+function reseed(state) {
+	emptyTables();
 	seed(state);
+}
+
+/** Settings saved before invoice designs existed. */
+function removeDesign() {
+	const settings = readTable("settings");
+	for (const row of settings) delete row.invoiceDesign;
+	replaceTable("settings", settings);
 }
 
 function seed(state) {
@@ -578,6 +594,8 @@ async function drive(args) {
 	};
 	const db = (table) => readTable(table);
 	const addYear = () => seedYear(state);
+	const makeNew = async () => emptyTables();
+	const makeOld = async () => removeDesign();
 	const save = async (download) => {
 		const file = path.join(dir, download.suggestedFilename());
 		await download.saveAs(file);
@@ -588,7 +606,7 @@ async function drive(args) {
 	let timer;
 	try {
 		const AsyncFunction = (async () => {}).constructor;
-		const scope = { page, context, expect, goto, shot, db, addYear, save, log, dir };
+		const scope = { page, context, expect, goto, shot, db, addYear, makeNew, makeOld, save, log, dir };
 		await Promise.race([
 			new AsyncFunction(...Object.keys(scope), script)(...Object.values(scope)),
 			new Promise((_, reject) => {
