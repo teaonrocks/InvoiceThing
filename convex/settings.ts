@@ -154,9 +154,9 @@ export const getDesignStatus = query({
 	},
 });
 
-// Save the first choice of design, with its colours and font. Keeps the other
-// settings. Does nothing once a design is chosen, so a slow or second tab cannot
-// undo it. Later changes go through upsert.
+// Save the first choice of design, with its colours and font, and what a new user
+// filled in with it. Keeps the other settings. Does nothing once a design is
+// chosen, so a slow or second tab cannot undo it. Later changes go through upsert.
 export const chooseDesign = mutation({
 	args: {
 		userId: v.id("users"),
@@ -164,9 +164,12 @@ export const chooseDesign = mutation({
 		invoiceAccentColor: v.string(),
 		invoiceSecondaryColor: v.string(),
 		invoiceFontFamily: v.string(),
+		paymentInstructions: v.optional(v.string()),
+		logoStorageId: v.optional(v.id("_storage")),
 	},
-	handler: async (ctx, { userId, ...theme }) => {
+	handler: async (ctx, { userId, ...choices }) => {
 		await requireUser(ctx, userId);
+		await requireFiles(ctx, [choices.logoStorageId]);
 		const existing = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", userId))
@@ -175,13 +178,16 @@ export const chooseDesign = mutation({
 
 		const updatedAt = Date.now();
 		if (existing) {
-			await ctx.db.patch(existing._id, { ...theme, updatedAt });
+			await ctx.db.patch(existing._id, { ...choices, updatedAt });
+			if (choices.logoStorageId) {
+				await deleteUnusedFiles(ctx, [existing.logoStorageId]);
+			}
 			return;
 		}
 		await ctx.db.insert("settings", {
 			userId,
 			...DEFAULT_SETTINGS,
-			...theme,
+			...choices,
 			createdAt: updatedAt,
 			updatedAt,
 		});

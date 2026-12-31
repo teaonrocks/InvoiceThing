@@ -21,18 +21,21 @@ const oldSettings = {
 };
 
 async function setup() {
-	const as = convexTest(schema, modules).withIdentity({ subject: "owner" });
+	const t = convexTest(schema, modules);
+	const as = t.withIdentity({ subject: "owner" });
 	const userId = await as.mutation(api.users.store, { clerkId: "owner" });
 	const read = () => as.query(api.settings.get, { userId });
-	return { as, userId, read };
+	return { t, as, userId, read };
 }
+
+const logo = () => ({
+	bytes: new TextEncoder().encode("logo").buffer as ArrayBuffer,
+	contentType: "image/png",
+});
 
 test("choosing a design keeps the other settings", async () => {
 	const { as, userId, read } = await setup();
-	const logoStorageId = await as.action(api.files.upload, {
-		bytes: new TextEncoder().encode("logo").buffer as ArrayBuffer,
-		contentType: "image/png",
-	});
+	const logoStorageId = await as.action(api.files.upload, logo());
 	await as.mutation(api.settings.upsert, {
 		userId,
 		...oldSettings,
@@ -67,6 +70,29 @@ test("only the first choice counts, and a new user gets the default settings", a
 	});
 
 	expect(await read()).toMatchObject({ ...defaults, ...modern });
+});
+
+test("a new user's payment instructions and logo are saved with the design", async () => {
+	const { as, userId, read } = await setup();
+	const details = {
+		paymentInstructions: "Bank transfer",
+		logoStorageId: await as.action(api.files.upload, logo()),
+	};
+	await as.mutation(api.settings.chooseDesign, { userId, ...modern, ...details });
+
+	expect(await read()).toMatchObject({ ...modern, ...details });
+});
+
+test("someone else's file cannot become the logo", async () => {
+	const { t, as, userId } = await setup();
+	const other = t.withIdentity({ subject: "other" });
+	await other.mutation(api.users.store, { clerkId: "other" });
+	const logoStorageId = await other.action(api.files.upload, logo());
+
+	await expect(
+		as.mutation(api.settings.chooseDesign, { userId, ...modern, logoStorageId }),
+	).rejects.toThrow("File not found");
+	expect(await as.query(api.settings.getDesignStatus, {})).toBe("new");
 });
 
 test("a tab from before designs existed keeps the design when it saves", async () => {

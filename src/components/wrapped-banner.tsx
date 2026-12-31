@@ -1,20 +1,11 @@
-import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { useAppData } from "@/context/app-data-provider";
-import { buildWrapped, getWrappedYear, isWrappedSeason } from "@/lib/wrapped";
+import { useWrappedPromotion } from "@/hooks/use-wrapped-promotion";
 import { getSheetPath } from "@/lib/wrapped-emblem";
 
 /** Points to Wrapped in early January, if there is anything in it. */
 export function WrappedBanner() {
-	const { invoices } = useAppData();
-	const wrapped = useMemo(
-		() =>
-			invoices && isWrappedSeason()
-				? buildWrapped(invoices, getWrappedYear())
-				: undefined,
-		[invoices],
-	);
+	const wrapped = useWrappedPromotion();
 	if (!wrapped) return null;
 
 	const { year } = wrapped;
