@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
@@ -86,6 +86,7 @@ function EditInvoiceForm({ onLoadLatest }: { onLoadLatest: () => void }) {
 	const [original, setOriginal] = useState<InvoiceFormValues>();
 	const [revision, setRevision] = useState<number>();
 	const [hasConflict, setHasConflict] = useState(false);
+	const focusBeforeSave = useRef<Element | null>(null);
 	const receipts = useClaimReceipts(setClaims);
 
 	const unsavedChanges = useUnsavedChanges(
@@ -301,6 +302,7 @@ function EditInvoiceForm({ onLoadLatest }: { onLoadLatest: () => void }) {
 			return
 		}
 
+		focusBeforeSave.current = document.activeElement;
 		setIsSubmitting(true);
 
 		try {
@@ -340,7 +342,9 @@ function EditInvoiceForm({ onLoadLatest }: { onLoadLatest: () => void }) {
 			receipts.markSaved(claims.map((claim) => claim.imageStorageId));
 			unsavedChanges.allowLeaving();
 			// Saving again before the page changes would count as an outdated edit
-			await navigate({ to: "/invoices/$id", params: { id } });
+			await navigate({ to: "/invoices/$id", params: { id } }).catch((error) =>
+				console.error("Error opening the saved invoice:", error),
+			);
 		} catch (error) {
 			if (error instanceof ConvexError && error.data === "Invoice changed") {
 				setHasConflict(true);
@@ -475,8 +479,9 @@ function EditInvoiceForm({ onLoadLatest }: { onLoadLatest: () => void }) {
 			<UnsavedChangesDialog {...unsavedChanges} record="invoice" />
 			<InvoiceChangedDialog
 				open={hasConflict}
-				onOpenChange={setHasConflict}
+				onClose={() => setHasConflict(false)}
 				onLoadLatest={onLoadLatest}
+				returnFocus={focusBeforeSave}
 			/>
 		</InvoiceFormPage>
 	);

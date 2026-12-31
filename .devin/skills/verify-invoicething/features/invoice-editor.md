@@ -353,13 +353,37 @@ expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1007").total)
 JS
 ```
 
-- **Save after the invoice changed elsewhere.** Edit `INV-1007` and attach a receipt, then add another receipt from a phone. Saving is refused and nothing is lost, even when tried again. `Back to my changes` keeps the form, and `Load latest version` replaces it and deletes only its unsaved receipt. Marking the invoice as paid then does not block saving.
+- **Save after the invoice changed elsewhere.** Edit `INV-1007` and attach a receipt, then add another receipt from a phone. Saving is refused and nothing is lost. `Back to my changes` has the focus, and returns it to `Save changes`. While the page has not heard about the change, `Load latest version` waits, then says that it failed, and keeps the form. Once it has, it replaces the form and deletes only its unsaved receipt. Marking the invoice as paid then does not block saving.
 
 ```bash
 $V drive invoice-editor/conflict <<'JS'
+// Hold back query results, in order, until the journey lets them through
+const held = [];
+let holding = false;
+await page.routeWebSocket(/\/sync/, (socket) => {
+	const server = socket.connectToServer();
+	server.onMessage((message) => {
+		const isResult = JSON.parse(String(message)).type.startsWith("Transition");
+		if (holding && isResult) held.push(() => socket.send(message));
+		else socket.send(message);
+	});
+});
+// Headless Chrome cannot always capture a page behind another tab, so close it
+const onPhone = async (use) => {
+	const phone = await context.newPage();
+	try {
+		await phone.setViewportSize({ width: 390, height: 844 });
+		await phone.goto(new URL(`/invoices/${invoice._id}`, page.url()).href);
+		await use(phone);
+	} finally {
+		await phone.close();
+	}
+};
 const notes = page.getByRole("textbox", { name: "Notes" });
 const submit = page.getByRole("button", { name: "Save changes" });
 const conflict = page.getByRole("alertdialog", { name: "This invoice has a newer version" });
+const back = conflict.getByRole("button", { name: "Back to my changes" });
+const load = conflict.getByRole("button", { name: "Load latest version" });
 const expense = page.getByPlaceholder("Travel or materials");
 const photo = { name: "receipt.png", mimeType: "image/png", buffer: await page.screenshot() };
 const files = async () => (await db("files")).map((f) => f.storageId);
@@ -372,41 +396,61 @@ await page.getByRole("spinbutton", { name: "Amount" }).fill("45");
 await page.locator('input[id^="claim-image-"]').setInputFiles(photo);
 await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
 const [unsaved] = await files();
-const phone = await context.newPage();
-await phone.setViewportSize({ width: 390, height: 844 });
-await phone.goto(new URL(`/invoices/${invoice._id}`, page.url()).href);
-await phone.getByRole("button", { name: "Add receipt" }).click();
-const sheet = phone.getByRole("dialog", { name: "Upload receipt" });
-await sheet.locator("#quick-receipt-gallery").setInputFiles(photo);
-await expect(sheet.getByText("Receipt attached")).toBeVisible();
-await sheet.getByLabel("Description").fill("Crew meal");
-await sheet.getByLabel("Amount").fill("20");
-await sheet.getByRole("button", { name: "Save expense" }).click();
-await expect(sheet).toBeHidden();
+holding = true;
+await onPhone(async (phone) => {
+	await phone.getByRole("button", { name: "Add receipt" }).click();
+	const sheet = phone.getByRole("dialog", { name: "Upload receipt" });
+	await sheet.locator("#quick-receipt-gallery").setInputFiles(photo);
+	await expect(sheet.getByText("Receipt attached")).toBeVisible();
+	await sheet.getByLabel("Description").fill("Crew meal");
+	await sheet.getByLabel("Amount").fill("20");
+	await sheet.getByRole("button", { name: "Save expense" }).click();
+	await expect(sheet).toBeHidden();
+});
 const [added] = await db("claims");
+const keepsForm = async () => {
+	await expect(notes).toHaveValue("From the laptop");
+	await expect(expense).toHaveValue("Parking");
+	expect(await db("claims")).toEqual([added]);
+	expect((await files()).sort()).toEqual([unsaved, added.imageStorageId].sort());
+};
 await submit.click();
 await expect(conflict).toHaveCSS("opacity", "1");
+await expect(back).toBeFocused();
 await shot("refused");
-await conflict.getByRole("button", { name: "Back to my changes" }).click();
+await page.keyboard.press("Tab");
+await expect(load).toBeFocused();
+await page.keyboard.press("Enter");
+await expect(conflict.getByRole("button", { name: "Loading…" })).toBeFocused();
+await expect(conflict.getByRole("alert")).toContainText("Couldn't load the latest version");
+await shot("not-loaded");
+await page.keyboard.press("Escape");
 await expect(conflict).toBeHidden();
-await expect(notes).toHaveValue("From the laptop");
-await expect(expense).toHaveValue("Parking");
+await expect(submit).toBeFocused();
+await keepsForm();
 await page.setViewportSize({ width: 390, height: 844 });
 await submit.click();
 await expect(conflict).toHaveCSS("opacity", "1");
 await shot("refused-phone");
-expect(await db("claims")).toEqual([added]);
-expect((await files()).sort()).toEqual([unsaved, added.imageStorageId].sort());
-await conflict.getByRole("button", { name: "Load latest version" }).click();
+await load.click();
+await expect(conflict.getByRole("button", { name: "Loading…" })).toBeVisible();
+await back.click();
+expect(held.length).toBeGreaterThan(0);
+holding = false;
+held.splice(0).forEach((send) => send());
+await keepsForm();
+await submit.click();
+await load.click();
 await expect(expense).toHaveValue("Crew meal");
 await expect(notes).toHaveValue("");
 await expect.poll(files).toEqual([added.imageStorageId]);
 await shot("latest");
 await notes.fill("Thanks");
-await phone.getByRole("combobox", { name: /status/i }).click();
-await phone.getByRole("option", { name: "Paid" }).click();
-await expect.poll(async () => (await db("invoices")).find((i) => i._id === invoice._id).status).toBe("paid");
-await phone.close();
+await onPhone(async (phone) => {
+	await phone.getByRole("combobox", { name: "Invoice status" }).click();
+	await phone.getByRole("option", { name: "Paid" }).click();
+	await expect.poll(async () => (await db("invoices")).find((i) => i._id === invoice._id).status).toBe("paid");
+});
 await submit.click();
 await expect(page.getByRole("heading", { name: "Northwind Design Co.", level: 1 })).toBeVisible();
 expect((await db("invoices")).find((i) => i._id === invoice._id)).toMatchObject({ status: "paid", notes: "Thanks", total: 520 });

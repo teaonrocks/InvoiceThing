@@ -185,8 +185,8 @@ test("a status change or the claim summary backfill does not block an edit", asy
 test("a tab from before this check can still save, and newer forms notice", async () => {
 	const { as, fields, createInvoice, read, openForm } = await setup();
 	const invoiceId = await createInvoice();
-	const save = await openForm(invoiceId);
 	await as.mutation(api.invoices.addClaimToInvoice, { invoiceId, ...taxi() });
+	const save = await openForm(invoiceId);
 
 	await as.mutation(api.invoices.update, {
 		...fields,
