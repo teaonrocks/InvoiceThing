@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
+import { summarizeClaims } from "../claimSummary";
 
 const SEED_INVOICE_NUMBERS = [
 	"INV-1001",
@@ -218,6 +219,7 @@ async function ensureSettings(ctx: MutationCtx, userId: Id<"users">) {
 			invoicePrefix: existing.invoicePrefix || "INV",
 			dueDateDays: existing.dueDateDays ?? 14,
 			taxRate: existing.taxRate ?? 0,
+			invoiceDesign: existing.invoiceDesign ?? "modern",
 			updatedAt: now,
 		});
 		return existing._id;
@@ -232,6 +234,7 @@ async function ensureSettings(ctx: MutationCtx, userId: Id<"users">) {
 		paymentInstructions: "Pay via bank transfer within 14 days.",
 		enableRounding: false,
 		roundingIncrement: 0.05,
+		invoiceDesign: "modern",
 		createdAt: now,
 		updatedAt: now,
 	});
@@ -268,6 +271,7 @@ async function insertMockInvoice(
 		tax,
 		total,
 		notes: invoice.notes,
+		...summarizeClaims([]),
 		createdAt: now,
 		updatedAt: now,
 	});

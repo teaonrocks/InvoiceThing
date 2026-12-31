@@ -1,11 +1,25 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
+import { requireFiles, requireUser, resolveUserId } from "./access";
+import { deleteUnusedFiles } from "./files";
+
+const invoiceDesign = v.union(v.literal("modern"), v.literal("classic"));
+
+const DEFAULT_SETTINGS = {
+	invoicePrefix: "INV",
+	invoiceNumberStart: 1,
+	dueDateDays: 14,
+	taxRate: 0,
+	enableRounding: false,
+	roundingIncrement: 0.05,
+};
 
 // Get user settings (creates default if not exists)
 export const get = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -15,17 +29,13 @@ export const get = query({
 		if (!settings) {
 			return {
 				userId: args.userId,
-				invoicePrefix: "INV",
-				invoiceNumberStart: 1,
-				dueDateDays: 14,
-				taxRate: 0,
+				...DEFAULT_SETTINGS,
 				paymentInstructions: undefined,
-				enableRounding: false,
-				roundingIncrement: 0.05,
 				logoStorageId: undefined,
 				invoiceAccentColor: undefined,
 				invoiceSecondaryColor: undefined,
 				invoiceFontFamily: undefined,
+				invoiceDesign: undefined,
 			};
 		}
 
@@ -48,9 +58,12 @@ export const upsert = mutation({
 		invoiceAccentColor: v.optional(v.string()),
 		invoiceSecondaryColor: v.optional(v.string()),
 		invoiceFontFamily: v.optional(v.string()),
+		invoiceDesign: v.optional(invoiceDesign),
 		clearLogo: v.optional(v.boolean()),
 	},
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
+		await requireFiles(ctx, [args.logoStorageId]);
 		const existing = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -67,6 +80,8 @@ export const upsert = mutation({
 			invoiceAccentColor: args.invoiceAccentColor,
 			invoiceSecondaryColor: args.invoiceSecondaryColor,
 			invoiceFontFamily: args.invoiceFontFamily,
+			// Tabs opened before designs existed leave this out
+			...(args.invoiceDesign && { invoiceDesign: args.invoiceDesign }),
 		};
 
 		if (args.logoStorageId !== undefined) {
@@ -80,6 +95,9 @@ export const upsert = mutation({
 				...updates,
 				updatedAt: Date.now(),
 			});
+			if ("logoStorageId" in updates) {
+				await deleteUnusedFiles(ctx, [existing.logoStorageId]);
+			}
 			return existing._id;
 		}
 
@@ -93,17 +111,20 @@ export const upsert = mutation({
 
 		const settingsId = await ctx.db.insert("settings", {
 			userId: args.userId,
-			invoicePrefix: args.invoicePrefix ?? "INV",
-			invoiceNumberStart: args.invoiceNumberStart ?? 1,
-			dueDateDays: args.dueDateDays ?? 14,
-			taxRate: args.taxRate ?? 0,
+			invoicePrefix: args.invoicePrefix ?? DEFAULT_SETTINGS.invoicePrefix,
+			invoiceNumberStart:
+				args.invoiceNumberStart ?? DEFAULT_SETTINGS.invoiceNumberStart,
+			dueDateDays: args.dueDateDays ?? DEFAULT_SETTINGS.dueDateDays,
+			taxRate: args.taxRate ?? DEFAULT_SETTINGS.taxRate,
 			paymentInstructions: args.paymentInstructions,
-			enableRounding: args.enableRounding ?? false,
-			roundingIncrement: args.roundingIncrement ?? 0.05,
+			enableRounding: args.enableRounding ?? DEFAULT_SETTINGS.enableRounding,
+			roundingIncrement:
+				args.roundingIncrement ?? DEFAULT_SETTINGS.roundingIncrement,
 			logoStorageId,
 			invoiceAccentColor: args.invoiceAccentColor,
 			invoiceSecondaryColor: args.invoiceSecondaryColor,
 			invoiceFontFamily: args.invoiceFontFamily,
+			invoiceDesign: args.invoiceDesign,
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
 		});
@@ -111,10 +132,87 @@ export const upsert = mutation({
 	},
 });
 
+// Whether the caller has chosen an invoice design. If not, whether they used the
+// app before designs existed. Null if they have no user record yet. Leave out
+// userId to skip looking it up first.
+export const getDesignStatus = query({
+	args: { userId: v.optional(v.id("users")) },
+	handler: async (ctx, args) => {
+		const userId = await resolveUserId(ctx, args.userId);
+		if (!userId) return null;
+		const settings = await ctx.db
+			.query("settings")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.unique();
+		if (settings?.invoiceDesign) return "chosen";
+		if (settings) return "existing";
+		const invoice = await ctx.db
+			.query("invoices")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.first();
+		return invoice ? "existing" : "new";
+	},
+});
+
+// Save the first choice of design, with its colours and font. Keeps the other
+// settings. Does nothing once a design is chosen, so a slow or second tab cannot
+// undo it. Later changes go through upsert.
+export const chooseDesign = mutation({
+	args: {
+		userId: v.id("users"),
+		invoiceDesign,
+		invoiceAccentColor: v.string(),
+		invoiceSecondaryColor: v.string(),
+		invoiceFontFamily: v.string(),
+	},
+	handler: async (ctx, { userId, ...theme }) => {
+		await requireUser(ctx, userId);
+		const existing = await ctx.db
+			.query("settings")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.unique();
+		if (existing?.invoiceDesign) return;
+
+		const updatedAt = Date.now();
+		if (existing) {
+			await ctx.db.patch(existing._id, { ...theme, updatedAt });
+			return;
+		}
+		await ctx.db.insert("settings", {
+			userId,
+			...DEFAULT_SETTINGS,
+			...theme,
+			createdAt: updatedAt,
+			updatedAt,
+		});
+	},
+});
+
+/**
+ * Uses numbers under the current prefix. Until there are any, uses the number
+ * at the end of every invoice, so changing the prefix continues the sequence.
+ */
+function findHighestInvoiceNumber(invoiceNumbers: string[], prefix: string) {
+	const withPrefix = invoiceNumbers
+		.filter((value) => value.startsWith(`${prefix}-`))
+		.map((value) => value.slice(prefix.length + 1))
+		.filter((value) => /^\d+$/.test(value));
+	const candidates =
+		withPrefix.length > 0
+			? withPrefix
+			: invoiceNumbers.map((value) => value.split("-").at(-1) ?? "");
+
+	const numbers = candidates
+		.map((value) => parseInt(value, 10))
+		.filter(Number.isSafeInteger);
+	return numbers.length > 0 ? Math.max(...numbers) : null;
+}
+
 // Get next invoice number
 export const getNextInvoiceNumber = query({
 	args: { userId: v.id("users") },
 	handler: async (ctx, args) => {
+		await requireUser(ctx, args.userId);
 		const settings = await ctx.db
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
@@ -122,32 +220,19 @@ export const getNextInvoiceNumber = query({
 
 		const prefix = settings?.invoicePrefix ?? "INV";
 
-		// Get the latest invoice for this user
 		const invoices = await ctx.db
 			.query("invoices")
 			.withIndex("by_user", (q) => q.eq("userId", args.userId))
-			.order("desc")
-			.take(1);
+			.collect();
 
-		if (invoices.length === 0) {
-			// No invoices yet, use start number
-			const startNumber = settings?.invoiceNumberStart ?? 1;
-			return `${prefix}-${String(startNumber).padStart(4, "0")}`;
-		}
-
-		// Extract number from last invoice and increment
-		const lastInvoice = invoices[0];
-		const parts = lastInvoice.invoiceNumber.split("-");
-		const lastNumberStr = parts[parts.length - 1] || "0";
-		const lastNumber = parseInt(lastNumberStr, 10);
-
-		// If parsing fails, start from the beginning
-		if (isNaN(lastNumber)) {
-			const startNumber = settings?.invoiceNumberStart ?? 1;
-			return `${prefix}-${String(startNumber).padStart(4, "0")}`;
-		}
-
-		const nextNumber = lastNumber + 1;
+		const lastNumber = findHighestInvoiceNumber(
+			invoices.map((invoice) => invoice.invoiceNumber),
+			prefix,
+		);
+		const nextNumber =
+			lastNumber === null
+				? (settings?.invoiceNumberStart ?? 1)
+				: lastNumber + 1;
 		return `${prefix}-${String(nextNumber).padStart(4, "0")}`;
 	},
 });

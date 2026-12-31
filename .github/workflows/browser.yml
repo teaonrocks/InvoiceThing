@@ -1,0 +1,69 @@
+name: Browser
+
+on:
+  pull_request:
+  push:
+    branches: [main, v3]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  invoices:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SCRIPTS: .devin/skills/verify-invoicething/scripts
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install pdftotext for invoice PDF checks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      # Uses a local database and a throwaway Clerk instance, so it needs no secrets.
+      - name: Start the app
+        timeout-minutes: 8
+        run: $SCRIPTS/control.mjs start && $SCRIPTS/control.mjs doctor
+      # The invoice number journeys are named so that removing one fails the job.
+      - name: Run the invoice, Wrapped, analytics and design journeys
+        timeout-minutes: 12
+        run: >-
+          $SCRIPTS/journeys.mjs
+          invoice-editor/number
+          invoice-editor/late-number
+          invoice-editor
+          invoice-management
+          wrapped
+          analytics
+          settings/design-step
+      - name: Keep the server logs
+        if: always()
+        run: |
+          mkdir -p /tmp/verify-invoicething/evidence/logs
+          cp /tmp/verify-invoicething/runs/*/*.log /tmp/verify-invoicething/evidence/logs/ || true
+      - name: Show the server logs
+        if: failure()
+        run: tail -n 60 /tmp/verify-invoicething/evidence/logs/*.log || true
+      - name: Stop the app
+        if: always()
+        timeout-minutes: 2
+        run: $SCRIPTS/control.mjs stop
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: browser-evidence-${{ github.run_attempt }}
+          path: /tmp/verify-invoicething/evidence
+          if-no-files-found: warn
+          retention-days: 7

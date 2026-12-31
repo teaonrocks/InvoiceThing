@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useMutation } from "convex/react";
+import { useAction } from "convex/react";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { compressImageFile } from "@/lib/image";
@@ -11,6 +11,8 @@ type UseImageUploadOptions = {
 	compress?: boolean;
 	/** Preserve PNG/WebP transparency when compressing (for logos). */
 	preserveTransparency?: boolean;
+	/** Throw if the upload fails, so the caller can offer to try again. */
+	throwOnFailure?: boolean;
 };
 
 export function useImageUpload(options: UseImageUploadOptions = {}) {
@@ -19,33 +21,37 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 		maxCompressedBytes = 5 * 1024 * 1024,
 		compress = true,
 		preserveTransparency = false,
+		throwOnFailure = false,
 	} = options;
 	const { toast } = useToast();
-	const generateUploadUrl = useMutation(api.files.generateUploadUrl);
+	const upload = useAction(api.files.upload);
 	const [activeUploads, setActiveUploads] = useState(0);
 
 	const uploadImage = useCallback(
-		async (file: File): Promise<Id<"_storage"> | null> => {
+		async (
+			file: File,
+			/** Once aborted, nothing more is sent or shown. */
+			signal?: AbortSignal,
+		): Promise<Id<"_storage"> | null> => {
+			const showError = (title: string, description: string) => {
+				if (signal?.aborted) return;
+				toast({ title, description, variant: "destructive" });
+			};
 			const isHeic =
 				file.type === "image/heic" ||
 				file.type === "image/heif" ||
 				/\.hei[cf]$/i.test(file.name);
 
 			if (!file.type.startsWith("image/") && !isHeic) {
-				toast({
-					title: "Invalid file",
-					description: "Please upload an image file.",
-					variant: "destructive",
-				});
+				showError("That file isn't an image", "Choose a JPEG, PNG, or HEIC file.");
 				return null;
 			}
 
 			if (file.size > maxOriginalBytes) {
-				toast({
-					title: "File too large",
-					description: `Images must be ${Math.round(maxOriginalBytes / (1024 * 1024))}MB or smaller.`,
-					variant: "destructive",
-				});
+				showError(
+					"That image is too large",
+					`Choose one under ${Math.round(maxOriginalBytes / (1024 * 1024))} MB.`,
+				);
 				return null;
 			}
 
@@ -58,56 +64,34 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 							preserveTransparency,
 						});
 					} catch (error) {
-						const message =
-							error instanceof Error
-								? error.message
-								: typeof error === "string"
-									? error
-									: "Failed to process image.";
-						toast({
-							title: "Upload failed",
-							description: message,
-							variant: "destructive",
-						});
+						console.error("Error preparing image:", error);
+						showError(
+							"Couldn't read that image",
+							"Try saving it as a JPEG or PNG first.",
+						);
 						return null;
 					}
 
 					if (uploadFile.size > maxCompressedBytes) {
-						toast({
-							title: "File too large",
-							description: `Compressed image must be ${Math.round(maxCompressedBytes / (1024 * 1024))}MB or smaller.`,
-							variant: "destructive",
-						});
+						showError(
+							"That image is too large",
+							`It is still over ${Math.round(maxCompressedBytes / (1024 * 1024))} MB after compression. Choose a smaller one.`,
+						);
 						return null;
 					}
 				}
 
-				const uploadUrl = await generateUploadUrl();
-				const response = await fetch(uploadUrl, {
-					method: "POST",
-					headers: { "Content-Type": uploadFile.type },
-					body: uploadFile,
+				const bytes = await uploadFile.arrayBuffer();
+				if (signal?.aborted) return null;
+				return await upload({
+					bytes,
+					contentType: uploadFile.type,
+					isRenewed: true,
 				});
-
-				if (!response.ok) {
-					throw new Error("Upload failed. Please try again.");
-				}
-
-				const json = await response.json();
-				const { storageId } = json;
-
-				if (!storageId || typeof storageId !== "string") {
-					throw new Error("Invalid storage ID received from server.");
-				}
-
-				return storageId as Id<"_storage">;
 			} catch (error) {
 				console.error("Error uploading image:", error);
-				toast({
-					title: "Upload failed",
-					description: "We couldn't upload that image. Please try again.",
-					variant: "destructive",
-				});
+				showError("Couldn't upload the image", "Please try again.");
+				if (throwOnFailure) throw error;
 				return null;
 			} finally {
 				setActiveUploads((n) => n - 1);
@@ -116,7 +100,8 @@ export function useImageUpload(options: UseImageUploadOptions = {}) {
 		[
 			compress,
 			preserveTransparency,
-			generateUploadUrl,
+			throwOnFailure,
+			upload,
 			maxCompressedBytes,
 			maxOriginalBytes,
 			toast,

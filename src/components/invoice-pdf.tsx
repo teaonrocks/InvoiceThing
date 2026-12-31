@@ -17,6 +17,7 @@ import {
 	INVOICE_LOGO_MAX_WIDTH,
 } from "@/lib/invoice-branding";
 import { ensureInvoicePdfFont } from "@/lib/register-invoice-pdf-fonts";
+import { ModernInvoicePDF } from "@/components/invoice-pdf-modern";
 
 function createInvoicePdfStyles(branding: InvoiceBranding) {
 	const font = ensureInvoicePdfFont(branding.fontKey);
@@ -321,6 +322,20 @@ export type InvoicePdfData = {
 
 export const InvoicePDF = ({ invoice }: { invoice: InvoicePdfData }) => {
 	const branding = invoice.branding ?? buildInvoiceBranding();
+	return branding.design === "classic" ? (
+		<ClassicInvoicePDF invoice={invoice} branding={branding} />
+	) : (
+		<ModernInvoicePDF invoice={invoice} branding={branding} />
+	);
+};
+
+const ClassicInvoicePDF = ({
+	invoice,
+	branding,
+}: {
+	invoice: InvoicePdfData;
+	branding: InvoiceBranding;
+}) => {
 	const textColors = getInvoiceTextColors(
 		branding.accentColor,
 		branding.secondaryColor,

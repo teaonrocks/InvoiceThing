@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Link, createFileRoute, useLocation } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { useQuery, useMutation, useConvex } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Doc, Id } from "@/../convex/_generated/dataModel";
-import { pdf } from "@react-pdf/renderer";
 import {
 	Download,
 	Edit,
@@ -13,19 +12,22 @@ import {
 	Image as ReceiptIcon,
 	ImageOff as ReceiptOffIcon,
 	Loader2,
+	Plus,
 	Trash2,
 } from "lucide-react";
 
 import { ColumnHeader } from "@/components/data-table/column-header";
 import { DataTable } from "@/components/data-table/data-table";
-import { InvoicePDF } from "@/components/invoice-pdf";
 import {
 	DownloadInvoicePDF,
-	downloadInvoicePdfById,
+	downloadInvoicePdf,
+	loadInvoicePdfBranding,
 	mapConvexInvoiceToDownload,
 	mapPreviewToDownloadInvoice,
 } from "@/components/download-invoice-pdf";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/page";
 import { InvoiceStatusBadge } from "@/components/invoice-status-badge";
 import { INVOICE_STATUS_OPTIONS } from "@/components/invoice-status-select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,17 +54,10 @@ import {
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import {
-	Card,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -70,8 +65,14 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
-import { InvoiceStatus, InvoiceRow, useInvoiceColumns } from "./-columns";
+import {
+	INVOICE_COLUMN_CLASS_NAMES,
+	InvoiceStatus,
+	InvoiceRow,
+	useInvoiceColumns,
+} from "./-columns";
 import { useAppData } from "@/context/app-data-provider";
 import {
 	Tooltip,
@@ -79,12 +80,21 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { formatAddressParts } from "@/lib/utils";
-import {
-	MobileInvoiceCardList,
-	type MobileInvoiceCardRow,
-} from "@/components/mobile-invoice-card-list";
+import { countLabel, formatAddressParts } from "@/lib/utils";
+import { MobileInvoiceCardList } from "@/components/mobile-invoice-card-list";
 import { useMobileReceipt } from "@/components/mobile-app-shell";
+import {
+	filterInvoices,
+	parseInvoiceListSearch,
+	type InvoiceListSearch,
+} from "@/lib/invoice-filters";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import {
+	InvoiceListTotal,
+	InvoiceSearchAndDates,
+	InvoiceStatusTabs,
+	ResetPageOnFilter,
+} from "./-filters";
 
 const STATUS_OPTIONS = INVOICE_STATUS_OPTIONS;
 
@@ -131,13 +141,22 @@ type InvoiceListEntry = Doc<"invoices"> & {
 	client?: Doc<"clients"> | null;
 };
 
+declare module "@tanstack/react-router" {
+	interface HistoryState {
+		invoiceFilter?: { userId: string; text: string };
+	}
+}
+
 export const Route = createFileRoute("/invoices/")({
+	validateSearch: parseInvoiceListSearch,
 	component: InvoicesPage,
 });
 
 function InvoicesPage() {
-	const navigate = useNavigate();
+	const { status = "all", from, to } = Route.useSearch();
+	const navigate = Route.useNavigate();
 	const { openReceiptSheet } = useMobileReceipt();
+	const isMobile = useIsMobile();
 	const { toast } = useToast();
 	const convex = useConvex();
 	const posthog = usePostHog();
@@ -166,7 +185,13 @@ function InvoicesPage() {
 	const [previewCache, setPreviewCache] = useState<
 		Record<string, InvoicePreview>
 	>({});
-	const [mobileFilter, setMobileFilter] = useState("");
+	// Keep client names out of the URL and scope restored searches to the account.
+	const savedFilter = useLocation({
+		select: (location) => location.state.invoiceFilter,
+	});
+	const filterText = savedFilter && savedFilter.userId === currentUser?._id
+		? savedFilter.text
+		: "";
 
 	const invoiceList = useMemo(() => invoices ?? [], [invoices]);
 
@@ -259,7 +284,7 @@ function InvoicesPage() {
 			return normalizedPreview;
 		}
 
-		if (!previewInvoiceId) {
+		if (!previewInvoiceId || previewInvoice === null) {
 			return null;
 		}
 
@@ -278,18 +303,12 @@ function InvoicesPage() {
 		return null;
 	}, [
 		normalizedPreview,
+		previewInvoice,
 		previewInvoiceId,
 		previewCache,
 		invoiceList,
 		normalizeFromList,
 	]);
-
-	const previewStatusOption = useMemo(() => {
-		if (!invoiceForPreview) return undefined;
-		return STATUS_OPTIONS.find(
-			(option) => option.value === invoiceForPreview.status,
-		);
-	}, [invoiceForPreview]);
 
 	const previewAddress = useMemo(() => {
 		const client = invoiceForPreview?.client;
@@ -312,7 +331,7 @@ function InvoicesPage() {
 		return mapPreviewToDownloadInvoice(invoiceForPreview);
 	}, [invoiceForPreview, previewInvoice]);
 
-	const tableData: InvoiceRow[] = useMemo(
+	const rows: InvoiceRow[] = useMemo(
 		() =>
 			invoiceList.map((invoice) => ({
 				_id: invoice._id as Id<"invoices">,
@@ -325,20 +344,6 @@ function InvoicesPage() {
 				clientName: invoice.client?.name ?? "Unknown client",
 				clientEmail: invoice.client?.email ?? undefined,
 				clientContact: invoice.client?.contactPerson ?? undefined,
-			})),
-		[invoiceList],
-	);
-
-	const mobileCardData: MobileInvoiceCardRow[] = useMemo(
-		() =>
-			invoiceList.map((invoice) => ({
-				_id: invoice._id as Id<"invoices">,
-				invoiceNumber: invoice.invoiceNumber,
-				status: invoice.status as InvoiceStatus,
-				total: invoice.total,
-				issueDate: invoice.issueDate,
-				dueDate: invoice.dueDate,
-				clientName: invoice.client?.name ?? "Unknown client",
 				claimsCount:
 					"claimsCount" in invoice
 						? (invoice.claimsCount as number | undefined)
@@ -349,6 +354,32 @@ function InvoicesPage() {
 						: undefined,
 			})),
 		[invoiceList],
+	);
+
+	const { invoices: filteredRows, counts } = useMemo(
+		() => filterInvoices(rows, { status, from, to, text: filterText }),
+		[rows, status, from, to, filterText],
+	);
+	const issueDates = useMemo(() => rows.map((row) => row.issueDate), [rows]);
+
+	const updateSearch = (changes: InvoiceListSearch, text = filterText) =>
+		void navigate({
+			search: (current) => ({ ...current, ...changes }),
+			state: {
+				invoiceFilter:
+					currentUser && text ? { userId: currentUser._id, text } : undefined,
+			},
+			replace: true,
+			resetScroll: false,
+		});
+
+	const listTotal = (
+		<InvoiceListTotal
+			invoices={filteredRows}
+			onClearFilters={() => {
+				updateSearch({ status: undefined, from: undefined, to: undefined }, "");
+			}}
+		/>
 	);
 
 	const selectedIds = useMemo(
@@ -368,7 +399,7 @@ function InvoicesPage() {
 		setPreviewInvoiceId(null);
 	}, []);
 
-	const handleRowPreview = useCallback((invoice: InvoiceRow) => {
+	const handleRowPreview = useCallback((invoice: Pick<InvoiceRow, "_id">) => {
 		setPreviewInvoiceId(invoice._id);
 		setIsPreviewOpen(true);
 	}, []);
@@ -380,12 +411,8 @@ function InvoicesPage() {
 				await deleteInvoices({
 					invoiceIds: [invoice._id],
 				});
-				setSelectedInvoices((current) =>
-					current.filter((item) => item._id !== invoice._id),
-				);
 				toast({
-					title: "Invoice deleted",
-					description: `Invoice ${invoice.invoiceNumber} has been removed.`,
+					title: `Invoice #${invoice.invoiceNumber} deleted`,
 				});
 				if (previewInvoiceId === invoice._id) {
 					handlePreviewClose();
@@ -393,8 +420,8 @@ function InvoicesPage() {
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to delete",
-					description: "An error occurred while deleting the invoice.",
+					title: `Couldn't delete invoice #${invoice.invoiceNumber}`,
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -413,20 +440,14 @@ function InvoicesPage() {
 					status: newStatus,
 				});
 				posthog.capture("invoice_status_updated", {
-					invoice_id: invoiceId,
 					new_status: newStatus,
 					source: "invoices_list",
-				});
-				toast({
-					title: "Status updated",
-					description: `Invoice status changed to ${newStatus}.`,
 				});
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to update",
-					description:
-						"We couldn't update the invoice status. Please try again.",
+					title: "Couldn't change the status",
+					description: "Please try again.",
 					variant: "destructive",
 				});
 				throw error;
@@ -438,7 +459,7 @@ function InvoicesPage() {
 	);
 
 	const handleBulkStatusChange = useCallback(
-		async (status: InvoiceStatus) => {
+		async (status: InvoiceStatus, clearSelection: () => void) => {
 			if (!selectedIds.length) return;
 			setIsBulkUpdating(true);
 			try {
@@ -446,29 +467,29 @@ function InvoicesPage() {
 					invoiceIds: selectedIds,
 					status,
 				});
+				clearSelection();
 				posthog.capture("invoice_bulk_status_updated", {
 					invoice_count: selectedIds.length,
 					new_status: status,
 				});
 				toast({
-					title: "Status updated",
-					description: `Updated ${selectedIds.length} invoice(s).`,
+					title: `${countLabel(selectedIds.length, "invoice")} marked as ${status}`,
 				});
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to update",
-					description: "An error occurred while updating invoice statuses.",
+					title: "Couldn't change the statuses",
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
 				setIsBulkUpdating(false);
 			}
 		},
-		[selectedIds, toast, updateStatusBulk],
+		[posthog, selectedIds, toast, updateStatusBulk],
 	);
 
-	const handleBulkDelete = useCallback(async () => {
+	const handleBulkDelete = useCallback(async (clearSelection: () => void) => {
 		if (!selectedIds.length) return;
 		setIsDeleting(true);
 		try {
@@ -478,19 +499,18 @@ function InvoicesPage() {
 			posthog.capture("invoice_bulk_deleted", {
 				invoice_count: selectedIds.length,
 			});
-			setSelectedInvoices([]);
+			clearSelection();
 			if (previewInvoiceId && selectedIds.includes(previewInvoiceId)) {
 				handlePreviewClose();
 			}
 			toast({
-				title: "Invoices deleted",
-				description: "Selected invoices have been removed.",
+				title: `${countLabel(selectedIds.length, "invoice")} deleted`,
 			});
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to delete",
-				description: "An error occurred while deleting invoices.",
+				title: "Couldn't delete the invoices",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -505,10 +525,10 @@ function InvoicesPage() {
 	]);
 
 	const handleDownloadInvoicePdf = useCallback(
-		async (invoice: InvoiceRow) => {
+		async (invoice: Pick<InvoiceRow, "_id" | "invoiceNumber">) => {
 			setDownloadingInvoiceId(invoice._id);
 			try {
-				await downloadInvoicePdfById(
+				await downloadInvoicePdf(
 					convex,
 					invoice._id,
 					settings?.paymentInstructions,
@@ -516,8 +536,8 @@ function InvoicesPage() {
 			} catch (error) {
 				console.error(error);
 				toast({
-					title: "Unable to download",
-					description: `We couldn't generate invoice ${invoice.invoiceNumber}. Please try again.`,
+					title: `Couldn't download invoice #${invoice.invoiceNumber}`,
+					description: "Please try again.",
 					variant: "destructive",
 				});
 			} finally {
@@ -528,33 +548,55 @@ function InvoicesPage() {
 	);
 
 	const handleBulkDownload = useCallback(async () => {
-		if (!selectedIds.length) return;
+		if (!selectedInvoices.length) return;
 		setIsDownloading(true);
 		try {
-			for (const invoiceId of selectedIds) {
-				await downloadInvoicePdfById(
-					convex,
-					invoiceId,
-					settings?.paymentInstructions,
-					{ share: false },
-				);
+			const branding = currentUser
+				? await loadInvoicePdfBranding(convex, currentUser._id)
+				: undefined;
+			const failedNumbers: string[] = [];
+			for (const { _id, invoiceNumber } of selectedInvoices) {
+				try {
+					await downloadInvoicePdf(
+						convex,
+						_id,
+						settings?.paymentInstructions,
+						{ sharedBranding: branding, share: false },
+					);
+				} catch (error) {
+					console.error(error);
+					failedNumbers.push(`#${invoiceNumber}`);
+				}
+			}
+			if (failedNumbers.length) {
+				const hiddenCount = failedNumbers.length - 3;
+				toast({
+					title: `Couldn't download ${failedNumbers.length} of ${countLabel(selectedInvoices.length, "invoice")}`,
+					description: `Missing ${failedNumbers.slice(0, 3).join(", ")}${hiddenCount > 0 ? ` and ${hiddenCount} more` : ""}.`,
+					variant: "destructive",
+				});
+				return;
 			}
 			toast({
-				title: "Downloads started",
-				description: `Generated ${selectedIds.length} PDF file(s).`,
+				title: `Started ${countLabel(selectedInvoices.length, "PDF download")}`,
 			});
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to download",
-				description:
-					"We couldn't generate one or more invoices. Please try again.",
+				title: "Couldn't download the invoices",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
 			setIsDownloading(false);
 		}
-	}, [convex, selectedIds, toast, settings?.paymentInstructions]);
+	}, [
+		convex,
+		currentUser,
+		selectedInvoices,
+		toast,
+		settings?.paymentInstructions,
+	]);
 
 	useEffect(() => {
 		if (!previewInvoiceId) return;
@@ -573,159 +615,190 @@ function InvoicesPage() {
 
 	return (
 		<>
-			<div className="px-4 py-4 sm:px-8 sm:py-8">
-				<div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<h1 className="text-3xl font-bold sm:text-4xl">Invoices</h1>
-					<Button asChild className="w-full sm:w-auto">
-						<Link to="/invoices/new">Create Invoice</Link>
+			<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
+				<PageHeader title="Invoices">
+					<Button className="hidden md:inline-flex" asChild>
+						<Link to="/invoices/new">
+							<Plus />
+							New invoice
+						</Link>
 					</Button>
-				</div>
+				</PageHeader>
 
 				{!invoices && (
 					<div className="space-y-4">
 						<div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-							<Skeleton className="h-10 w-full max-w-sm rounded-sm border border-border bg-card" />
-							<Skeleton className="h-10 w-32 rounded-sm border border-border bg-card" />
+							<Skeleton className="h-10 w-full max-w-sm " />
+							<Skeleton className="h-10 w-32 " />
 						</div>
 						<TableSkeleton columns={7} rows={5} />
 					</div>
 				)}
 
 				{invoiceList.length === 0 && invoices && (
-					<Card>
-						<CardHeader>
-							<CardTitle>No invoices yet</CardTitle>
-							<CardDescription>
-								Create your first invoice to get started.
-							</CardDescription>
-						</CardHeader>
-					</Card>
+					<EmptyState
+						className="min-h-64"
+						message="No invoices yet"
+						description="The invoices you create will appear here."
+					/>
 				)}
 
 				{invoiceList.length > 0 && (
 					<div className="space-y-4">
-						<MobileInvoiceCardList
-							invoices={mobileCardData}
-							filter={mobileFilter}
-							onFilterChange={setMobileFilter}
-							onStatusChange={handleStatusChange}
-							onUploadReceipt={(id) => openReceiptSheet(id)}
-							onRowClick={handleRowPreview}
-							disableActions={isBusy}
+						<InvoiceStatusTabs
+							value={status}
+							counts={counts}
+							onChange={(next) =>
+								updateSearch({ status: next === "all" ? undefined : next })
+							}
 						/>
-						<div className="hidden md:block">
-						<DataTable
-							columns={columns}
-							data={tableData}
-							filterKey="clientName"
-							filterPlaceholder="Filter by client..."
-							enableRowSelection
-							onSelectionChange={setSelectedInvoices}
-							meta={{
-								onDeleteInvoice: handleDeleteInvoice,
-								onDownloadPdf: handleDownloadInvoicePdf,
-								isDeleting,
-								downloadingInvoiceId,
-							}}
-							renderToolbar={() =>
-								selectedCount > 0 ? (
-									<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-										<span className="text-sm text-muted-foreground">
-											{selectedCount} selected
-										</span>
-										<DropdownMenu>
-											<DropdownMenuTrigger asChild>
+						<InvoiceSearchAndDates
+							text={filterText}
+							onTextChange={(text) => updateSearch({}, text)}
+							from={from}
+							to={to}
+							onDatesChange={updateSearch}
+							issueDates={issueDates}
+						/>
+						{isMobile ? (
+							<div className="space-y-2">
+								{listTotal}
+								<MobileInvoiceCardList
+									invoices={filteredRows}
+									onStatusChange={handleStatusChange}
+									onUploadReceipt={openReceiptSheet}
+									onPreview={handleRowPreview}
+									onDownloadPdf={handleDownloadInvoicePdf}
+									disableActions={isBusy}
+								/>
+							</div>
+						) : (
+							<DataTable
+								columns={columns}
+								columnClassNames={INVOICE_COLUMN_CLASS_NAMES}
+								data={filteredRows}
+								enableRowSelection
+								onSelectionChange={setSelectedInvoices}
+								meta={{
+									onDeleteInvoice: handleDeleteInvoice,
+									onDownloadPdf: handleDownloadInvoicePdf,
+									isDeleting,
+									downloadingInvoiceId,
+								}}
+								renderToolbar={(table) => (
+									<>
+										<ResetPageOnFilter
+											table={table}
+											filterKey={JSON.stringify([status, from, to, filterText])}
+										/>
+										{listTotal}
+										{selectedCount > 0 ? (
+											<div className="reveal-content flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+												<span className="text-sm text-muted-foreground">
+													{selectedCount} selected
+												</span>
+												<DropdownMenu>
+													<DropdownMenuTrigger asChild>
+														<Button
+															variant="outline"
+															size="sm"
+															className="w-full sm:w-auto"
+															disabled={isBusy}
+														>
+															{isBulkUpdating ? (
+																<Loader2 className="h-4 w-4 animate-spin" />
+															) : (
+																<FileText className="h-4 w-4" />
+															)}
+															Set status
+														</Button>
+													</DropdownMenuTrigger>
+													<DropdownMenuContent align="start">
+														<DropdownMenuLabel>Mark as</DropdownMenuLabel>
+														{STATUS_OPTIONS.map((option) => (
+															<DropdownMenuItem
+																key={option.value}
+																onClick={() =>
+																	handleBulkStatusChange(option.value, () =>
+																		table.resetRowSelection(true),
+																	)
+																}
+															>
+																{option.label}
+															</DropdownMenuItem>
+														))}
+													</DropdownMenuContent>
+												</DropdownMenu>
 												<Button
 													variant="outline"
 													size="sm"
 													className="w-full sm:w-auto"
+													onClick={handleBulkDownload}
 													disabled={isBusy}
 												>
-													{isBulkUpdating ? (
-														<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+													{isDownloading ? (
+														<Loader2 className="h-4 w-4 animate-spin" />
 													) : (
-														<FileText className="mr-2 h-4 w-4" />
+														<Download className="h-4 w-4" />
 													)}
-													Set status
+													Download PDFs
 												</Button>
-											</DropdownMenuTrigger>
-											<DropdownMenuContent align="start">
-												<DropdownMenuLabel>Mark selected as</DropdownMenuLabel>
-												{STATUS_OPTIONS.map((option) => (
-													<DropdownMenuItem
-														key={option.value}
-														onClick={() => handleBulkStatusChange(option.value)}
-													>
-														{option.label}
-													</DropdownMenuItem>
-												))}
-											</DropdownMenuContent>
-										</DropdownMenu>
-										<Button
-											variant="outline"
-											size="sm"
-											className="w-full sm:w-auto"
-											onClick={handleBulkDownload}
-											disabled={isBusy}
-										>
-											{isDownloading ? (
-												<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-											) : (
-												<Download className="mr-2 h-4 w-4" />
-											)}
-											Download
-										</Button>
-										<AlertDialog>
-											<AlertDialogTrigger asChild>
-												<Button
-													variant="destructive"
-													size="sm"
-													className="w-full sm:w-auto"
-													disabled={isBusy}
-												>
-													{isDeleting ? (
-														<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-													) : (
-														<Trash2 className="mr-2 h-4 w-4" />
-													)}
-													Delete
-												</Button>
-											</AlertDialogTrigger>
-											<AlertDialogContent>
-												<AlertDialogHeader>
-													<AlertDialogTitle>
-														Delete {selectedCount} invoice(s)?
-													</AlertDialogTitle>
-													<AlertDialogDescription>
-														This action is permanent and will remove the
-														selected invoices and any related records.
-													</AlertDialogDescription>
-												</AlertDialogHeader>
-												<AlertDialogFooter>
-													<AlertDialogCancel disabled={isDeleting}>
-														Cancel
-													</AlertDialogCancel>
-													<AlertDialogAction
-														onClick={() => void handleBulkDelete()}
-														disabled={isDeleting}
-														className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
-													>
-														{isDeleting ? (
-															<Loader2 className="mr-2 h-4 w-4 animate-spin" />
-														) : (
-															<Trash2 className="mr-2 h-4 w-4" />
-														)}
-														Delete
-													</AlertDialogAction>
-												</AlertDialogFooter>
-											</AlertDialogContent>
-										</AlertDialog>
-									</div>
-								) : null
-							}
-							onRowClick={handleRowPreview}
-						/>
-						</div>
+												<AlertDialog>
+													<AlertDialogTrigger asChild>
+														<Button
+															variant="destructive"
+															size="sm"
+															className="w-full sm:w-auto"
+															disabled={isBusy}
+														>
+															{isDeleting ? (
+																<Loader2 className="h-4 w-4 animate-spin" />
+															) : (
+																<Trash2 className="h-4 w-4" />
+															)}
+															Delete
+														</Button>
+													</AlertDialogTrigger>
+													<AlertDialogContent>
+														<AlertDialogHeader>
+															<AlertDialogTitle>
+																Delete {countLabel(selectedCount, "invoice")}?
+															</AlertDialogTitle>
+															<AlertDialogDescription>
+																This also deletes their line items, expenses, and receipts. You
+																can't undo this.
+															</AlertDialogDescription>
+														</AlertDialogHeader>
+														<AlertDialogFooter>
+															<AlertDialogCancel disabled={isDeleting}>
+																Cancel
+															</AlertDialogCancel>
+															<AlertDialogAction
+																onClick={() =>
+																	void handleBulkDelete(() =>
+																		table.resetRowSelection(true),
+																	)
+																}
+																disabled={isDeleting}
+																className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
+															>
+																{isDeleting ? (
+																	<Loader2 className="h-4 w-4 animate-spin" />
+																) : (
+																	<Trash2 className="h-4 w-4" />
+																)}
+																Delete
+															</AlertDialogAction>
+														</AlertDialogFooter>
+													</AlertDialogContent>
+												</AlertDialog>
+											</div>
+										) : null}
+									</>
+								)}
+								onRowClick={handleRowPreview}
+							/>
+						)}
 					</div>
 				)}
 			</div>
@@ -740,7 +813,7 @@ function InvoicesPage() {
 				}}
 			>
 				{isPreviewOpen ? (
-					<DialogContent className="max-w-3xl space-y-6">
+					<DialogContent className="ph-no-capture max-w-3xl space-y-6" aria-describedby={undefined}>
 						<TooltipProvider delayDuration={150}>
 							{invoiceForPreview ? (
 								<>
@@ -754,10 +827,6 @@ function InvoicesPage() {
 												<InvoiceStatusBadge status={invoiceForPreview.status} />
 											) : null}
 										</DialogTitle>
-										<DialogDescription>
-											Quick preview of invoice details before opening the full
-											page.
-										</DialogDescription>
 									</DialogHeader>
 									<div className="flex max-h-[60vh] flex-col gap-6 overflow-y-auto pr-1">
 										<div className="grid gap-6 md:grid-cols-2">
@@ -779,7 +848,7 @@ function InvoicesPage() {
 												) : null}
 												{invoiceForPreview.client?.contactPerson ? (
 													<p className="text-sm text-muted-foreground">
-														Contact: {invoiceForPreview.client.contactPerson}
+														{invoiceForPreview.client.contactPerson}
 													</p>
 												) : null}
 												{previewAddress ? (
@@ -810,17 +879,7 @@ function InvoicesPage() {
 												<div>
 													<p className="text-muted-foreground">Total</p>
 													<p className="font-number font-semibold">
-														{new Intl.NumberFormat("en-US", {
-															style: "currency",
-															currency: "USD",
-														}).format(invoiceForPreview.total)}
-													</p>
-												</div>
-												<div>
-													<p className="text-muted-foreground">Status</p>
-													<p className="font-semibold capitalize">
-														{previewStatusOption?.label ??
-															invoiceForPreview.status}
+														{formatInvoiceCurrency(invoiceForPreview.total)}
 													</p>
 												</div>
 											</div>
@@ -829,7 +888,7 @@ function InvoicesPage() {
 											<p className="mb-2 text-sm font-medium text-muted-foreground">
 												Line items
 											</p>
-											<div className="overflow-hidden rounded-md border">
+											<div className="overflow-hidden">
 												<Table>
 													<TableHeader>
 														<TableRow className="hover:bg-transparent">
@@ -844,13 +903,13 @@ function InvoicesPage() {
 															</TableHead>
 															<TableHead className="text-right">
 																<ColumnHeader
-																	title="Unit"
+																	title="Rate"
 																	className="w-full justify-end"
 																/>
 															</TableHead>
 															<TableHead className="text-right">
 																<ColumnHeader
-																	title="Total"
+																	title="Amount"
 																	className="w-full justify-end"
 																/>
 															</TableHead>
@@ -867,16 +926,10 @@ function InvoicesPage() {
 																		{item.quantity}
 																	</TableCell>
 																	<TableCell className="font-number text-right">
-																		{new Intl.NumberFormat("en-US", {
-																			style: "currency",
-																			currency: "USD",
-																		}).format(item.unitPrice)}
+																		{formatInvoiceCurrency(item.unitPrice)}
 																	</TableCell>
 																	<TableCell className="font-number text-right">
-																		{new Intl.NumberFormat("en-US", {
-																			style: "currency",
-																			currency: "USD",
-																		}).format(item.total)}
+																		{formatInvoiceCurrency(item.total)}
 																	</TableCell>
 																</TableRow>
 															))
@@ -886,7 +939,9 @@ function InvoicesPage() {
 																	className="py-6 text-center text-muted-foreground"
 																	colSpan={4}
 																>
-																	No line items found.
+																	{previewInvoice === undefined
+																		? "Loading line items…"
+																		: "No line items"}
 																</TableCell>
 															</TableRow>
 														)}
@@ -898,9 +953,9 @@ function InvoicesPage() {
 										invoiceForPreview.claims.length > 0 ? (
 											<div>
 												<p className="mb-2 mt-6 text-sm font-medium text-muted-foreground">
-													Reimbursable expenses
+													Expenses
 												</p>
-												<div className="overflow-hidden rounded-md border">
+												<div className="overflow-hidden">
 													<Table>
 														<TableHeader>
 															<TableRow className="hover:bg-transparent">
@@ -941,10 +996,7 @@ function InvoicesPage() {
 																			: "—"}
 																	</TableCell>
 																	<TableCell className="font-number text-right">
-																		{new Intl.NumberFormat("en-US", {
-																			style: "currency",
-																			currency: "USD",
-																		}).format(claim.amount)}
+																		{formatInvoiceCurrency(claim.amount)}
 																	</TableCell>
 																	<TableCell className="text-center">
 																		{claim.hasReceipt ? (
@@ -978,7 +1030,7 @@ function InvoicesPage() {
 																					</span>
 																				</TooltipTrigger>
 																				<TooltipContent side="top">
-																					No receipt uploaded
+																					No receipt
 																				</TooltipContent>
 																			</Tooltip>
 																		)}
@@ -995,14 +1047,14 @@ function InvoicesPage() {
 												<p className="mb-2 text-sm font-medium text-muted-foreground">
 													Notes
 												</p>
-												<p className="whitespace-pre-line rounded-md border bg-muted/30 p-3 text-sm">
+												<p className="whitespace-pre-line rounded-2xl bg-card p-4 text-sm dark:bg-background">
 													{invoiceForPreview.notes}
 												</p>
 											</div>
 										) : null}
 									</div>
-									<DialogFooter className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-										<div className="flex w-full gap-2 sm:order-2 sm:w-auto">
+									<DialogFooter>
+										<div className="flex w-full gap-2 sm:w-auto">
 											<Button
 												size="sm"
 												className="h-9 min-w-0 flex-1 px-2 sm:flex-none"
@@ -1010,10 +1062,12 @@ function InvoicesPage() {
 											>
 												<Link
 													to="/invoices/$id"
+													search={true}
+													state={true}
 													params={{ id: invoiceForPreview._id }}
 													onClick={handlePreviewClose}
 												>
-													<span className="truncate">Open full invoice</span>
+													<span className="truncate">Open invoice</span>
 												</Link>
 											</Button>
 											<Button
@@ -1043,19 +1097,17 @@ function InvoicesPage() {
 												/>
 											) : null}
 										</div>
-										<Button
-											variant="outline"
-											size="sm"
-											className="w-full sm:order-1 sm:w-auto"
-											onClick={handlePreviewClose}
-										>
-											Close
-										</Button>
 									</DialogFooter>
 								</>
 							) : (
 								<div className="flex h-40 items-center justify-center">
-									<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+									{previewInvoice === null ? (
+										<p className="text-muted-foreground">
+											This invoice isn't available.
+										</p>
+									) : (
+										<Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+									)}
 								</div>
 							)}
 						</TooltipProvider>

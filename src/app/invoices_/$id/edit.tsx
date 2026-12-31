@@ -1,10 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { ConvexError } from "convex/values";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
-import { Button } from "@/components/ui/button";
+import { RecordUnavailable } from "@/components/page";
 import {
 	InvoiceFormPage,
 	InvoiceEditorLayout,
@@ -20,25 +21,43 @@ import {
 	InvoiceEditorPreview,
 	buildInvoiceEditorPreviewData,
 } from "@/components/invoice-editor-preview";
-import { ArrowLeft } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useUser } from "@clerk/clerk-react";
-import { useStoreUser } from "@/hooks/use-store-user";
-import { useToast } from "@/hooks/use-toast";
 import { useAppData } from "@/context/app-data-provider";
-import { useReceiptUpload } from "@/hooks/use-receipt-upload";
+import { InvoiceChangedDialog } from "@/components/invoice-changed-dialog";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
+import {
+	getLineItemsSubtotal,
+	isValidQuantity,
+	MIN_QUANTITY,
+	parseQuantity,
+} from "@/lib/invoice-quantity";
+import { useClaimReceipts } from "@/hooks/use-claim-receipts";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
 export const Route = createFileRoute("/invoices_/$id/edit")({
 	component: EditInvoicePage,
+	// Start again for another invoice, or it would open with this one's details
+	remountDeps: ({ params }) => params,
 });
 
 function EditInvoicePage() {
+	const [formKey, setFormKey] = useState(0);
+	// A new form loads the latest version and discards unsaved receipts
+	return (
+		<EditInvoiceForm
+			key={formKey}
+			onLoadLatest={() => setFormKey((current) => current + 1)}
+		/>
+	);
+}
+
+function EditInvoiceForm({ onLoadLatest }: { onLoadLatest: () => void }) {
 	const navigate = useNavigate();
 	const { id } = Route.useParams();
 	const { user } = useUser();
-	useStoreUser();
-	const { toast } = useToast();
 	const posthog = usePostHog();
 
 	const invoice = useQuery(api.invoices.get, {
@@ -52,7 +71,6 @@ function EditInvoicePage() {
 
 	// Update mutation
 	const updateInvoice = useMutation(api.invoices.update);
-	const { uploadReceipt } = useReceiptUpload();
 	const branding = useInvoiceSettingsBranding(currentUser?._id);
 
 	const [selectedClientId, setSelectedClientId] = useState("");
@@ -61,13 +79,32 @@ function EditInvoicePage() {
 	const [dueDate, setDueDate] = useState<Date | undefined>();
 	const [notes, setNotes] = useState("");
 	const [lineItems, setLineItems] = useState<InvoiceFormLineItem[]>([
-		{ id: "1", description: "", quantity: 1, rate: 0 },
+		{ id: "1", description: "", quantity: "1", rate: 0 },
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [isLoaded, setIsLoaded] = useState(false);
-	const [uploadingClaimIds, setUploadingClaimIds] = useState<Set<string>>(
-		new Set()
+	const [original, setOriginal] = useState<InvoiceFormValues>();
+	const [revision, setRevision] = useState<number>();
+	const [hasConflict, setHasConflict] = useState(false);
+	const focusBeforeSave = useRef<Element | null>(null);
+	const receipts = useClaimReceipts(setClaims);
+
+	const unsavedChanges = useUnsavedChanges(
+		invoice !== null &&
+			original !== undefined &&
+			(receipts.uploads.size > 0 ||
+				hasInvoiceChanges(
+					{
+						clientId: selectedClientId,
+						invoiceNumber,
+						issueDate,
+						dueDate,
+						notes,
+						lineItems,
+						claims,
+					},
+					original,
+				)),
 	);
 
 	const lineItemHistory = useQuery(
@@ -79,37 +116,42 @@ function EditInvoicePage() {
 
 	// Load invoice data when available
 	useEffect(() => {
-		if (invoice && clients && !isLoaded) {
-			setSelectedClientId(invoice.clientId);
-			setInvoiceNumber(invoice.invoiceNumber);
-			setIssueDate(new Date(invoice.issueDate));
-			setDueDate(new Date(invoice.dueDate));
-			setNotes(invoice.notes || "");
-
-			if (invoice.lineItems && invoice.lineItems.length > 0) {
-				setLineItems(
-					invoice.lineItems.map((item, index) => ({
-						id: item._id || `item-${index}`,
-						description: item.description,
-						quantity: item.quantity,
-						rate: item.unitPrice,
-					}))
-				)
-			}
-
-			setClaims(
-				(invoice.claims ?? []).map((claim, index) => ({
+		if (invoice && clients && !original) {
+			const loaded: InvoiceFormValues = {
+				clientId: invoice.clientId,
+				invoiceNumber: invoice.invoiceNumber,
+				issueDate: new Date(invoice.issueDate),
+				dueDate: new Date(invoice.dueDate),
+				notes: invoice.notes || "",
+				lineItems:
+					invoice.lineItems && invoice.lineItems.length > 0
+						? invoice.lineItems.map((item, index) => ({
+								id: item._id || `item-${index}`,
+								description: item.description,
+								quantity: String(item.quantity),
+								rate: item.unitPrice,
+							}))
+						: lineItems,
+				claims: (invoice.claims ?? []).map((claim, index) => ({
 					id: claim._id || `claim-${index}`,
 					description: claim.description,
 					amount: claim.amount,
 					date: new Date(claim.date),
 					imageStorageId: claim.imageStorageId ?? undefined,
-				}))
-			)
+				})),
+			};
 
-			setIsLoaded(true);
+			setSelectedClientId(loaded.clientId);
+			setInvoiceNumber(loaded.invoiceNumber);
+			setIssueDate(loaded.issueDate);
+			setDueDate(loaded.dueDate);
+			setNotes(loaded.notes);
+			setLineItems(loaded.lineItems);
+			setClaims(loaded.claims);
+			setOriginal(loaded);
+			setRevision(invoice.revision);
 		}
-	}, [invoice, clients, isLoaded]);
+	}, [invoice, clients, original, lineItems]);
 
 	const addLineItem = () => {
 		setLineItems([
@@ -117,7 +159,7 @@ function EditInvoicePage() {
 			{
 				id: Date.now().toString(),
 				description: "",
-				quantity: 1,
+				quantity: "1",
 				rate: 0,
 			},
 		])
@@ -163,7 +205,7 @@ function EditInvoicePage() {
 	);
 
 	const calculateSubtotal = () => {
-		return lineItems.reduce((sum, item) => sum + item.quantity * item.rate, 0);
+		return getLineItemsSubtotal(lineItems);
 	}
 
 	const addClaim = () => {
@@ -179,6 +221,7 @@ function EditInvoicePage() {
 	}
 
 	const removeClaim = (claimId: string) => {
+		receipts.remove(claimId);
 		setClaims((current) => current.filter((claim) => claim.id !== claimId));
 	}
 
@@ -199,33 +242,8 @@ function EditInvoicePage() {
 		)
 	}
 
-	const handleClaimImageUpload = async (claimId: string, file: File) => {
-		setUploadingClaimIds((prev) => new Set(prev).add(claimId));
-		try {
-			const storageId = await uploadReceipt(file);
-			if (storageId) {
-				setClaims((current) =>
-					current.map((claim) =>
-						claim.id === claimId
-							? { ...claim, imageStorageId: storageId }
-							: claim,
-					),
-				);
-				toast({
-					title: "Receipt uploaded",
-					description: "The receipt image has been attached.",
-				});
-			}
-		} finally {
-			setUploadingClaimIds((prev) => {
-				const next = new Set(prev);
-				next.delete(claimId);
-				return next;
-			});
-		}
-	};
-
 	const removeClaimImage = (claimId: string) => {
+		receipts.remove(claimId);
 		setClaims((current) =>
 			current.map((claim) =>
 				claim.id === claimId ? { ...claim, imageStorageId: undefined } : claim
@@ -257,6 +275,7 @@ function EditInvoicePage() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (receipts.isUploading) return;
 
 		if (
 			!currentUser ||
@@ -265,15 +284,25 @@ function EditInvoicePage() {
 			!issueDate ||
 			!dueDate
 		) {
-			alert("Please fill in all required fields");
+			alert(
+				selectedClientId
+					? "Enter an invoice number, an issue date, and a due date."
+					: "Select a client first.",
+			);
 			return
 		}
 
 		if (lineItems.some((item) => !item.description || item.rate <= 0)) {
-			alert("Please complete all line items");
+			alert("Give every line item a description and a rate above zero.");
 			return
 		}
 
+		if (lineItems.some((item) => !isValidQuantity(item.quantity))) {
+			alert(`Give every line item a quantity of at least ${MIN_QUANTITY}.`);
+			return
+		}
+
+		focusBeforeSave.current = document.activeElement;
 		setIsSubmitting(true);
 
 		try {
@@ -288,7 +317,7 @@ function EditInvoicePage() {
 				taxRate: getTaxRate(),
 				lineItems: lineItems.map((item) => ({
 					description: item.description,
-					quantity: item.quantity,
+					quantity: parseQuantity(item.quantity),
 					unitPrice: item.rate,
 				})),
 				claims:
@@ -300,21 +329,33 @@ function EditInvoicePage() {
 								imageStorageId: claim.imageStorageId,
 							}))
 						: undefined,
+				expectedRevision: revision,
 			})
 
 			posthog.capture("invoice_updated", {
-				invoice_id: id,
-				invoice_number: invoiceNumber,
 				line_item_count: lineItems.length,
 				has_claims: claims.length > 0,
 				claim_count: claims.length,
 				has_notes: Boolean(notes),
 			});
 
-			navigate({ to: "/invoices/$id", params: { id } });
+			receipts.markSaved(claims.map((claim) => claim.imageStorageId));
+			unsavedChanges.allowLeaving();
+			// Saving again before the page changes would count as an outdated edit
+			await navigate({ to: "/invoices/$id", params: { id } }).catch((error) =>
+				console.error("Error opening the saved invoice:", error),
+			);
 		} catch (error) {
+			if (error instanceof ConvexError && error.data === "Invoice changed") {
+				setHasConflict(true);
+				return;
+			}
 			console.error("Error updating invoice:", error);
-			alert("Failed to update invoice. Please try again.");
+			alert(
+				(await receipts.restoreExpired())
+					? "A receipt had expired and is uploading again. Please try again when it finishes."
+					: "Couldn't save the invoice. Please try again.",
+			);
 		} finally {
 			setIsSubmitting(false);
 		}
@@ -357,37 +398,37 @@ function EditInvoicePage() {
 		],
 	);
 
-	if (!user || !currentUser || !invoice) {
+	if (invoice === null) {
+		return <RecordUnavailable record="invoice" backTo="/invoices" />;
+	}
+
+	if (!user || !currentUser || !invoice || !original) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
+			<div className="flex items-center justify-center min-h-[60vh]">
 				<Spinner className="h-8 w-8 text-muted-foreground" />
 			</div>
 		);
 	}
 
+	const preview = <InvoiceEditorPreview data={previewData} />;
+
 	return (
 		<InvoiceFormPage
 			title="Edit invoice"
-			backLink={
-				<Link to="/invoices/$id" params={{ id }}>
-					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4 mr-2" />
-						Back to Invoice
-					</Button>
-				</Link>
-			}
+			preview={preview}
 			actions={
 				<InvoiceFormActions
 					placement="header"
 					onCancel={() => navigate({ to: "/invoices/$id", params: { id } })}
-					submitLabel="Update invoice"
+					submitLabel="Save changes"
 					isSubmitting={isSubmitting}
+					isUploading={receipts.isUploading}
 				/>
 			}
 		>
 			<InvoiceEditorLayout
 				onSubmit={handleSubmit}
-				preview={<InvoiceEditorPreview data={previewData} />}
+				preview={preview}
 				controls={
 					<>
 						<InvoiceDetailsFields
@@ -412,11 +453,14 @@ function EditInvoicePage() {
 						/>
 						<InvoiceClaimsEditor
 							claims={claims}
-							uploadingClaimIds={uploadingClaimIds}
+							uploads={receipts.uploads}
+							disabled={isSubmitting}
 							onAdd={addClaim}
 							onRemove={removeClaim}
 							onUpdate={updateClaim}
-							onImageUpload={handleClaimImageUpload}
+							onImageUpload={receipts.upload}
+							onImageUploadCancel={receipts.cancel}
+							onImageUploadRetry={receipts.retry}
 							onImageRemove={removeClaimImage}
 						/>
 						<InvoiceNotesSection notes={notes} onNotesChange={setNotes} />
@@ -425,11 +469,19 @@ function EditInvoicePage() {
 							onCancel={() =>
 								navigate({ to: "/invoices/$id", params: { id } })
 							}
-							submitLabel="Update invoice"
+							submitLabel="Save changes"
 							isSubmitting={isSubmitting}
+							isUploading={receipts.isUploading}
 						/>
 					</>
 				}
+			/>
+			<UnsavedChangesDialog {...unsavedChanges} record="invoice" />
+			<InvoiceChangedDialog
+				open={hasConflict}
+				onClose={() => setHasConflict(false)}
+				onLoadLatest={onLoadLatest}
+				returnFocus={focusBeforeSave}
 			/>
 		</InvoiceFormPage>
 	);

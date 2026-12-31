@@ -1,4 +1,4 @@
-# InvoiceThing
+# Pare Invoice
 
 A modern, full-featured invoice management system for freelancers and small businesses. Built with TanStack Start, Convex, Clerk, and a polished UI powered by Tailwind CSS v4 and Shadcn/UI.
 
@@ -10,6 +10,7 @@ A modern, full-featured invoice management system for freelancers and small busi
 - 💼 **Client Management** – Create, edit, and track client records
 - 📄 **Invoice Builder** – Structured invoices with line items and expenses
 - 📊 **Dashboard** – At-a-glance KPIs for revenue and status tracking
+- 📅 **Google Calendar** – Turn a calendar event into a pre-filled invoice
 - 📥 **PDF Export** – Generate professional PDFs (with embedded receipts)
 - ⚙️ **Flexible Settings** – Configure tax, numbering, and due dates
 - 🌓 **Dark Mode** – System-aware theming with persistent preference
@@ -75,7 +76,8 @@ Create `.env` in the project root:
 ```env
 # Clerk Authentication
 VITE_CLERK_PUBLISHABLE_KEY=pk_test_...
-# Note: Clerk secret key is not needed for client-side usage
+# Server only, needed for Google Calendar
+CLERK_SECRET_KEY=sk_test_...
 
 # Convex Backend
 VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
@@ -87,17 +89,37 @@ VITE_CONVEX_URL=https://<your-deployment>.convex.cloud
 
 1. In Clerk, go to **JWT Templates**
 2. Create a template named `convex`
-3. Add the claim:
+3. Add these claims. Convex rejects tokens without `aud`:
 
    ```json
    {
+   	"aud": "convex",
    	"userId": "{{user.id}}"
    }
    ```
 
 4. Save the template and ensure it is active
+5. Copy the template's **Issuer** URL and set it on Convex:
 
-### 6. Run the app locally
+   ```bash
+   pnpm convex env set CLERK_JWT_ISSUER_DOMAIN https://<your-clerk-domain>
+   ```
+
+### 6. Set up Google Calendar (optional)
+
+The Calendar page reads events through the user's Google connection in Clerk.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), enable the **Google Calendar API**
+2. Configure the OAuth consent screen and add the scope `https://www.googleapis.com/auth/calendar.events.readonly`. While the app is in testing, add each tester's Google account
+3. Create an OAuth client of type **Web application**
+4. In Clerk, open **SSO connections → Google**, turn on **Use custom credentials**, and paste in the client ID and secret. Clerk's shared development credentials cannot request calendar access
+5. Copy Clerk's **Authorized Redirect URI** into the Google OAuth client
+6. In the same Clerk settings, add `https://www.googleapis.com/auth/calendar.events.readonly` under **Scopes**. Without it, signing out and back in drops the calendar. In production, wait until Google has approved the app, or everyone sees a warning at sign-in
+7. Set `CLERK_SECRET_KEY` in `.env` and in your hosting environment. Keep it server-side, without a `VITE_` prefix
+
+Google must verify the app before it can be used publicly with this scope. Until then, production only shows the Calendar to chosen people. To add someone, open them in Clerk under **Users** and set their public metadata to `{ "calendarAccess": true }`. Once Google approves the app, remove `src/lib/calendar-access.ts` and its uses.
+
+### 7. Run the app locally
 
 #### Terminal 1 – TanStack Start (Vite)
 
@@ -127,6 +149,8 @@ invoicething/
 │   │   │   ├── -columns.tsx        # Helper file (excluded from routes)
 │   │   │   ├── index.tsx           # /clients
 │   │   │   └── $id.tsx             # /clients/$id
+│   │   ├── calendar/               # Calendar routes
+│   │   │   └── index.tsx           # /calendar
 │   │   ├── invoices/               # Invoice routes
 │   │   │   ├── -columns.tsx        # Helper file (excluded from routes)
 │   │   │   ├── index.tsx           # /invoices
@@ -226,7 +250,8 @@ invoicething/
 pnpm dev              # Run TanStack Start (Vite) in development mode
 pnpm build            # Create a production build
 pnpm start            # Serve the production build
-pnpm lint             # Run ESLint + TypeScript checks
+pnpm lint             # Run ESLint
+pnpm test             # Run the Convex backend tests
 pnpm convex dev       # Start Convex in dev mode
 pnpm convex deploy    # Deploy Convex backend
 ```
@@ -259,7 +284,8 @@ Routes are organized using TanStack Router's file-based routing system:
 
 - Double-check Clerk keys in `.env` (use `VITE_CLERK_PUBLISHABLE_KEY`)
 - Ensure the JWT template is named `convex`
-- Confirm the `userId` claim is present
+- Confirm the `aud` claim is `convex`
+- Confirm `CLERK_JWT_ISSUER_DOMAIN` is set on the Convex deployment. If the app says it couldn't confirm your login, Convex is not accepting the Clerk token
 
 ### Convex Connection Issues
 

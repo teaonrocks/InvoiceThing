@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { Table as TableInstance, TableMeta } from "@tanstack/react-table";
+import type { Row, Table as TableInstance, TableMeta } from "@tanstack/react-table";
 import {
 	ColumnDef,
 	ColumnFiltersState,
@@ -40,15 +40,17 @@ interface DataTableProps<TData, TValue> {
 	renderToolbar?: (table: TableInstance<TData>) => React.ReactNode;
 	renderFooter?: (table: TableInstance<TData>) => React.ReactNode;
 	meta?: TableMeta<TData>;
-	onRowClick?: (row: TData) => void;
+	onRowClick?: (rowData: TData, row: Row<TData>) => void;
 	pageSize?: number;
+	/** Classes for a column's heading and cells, by column id. */
+	columnClassNames?: Record<string, string>;
 }
 
-export function DataTable<TData, TValue>({
+export function DataTable<TData extends { _id: string }, TValue>({
 	columns,
 	data,
 	filterKey,
-	filterPlaceholder = "Filter...",
+	filterPlaceholder = "Filter",
 	enableRowSelection = false,
 	onSelectionChange,
 	renderToolbar,
@@ -56,6 +58,7 @@ export function DataTable<TData, TValue>({
 	meta,
 	onRowClick,
 	pageSize = 10,
+	columnClassNames,
 }: DataTableProps<TData, TValue>) {
 	const [sorting, setSorting] = React.useState<SortingState>([]);
 	const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
@@ -69,9 +72,13 @@ export function DataTable<TData, TValue>({
 		pageSize,
 	});
 
+	const goToFirstPage = () =>
+		setPagination((current) => ({ ...current, pageIndex: 0 }));
+
 	const table = useReactTable({
 		data,
 		columns,
+		getRowId: (row) => row._id,
 		state: {
 			sorting,
 			columnFilters,
@@ -79,8 +86,16 @@ export function DataTable<TData, TValue>({
 			rowSelection,
 			pagination,
 		},
-		onSortingChange: setSorting,
-		onColumnFiltersChange: setColumnFilters,
+		onSortingChange: (updater) => {
+			setSorting(updater);
+			goToFirstPage();
+		},
+		onColumnFiltersChange: (updater) => {
+			setColumnFilters(updater);
+			goToFirstPage();
+		},
+		// Otherwise any change to a record would send the user back to page one
+		autoResetPageIndex: false,
 		onColumnVisibilityChange: setColumnVisibility,
 		onRowSelectionChange: setRowSelection,
 		onPaginationChange: setPagination,
@@ -92,15 +107,25 @@ export function DataTable<TData, TValue>({
 		meta,
 	});
 
+	const lastPageIndex = Math.max(0, table.getPageCount() - 1);
+	React.useLayoutEffect(() => {
+		setPagination((current) =>
+			current.pageIndex > lastPageIndex
+				? { ...current, pageIndex: lastPageIndex }
+				: current,
+		);
+	}, [lastPageIndex]);
+
+	const selectedRows = table.getFilteredSelectedRowModel().rows;
+
 	React.useEffect(() => {
 		if (!onSelectionChange) return;
-		onSelectionChange(
-			table.getSelectedRowModel().rows.map((row) => row.original)
-		);
-	}, [onSelectionChange, table, rowSelection]);
+		onSelectionChange(selectedRows.map((row) => row.original));
+		return () => onSelectionChange([]);
+	}, [onSelectionChange, selectedRows]);
 
 	const handleRowClick = React.useCallback(
-		(rowData: TData, event: React.MouseEvent<HTMLTableRowElement>) => {
+		(row: Row<TData>, event: React.MouseEvent<HTMLTableRowElement>) => {
 			if (!onRowClick) return;
 			if (document.querySelector('[role="alertdialog"][data-state="open"]')) {
 				return;
@@ -110,16 +135,17 @@ export function DataTable<TData, TValue>({
 				"button, a, input, textarea, select, [role='menuitem'], [role='checkbox'], [data-no-row-click]"
 			);
 			if (interactive) return;
-			onRowClick(rowData);
+			onRowClick(row.original, row);
 		},
 		[onRowClick]
 	);
 
 	return (
 		<div className="space-y-4">
-			<div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-				<div className="flex flex-1 flex-wrap items-center gap-2">
-					{filterKey ? (
+			<div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:justify-between">
+				{filterKey ? (
+					// Takes nearly all the spare room until the toolbar needs its own line
+					<div className="min-w-0 grow-[999] basis-40">
 						<Input
 							placeholder={filterPlaceholder}
 							value={
@@ -128,17 +154,16 @@ export function DataTable<TData, TValue>({
 							onChange={(event) =>
 								table.getColumn(filterKey)?.setFilterValue(event.target.value)
 							}
-							className="w-full max-w-full sm:max-w-sm"
+							aria-label={filterPlaceholder}
+							className="md:max-w-sm"
 						/>
-					) : null}
-				</div>
-				<div className="flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-					{renderToolbar ? (
-						<div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:justify-end">
-							{renderToolbar(table)}
-						</div>
-					) : null}
-				</div>
+					</div>
+				) : null}
+				{renderToolbar ? (
+					<div className="flex grow flex-wrap items-center justify-end gap-2 empty:hidden">
+						{renderToolbar(table)}
+					</div>
+				) : null}
 			</div>
 			<div className={tableShellClassName}>
 				<Table>
@@ -147,7 +172,10 @@ export function DataTable<TData, TValue>({
 							<TableRow key={headerGroup.id} className="hover:bg-transparent">
 								{headerGroup.headers.map((header) => {
 									return (
-										<TableHead key={header.id}>
+										<TableHead
+											key={header.id}
+											className={columnClassNames?.[header.column.id]}
+										>
 											{header.isPlaceholder
 												? null
 												: flexRender(
@@ -166,14 +194,17 @@ export function DataTable<TData, TValue>({
 								<TableRow
 									key={row.id}
 									data-state={row.getIsSelected() && "selected"}
-									onClick={(event) => handleRowClick(row.original, event)}
+									onClick={(event) => handleRowClick(row, event)}
 									className={cn(
-										onRowClick && "cursor-pointer transition hover:bg-muted/50",
-										row.getIsSelected() && "bg-muted/40"
+										onRowClick && "cursor-pointer",
+										row.getIsSelected() && "bg-card"
 									)}
 								>
 									{row.getVisibleCells().map((cell) => (
-										<TableCell key={cell.id}>
+										<TableCell
+											key={cell.id}
+											className={columnClassNames?.[cell.column.id]}
+										>
 											{flexRender(
 												cell.column.columnDef.cell,
 												cell.getContext()
@@ -195,42 +226,34 @@ export function DataTable<TData, TValue>({
 					</TableBody>
 				</Table>
 			</div>
-			<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-				{enableRowSelection ? (
-					<div className="text-sm text-muted-foreground">
-						{table.getFilteredSelectedRowModel().rows.length} of{" "}
-						{table.getFilteredRowModel().rows.length} row(s) selected.
-					</div>
-				) : (
-					<div className="text-sm text-muted-foreground">
-						{table.getFilteredRowModel().rows.length} total row(s).
-					</div>
-				)}
-				<div className="flex items-center gap-2">
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => table.previousPage()}
-						disabled={!table.getCanPreviousPage()}
-					>
-						<ChevronLeft className="mr-1 h-4 w-4" />
-						Previous
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						onClick={() => table.nextPage()}
-						disabled={!table.getCanNextPage()}
-					>
-						Next
-						<ChevronRight className="ml-1 h-4 w-4" />
-					</Button>
-					<span className="text-sm text-muted-foreground">
+			{table.getPageCount() > 1 ? (
+				<div className="flex items-center justify-end gap-3">
+					<span className="font-number text-sm text-muted-foreground">
 						Page {table.getState().pagination.pageIndex + 1} of{" "}
 						{table.getPageCount()}
 					</span>
+					<div className="flex gap-1">
+						<Button
+							variant="outline"
+							size="icon"
+							onClick={() => table.previousPage()}
+							disabled={!table.getCanPreviousPage()}
+							aria-label="Previous page"
+						>
+							<ChevronLeft />
+						</Button>
+						<Button
+							variant="outline"
+							size="icon"
+							onClick={() => table.nextPage()}
+							disabled={!table.getCanNextPage()}
+							aria-label="Next page"
+						>
+							<ChevronRight />
+						</Button>
+					</div>
 				</div>
-			</div>
+			) : null}
 			{renderFooter ? renderFooter(table) : null}
 		</div>
 	);

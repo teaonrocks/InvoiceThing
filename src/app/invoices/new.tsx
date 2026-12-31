@@ -1,10 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useUser } from "@clerk/clerk-react";
 import { useMutation, useQuery } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
-import { useStoreUser } from "@/hooks/use-store-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,19 +25,32 @@ import {
 import {
 	Dialog,
 	DialogContent,
-	DialogDescription,
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { ArrowLeft } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { useAppData } from "@/context/app-data-provider";
-import { useReceiptUpload } from "@/hooks/use-receipt-upload";
+import { UnsavedChangesDialog } from "@/components/unsaved-changes-dialog";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { resolveDueDate } from "@/lib/due-date";
+import { hasInvoiceChanges, type InvoiceFormValues } from "@/lib/invoice-changes";
+import {
+	getLineItemsSubtotal,
+	isValidQuantity,
+	MIN_QUANTITY,
+	parseQuantity,
+} from "@/lib/invoice-quantity";
+import { useClaimReceipts } from "@/hooks/use-claim-receipts";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 
 export const Route = createFileRoute("/invoices/new")({
+	validateSearch: (search: Record<string, unknown>): { client?: string } => ({
+		client: typeof search.client === "string" ? search.client : undefined,
+	}),
 	component: NewInvoicePage,
 });
 
@@ -46,11 +58,21 @@ export const Route = createFileRoute("/invoices/new")({
 function NewInvoicePage() {
 	const navigate = useNavigate();
 	const { user } = useUser();
+	const savedCalendarInvoice = useLocation({
+		select: (location) => location.state.calendarInvoice,
+	});
+	const calendarInvoice =
+		savedCalendarInvoice?.clerkUserId === user?.id
+			? savedCalendarInvoice
+			: undefined;
 	const { toast } = useToast();
 	const posthog = usePostHog();
-	useStoreUser();
 
 	const { currentUser, clients } = useAppData();
+	const { client: requestedClientId } = Route.useSearch();
+	const linkedClientId = clients?.find(
+		(client) => client._id === requestedClientId,
+	)?._id;
 	const settings = useQuery(
 		api.settings.get,
 		currentUser ? { userId: currentUser._id } : "skip"
@@ -61,22 +83,41 @@ function NewInvoicePage() {
 	);
 	const createInvoice = useMutation(api.invoices.create);
 	const createClient = useMutation(api.clients.create);
-	const { uploadReceipt } = useReceiptUpload();
 	const branding = useInvoiceSettingsBranding(currentUser?._id);
 
-	const [selectedClientId, setSelectedClientId] = useState("");
-	const [invoiceNumber, setInvoiceNumber] = useState("");
+	const [selectedClientId, setSelectedClientId] = useState<string>(
+		calendarInvoice?.clientId ?? "",
+	);
+	// Undefined until it is suggested or typed, so a cleared number stays blank
+	const [enteredInvoiceNumber, setInvoiceNumber] = useState<string>();
+	const invoiceNumber = enteredInvoiceNumber ?? "";
 	const [issueDate, setIssueDate] = useState<Date>(new Date());
-	const [dueDate, setDueDate] = useState<Date | undefined>();
+	const [chosenDueDate, setChosenDueDate] = useState<Date | undefined>();
+	const dueDate = useMemo(
+		() => resolveDueDate(issueDate, settings?.dueDateDays, chosenDueDate),
+		[issueDate, settings?.dueDateDays, chosenDueDate],
+	);
 	const [notes, setNotes] = useState("");
 	const [lineItems, setLineItems] = useState<InvoiceFormLineItem[]>([
-		{ id: "1", description: "", quantity: 1, rate: 0 },
+		{
+			id: "1",
+			description: calendarInvoice?.description ?? "",
+			quantity: String(calendarInvoice?.quantity ?? 1),
+			rate: 0,
+		},
 	]);
 	const [claims, setClaims] = useState<InvoiceFormClaim[]>([]);
+	// What the form filled in by itself, which does not count as a change
+	const [original, setOriginal] = useState<Omit<InvoiceFormValues, "dueDate">>({
+		clientId: selectedClientId,
+		invoiceNumber,
+		issueDate,
+		notes,
+		lineItems,
+		claims,
+	});
 	const [isSubmitting, setIsSubmitting] = useState(false);
-	const [uploadingClaimIds, setUploadingClaimIds] = useState<Set<string>>(
-		new Set()
-	);
+	const receipts = useClaimReceipts(setClaims);
 
 	// New client modal state
 	const [showNewClientModal, setShowNewClientModal] = useState(false);
@@ -89,6 +130,35 @@ function NewInvoicePage() {
 	const [newClientContactPerson, setNewClientContactPerson] = useState("");
 	const [isCreatingClient, setIsCreatingClient] = useState(false);
 
+	const unsavedChanges = useUnsavedChanges(
+		hasInvoiceChanges(
+			{
+				clientId: selectedClientId,
+				invoiceNumber,
+				issueDate,
+				dueDate,
+				notes,
+				lineItems,
+				claims,
+			},
+			{
+				...original,
+				dueDate: resolveDueDate(issueDate, settings?.dueDateDays),
+			},
+		) ||
+			receipts.uploads.size > 0 ||
+			(showNewClientModal &&
+				[
+					newClientName,
+					newClientEmail,
+					newClientStreetName,
+					newClientBuildingName,
+					newClientUnitNumber,
+					newClientPostalCode,
+					newClientContactPerson,
+				].some(Boolean)),
+	);
+
 	const lineItemHistory = useQuery(
 		api.invoices.getLineItemHistoryByClient,
 		currentUser && selectedClientId
@@ -96,35 +166,28 @@ function NewInvoicePage() {
 			: "skip",
 	);
 
-	// Auto-populate invoice number and due date from settings
 	useEffect(() => {
-		if (nextInvoiceNumber && !invoiceNumber) {
+		if (linkedClientId) {
+			setSelectedClientId(linkedClientId);
+			setOriginal((current) => ({ ...current, clientId: linkedClientId }));
+		}
+	}, [linkedClientId]);
+
+	// Auto-populate invoice number from settings
+	useEffect(() => {
+		if (nextInvoiceNumber && enteredInvoiceNumber === undefined) {
 			setInvoiceNumber(nextInvoiceNumber);
+			setOriginal((current) => ({
+				...current,
+				invoiceNumber: nextInvoiceNumber,
+			}));
 		}
-	}, [nextInvoiceNumber, invoiceNumber]);
-
-	useEffect(() => {
-		if (settings && issueDate && !dueDate) {
-			const due = new Date(issueDate);
-			due.setDate(due.getDate() + settings.dueDateDays);
-			setDueDate(due);
-		}
-	}, [settings, issueDate, dueDate]);
-
-	// Update due date when issue date changes
-	useEffect(() => {
-		if (settings && issueDate) {
-			const due = new Date(issueDate);
-			due.setDate(due.getDate() + settings.dueDateDays);
-			setDueDate(due);
-		}
-	}, [issueDate, settings]);
+	}, [nextInvoiceNumber, enteredInvoiceNumber]);
 
 	const handleCreateClient = async () => {
 		if (!currentUser || !newClientName) {
 			toast({
-				title: "Error",
-				description: "Please fill in client name",
+				title: "Enter a name",
 				variant: "destructive",
 			});
 			return;
@@ -141,11 +204,6 @@ function NewInvoicePage() {
 				unitNumber: newClientUnitNumber.trim() || undefined,
 				postalCode: newClientPostalCode.trim() || undefined,
 				contactPerson: newClientContactPerson.trim() || undefined,
-			});
-
-			toast({
-				title: "Success",
-				description: "Client created successfully",
 			});
 
 			posthog.capture("client_created", {
@@ -165,8 +223,8 @@ function NewInvoicePage() {
 		} catch (error) {
 			console.error("Error creating client:", error);
 			toast({
-				title: "Error",
-				description: "Failed to create client. Please try again.",
+				title: "Couldn't add the client",
+				description: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -180,7 +238,7 @@ function NewInvoicePage() {
 			{
 				id: Date.now().toString(),
 				description: "",
-				quantity: 1,
+				quantity: "1",
 				rate: 0,
 			},
 		]);
@@ -226,8 +284,8 @@ function NewInvoicePage() {
 	);
 
 	const addClaim = () => {
-		setClaims([
-			...claims,
+		setClaims((current) => [
+			...current,
 			{
 				id: Date.now().toString(),
 				description: "",
@@ -238,7 +296,8 @@ function NewInvoicePage() {
 	};
 
 	const removeClaim = (id: string) => {
-		setClaims(claims.filter((claim) => claim.id !== id));
+		receipts.remove(id);
+		setClaims((current) => current.filter((claim) => claim.id !== id));
 	};
 
 	const updateClaim = (
@@ -246,49 +305,24 @@ function NewInvoicePage() {
 		field: keyof InvoiceFormClaim,
 		value: string | number | Date,
 	) => {
-		setClaims(
-			claims.map((claim) =>
+		setClaims((current) =>
+			current.map((claim) =>
 				claim.id === id ? { ...claim, [field]: value } : claim
 			)
 		);
 	};
 
-	const handleClaimImageUpload = async (claimId: string, file: File) => {
-		setUploadingClaimIds((prev) => new Set(prev).add(claimId));
-		try {
-			const storageId = await uploadReceipt(file);
-			if (storageId) {
-				setClaims((current) =>
-					current.map((claim) =>
-						claim.id === claimId
-							? { ...claim, imageStorageId: storageId }
-							: claim,
-					),
-				);
-				toast({
-					title: "Receipt uploaded",
-					description: "Image attached to this expense.",
-				});
-			}
-		} finally {
-			setUploadingClaimIds((prev) => {
-				const next = new Set(prev);
-				next.delete(claimId);
-				return next;
-			});
-		}
-	};
-
 	const removeClaimImage = (claimId: string) => {
-		setClaims(
-			claims.map((claim) =>
+		receipts.remove(claimId);
+		setClaims((current) =>
+			current.map((claim) =>
 				claim.id === claimId ? { ...claim, imageStorageId: undefined } : claim
 			)
 		);
 	};
 
 	const calculateSubtotal = () => {
-		return lineItems.reduce((sum, item) => sum + item.quantity * item.rate, 0);
+		return getLineItemsSubtotal(lineItems);
 	};
 
 	const calculateClaimsTotal = () => {
@@ -302,6 +336,7 @@ function NewInvoicePage() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
+		if (receipts.isUploading) return;
 
 		if (
 			!currentUser ||
@@ -310,12 +345,21 @@ function NewInvoicePage() {
 			!issueDate ||
 			!dueDate
 		) {
-			alert("Please fill in all required fields");
+			alert(
+				selectedClientId
+					? "Enter an invoice number, an issue date, and a due date."
+					: "Select a client first.",
+			);
 			return;
 		}
 
 		if (lineItems.some((item) => !item.description || item.rate <= 0)) {
-			alert("Please complete all line items");
+			alert("Give every line item a description and a rate above zero.");
+			return;
+		}
+
+		if (lineItems.some((item) => !isValidQuantity(item.quantity))) {
+			alert(`Give every line item a quantity of at least ${MIN_QUANTITY}.`);
 			return;
 		}
 
@@ -333,7 +377,7 @@ function NewInvoicePage() {
 				taxRate: settings?.taxRate ?? 0,
 				lineItems: lineItems.map((item) => ({
 					description: item.description,
-					quantity: item.quantity,
+					quantity: parseQuantity(item.quantity),
 					unitPrice: item.rate,
 				})),
 				claims:
@@ -348,22 +392,32 @@ function NewInvoicePage() {
 			});
 
 			posthog.capture("invoice_created", {
-				invoice_number: invoiceNumber,
 				line_item_count: lineItems.length,
 				has_claims: claims.length > 0,
 				claim_count: claims.length,
 				has_notes: Boolean(notes),
-				tax_rate: settings?.taxRate ?? 0,
+				source: calendarInvoice ? "calendar" : "manual",
 			});
 
+			receipts.markSaved(claims.map((claim) => claim.imageStorageId));
+			unsavedChanges.allowLeaving();
 			navigate({ to: "/invoices/$id", params: { id: invoiceId } });
 		} catch (error) {
 			console.error("Error creating invoice:", error);
-			alert("Failed to create invoice. Please try again.");
+			alert(
+				(await receipts.restoreExpired())
+					? "A receipt had expired and is uploading again. Please try again when it finishes."
+					: "Couldn't create the invoice. Please try again.",
+			);
 		} finally {
 			setIsSubmitting(false);
 		}
 	};
+
+	const handleCancel = () =>
+		linkedClientId
+			? navigate({ to: "/clients/$id", params: { id: linkedClientId } })
+			: navigate({ to: "/invoices" });
 
 	const taxRate = settings?.taxRate ?? 0;
 
@@ -406,37 +460,42 @@ function NewInvoicePage() {
 
 	if (!user || !currentUser) {
 		return (
-			<div className="flex items-center justify-center min-h-screen">
-				<p>Loading...</p>
+			<div className="flex items-center justify-center min-h-[60vh]">
+				<Spinner className="h-8 w-8 text-muted-foreground" />
 			</div>
 		);
 	}
 
+	const preview = <InvoiceEditorPreview data={previewData} />;
+
 	return (
 		<InvoiceFormPage
-			title="Create new invoice"
-			backLink={
-				<Link to="/invoices">
-					<Button variant="ghost" size="sm">
-						<ArrowLeft className="h-4 w-4 mr-2" />
-						Back to Invoices
-					</Button>
-				</Link>
-			}
+			title="New invoice"
+			preview={preview}
 			actions={
 				<InvoiceFormActions
 					placement="header"
-					onCancel={() => navigate({ to: "/invoices" })}
+					onCancel={handleCancel}
 					submitLabel="Create invoice"
 					isSubmitting={isSubmitting}
+					isUploading={receipts.isUploading}
 				/>
 			}
 		>
 			<InvoiceEditorLayout
 				onSubmit={handleSubmit}
-				preview={<InvoiceEditorPreview data={previewData} />}
+				preview={preview}
 				controls={
-					<>
+					<div
+						className={cn("space-y-8", calendarInvoice && "ph-no-capture")}
+					>
+						{calendarInvoice ? (
+							<p className="px-1 text-sm text-muted-foreground">
+								{calendarInvoice.unit
+									? `Filled in from your calendar, with the quantity in ${calendarInvoice.unit}. Check the details and add your rate.`
+									: "Filled in from your calendar. The event has no duration, so set the quantity and add your rate."}
+							</p>
+						) : null}
 						<InvoiceDetailsFields
 							clients={clients}
 							selectedClientId={selectedClientId}
@@ -451,7 +510,13 @@ function NewInvoicePage() {
 							issueDate={issueDate}
 							onIssueDateChange={setIssueDate}
 							dueDate={dueDate}
-							onDueDateChange={setDueDate}
+							// The calendar sends nothing when the date already shown is chosen
+							onDueDateChange={(date) => setChosenDueDate(date ?? dueDate)}
+							onDueDateReset={
+								chosenDueDate && settings
+									? () => setChosenDueDate(undefined)
+									: undefined
+							}
 						/>
 						<InvoiceLineItemsEditor
 							lineItems={lineItems}
@@ -464,23 +529,29 @@ function NewInvoicePage() {
 						/>
 						<InvoiceClaimsEditor
 							claims={claims}
-							uploadingClaimIds={uploadingClaimIds}
+							uploads={receipts.uploads}
+							disabled={isSubmitting}
 							onAdd={addClaim}
 							onRemove={removeClaim}
 							onUpdate={updateClaim}
-							onImageUpload={handleClaimImageUpload}
+							onImageUpload={receipts.upload}
+							onImageUploadCancel={receipts.cancel}
+							onImageUploadRetry={receipts.retry}
 							onImageRemove={removeClaimImage}
 						/>
 						<InvoiceNotesSection notes={notes} onNotesChange={setNotes} />
 						<InvoiceFormActions
 							placement="mobile"
-							onCancel={() => navigate({ to: "/invoices" })}
+							onCancel={handleCancel}
 							submitLabel="Create invoice"
 							isSubmitting={isSubmitting}
+							isUploading={receipts.isUploading}
 						/>
-					</>
+					</div>
 				}
 			/>
+
+			<UnsavedChangesDialog {...unsavedChanges} record="invoice" />
 
 			{/* New Client Modal */}
 			<Dialog
@@ -499,18 +570,13 @@ function NewInvoicePage() {
 					}
 				}}
 			>
-				<DialogContent>
+				<DialogContent aria-describedby={undefined}>
 					<DialogHeader>
-						<DialogTitle>Create New Client</DialogTitle>
-						<DialogDescription>
-							{newClientName
-								? `Add "${newClientName}" to your client list.`
-								: "Add a new client to your list. You can fill in more details later."}
-						</DialogDescription>
+						<DialogTitle>Add client</DialogTitle>
 					</DialogHeader>
 					<div className="space-y-4 py-4">
 						<div className="space-y-2">
-							<Label htmlFor="newClientName">Client Name *</Label>
+							<Label htmlFor="newClientName">Name *</Label>
 							<Input
 								id="newClientName"
 								placeholder="Acme Corporation"
@@ -540,7 +606,7 @@ function NewInvoicePage() {
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="newClientBuildingName">Building</Label>
+								<Label htmlFor="newClientBuildingName">Building name</Label>
 								<Input
 									id="newClientBuildingName"
 									placeholder="Sunrise Plaza"
@@ -550,7 +616,7 @@ function NewInvoicePage() {
 								/>
 							</div>
 							<div className="space-y-2">
-								<Label htmlFor="newClientUnitNumber">Unit</Label>
+								<Label htmlFor="newClientUnitNumber">Unit number</Label>
 								<Input
 									id="newClientUnitNumber"
 									placeholder="#04-01"
@@ -571,7 +637,7 @@ function NewInvoicePage() {
 						</div>
 						<div className="space-y-2">
 							<Label htmlFor="newClientContactPerson">
-								Contact Person (Optional)
+								Contact person
 							</Label>
 							<Input
 								id="newClientContactPerson"
@@ -593,9 +659,9 @@ function NewInvoicePage() {
 						<Button
 							type="button"
 							onClick={handleCreateClient}
-							disabled={isCreatingClient || !newClientName || !newClientEmail}
+							disabled={isCreatingClient || !newClientName}
 						>
-							{isCreatingClient ? "Creating..." : "Create Client"}
+							{isCreatingClient ? "Adding…" : "Add client"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

@@ -131,7 +131,12 @@ export function LineItemSelector({
 
 	return (
 		<Popover open={popoverOpen} onOpenChange={handleOpenChange} modal={false}>
-			<Command shouldFilter={false} loop className="overflow-visible bg-transparent">
+			<Command
+				label="Description"
+				shouldFilter={false}
+				loop
+				className="overflow-visible bg-transparent"
+			>
 				<PopoverAnchor asChild>
 					<div
 						ref={containerRef}
@@ -191,7 +196,7 @@ export function LineItemSelector({
 					</div>
 				</PopoverAnchor>
 				<PopoverContent
-					className="p-0"
+					className="ph-no-capture p-0"
 					align="start"
 					style={popoverWidth ? { width: popoverWidth } : undefined}
 					onOpenAutoFocus={(e) => e.preventDefault()}

@@ -2,117 +2,88 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Room for two columns: a desktop, or a phone on its side. */
+@custom-variant wide {
+	@media (min-width: 64rem), (max-height: 31.25rem) and (orientation: landscape) {
+		@slot;
+	}
+}
+/* The smallest phones, held upright. */
+@custom-variant tiny {
+	@media (max-height: 40rem) and (orientation: portrait) {
+		@slot;
+	}
+}
+/* A phone on its side. */
+@custom-variant short {
+	@media (max-height: 31.25rem) and (orientation: landscape) {
+		@slot;
+	}
+}
 
 @source "../components/**/*.{js,ts,jsx,tsx,mdx}";
 @source "./**/*.{js,ts,jsx,tsx,mdx}";
 
 :root {
-	--background: hsl(240 6% 97%);
-	--foreground: hsl(240 10% 10%);
-	--card: hsl(0 0% 100%);
-	--card-foreground: hsl(240 10% 10%);
+	--background: hsl(0 0% 100%);
+	--foreground: hsl(0 0% 4%);
+	--card: hsl(0 0% 96%);
+	--card-foreground: hsl(0 0% 4%);
 	--popover: hsl(0 0% 100%);
-	--popover-foreground: hsl(240 10% 10%);
-	--primary: hsl(240 10% 10%);
-	--primary-foreground: hsl(0 0% 98%);
-	--secondary: hsl(240 5% 94%);
-	--secondary-foreground: hsl(240 10% 10%);
-	--muted: hsl(240 5% 94%);
-	--muted-foreground: hsl(240 4% 46%);
-	--accent: hsl(240 5% 93%);
-	--accent-foreground: hsl(240 10% 10%);
-	--destructive: hsl(0 72% 51%);
-	--destructive-foreground: hsl(0 0% 98%);
-	--border: hsl(240 6% 88%);
-	--input: hsl(240 6% 88%);
-	--ring: hsl(240 6% 50%);
-	--brand: hsl(354 78% 56%);
-	--brand-foreground: hsl(0 0% 98%);
-	--surface-raised: hsl(0 0% 100%);
-	--border-strong: hsl(240 10% 10%);
-	--chart-1: hsl(220 65% 52%);
-	--chart-2: hsl(152 48% 40%);
-	--chart-3: hsl(30 70% 50%);
-	--chart-4: hsl(280 55% 55%);
-	--chart-5: hsl(350 65% 52%);
-	--radius: 0.25rem;
-	--sidebar-background: hsl(0 0% 100%);
-	--sidebar-foreground: hsl(240 10% 10%);
-	--sidebar-primary: hsl(240 10% 10%);
-	--sidebar-primary-foreground: hsl(0 0% 98%);
-	--sidebar-accent: hsl(240 5% 95%);
-	--sidebar-accent-foreground: hsl(240 10% 10%);
-	--sidebar-border: hsl(240 6% 90%);
-	--sidebar-ring: hsl(240 6% 50%);
-	--status-paid: hsl(152 48% 40%);
-	--status-sent: hsl(215 65% 48%);
-	--status-draft: hsl(240 4% 62%);
-	--status-overdue: hsl(0 65% 48%);
-	--status-paid-bg: hsl(152 45% 93%);
-	--status-paid-fg: hsl(152 50% 28%);
-	--status-sent-bg: hsl(215 55% 93%);
-	--status-sent-fg: hsl(215 60% 35%);
-	--status-draft-bg: hsl(240 5% 93%);
-	--status-draft-fg: hsl(240 4% 42%);
-	--status-overdue-bg: hsl(0 55% 94%);
-	--status-overdue-fg: hsl(0 60% 38%);
-	--chart-unpaid: hsl(240 5% 86%);
-	--chart-grid: hsl(240 6% 91%);
-	--chart-tick: hsl(240 4% 50%);
+	--popover-foreground: hsl(0 0% 4%);
+	--primary: hsl(0 0% 4%);
+	--primary-foreground: hsl(0 0% 100%);
+	--secondary: hsl(0 0% 93%);
+	--secondary-foreground: hsl(0 0% 4%);
+	--muted: hsl(0 0% 93%);
+	--muted-foreground: hsl(0 0% 42%);
+	--accent: hsl(0 0% 93%);
+	--accent-foreground: hsl(0 0% 4%);
+	--destructive: hsl(354 100% 42%);
+	--destructive-foreground: hsl(0 0% 100%);
+	--border: hsl(0 0% 88%);
+	--input: hsl(0 0% 82%);
+	--ring: hsl(0 0% 45%);
+	--status-paid: #34c759;
+	--status-sent: #007aff;
+	--status-draft: #8e8e93;
+	--status-overdue: #ff3b30;
+	--status-ink: #000;
+	--status-tint: 18%;
+	--chart-unpaid: hsl(0 0% 81%);
+	--chart-grid: hsl(0 0% 88%);
+	--chart-tick: hsl(0 0% 42%);
 }
 
 .dark {
-	--background: hsl(240 6% 10%);
-	--foreground: hsl(0 0% 93%);
-	--card: hsl(240 5% 13%);
-	--card-foreground: hsl(0 0% 93%);
-	--popover: hsl(240 5% 13%);
-	--popover-foreground: hsl(0 0% 93%);
-	--primary: hsl(0 0% 93%);
-	--primary-foreground: hsl(240 6% 10%);
-	--secondary: hsl(240 4% 16%);
-	--secondary-foreground: hsl(0 0% 93%);
-	--muted: hsl(240 4% 16%);
-	--muted-foreground: hsl(240 5% 58%);
-	--accent: hsl(240 4% 18%);
-	--accent-foreground: hsl(0 0% 93%);
-	--destructive: hsl(0 55% 45%);
-	--destructive-foreground: hsl(0 0% 98%);
-	--border: hsl(240 5% 20%);
-	--input: hsl(240 5% 18%);
-	--ring: hsl(240 5% 50%);
-	--brand: hsl(354 70% 58%);
-	--brand-foreground: hsl(0 0% 98%);
-	--surface-raised: hsl(240 5% 13%);
-	--border-strong: hsl(240 5% 22%);
-	--chart-1: hsl(220 55% 58%);
-	--chart-2: hsl(152 42% 48%);
-	--chart-3: hsl(30 60% 55%);
-	--chart-4: hsl(280 45% 58%);
-	--chart-5: hsl(350 50% 55%);
-	--sidebar-background: hsl(240 6% 8%);
-	--sidebar-foreground: hsl(0 0% 90%);
-	--sidebar-primary: hsl(0 0% 93%);
-	--sidebar-primary-foreground: hsl(240 6% 10%);
-	--sidebar-accent: hsl(240 4% 15%);
-	--sidebar-accent-foreground: hsl(0 0% 93%);
-	--sidebar-border: hsl(240 5% 18%);
-	--sidebar-ring: hsl(240 5% 50%);
-	--status-paid: hsl(152 42% 48%);
-	--status-sent: hsl(215 50% 60%);
-	--status-draft: hsl(240 4% 42%);
-	--status-overdue: hsl(0 50% 58%);
-	--status-paid-bg: hsl(152 28% 16%);
-	--status-paid-fg: hsl(152 38% 60%);
-	--status-sent-bg: hsl(215 28% 16%);
-	--status-sent-fg: hsl(215 42% 66%);
-	--status-draft-bg: hsl(240 4% 18%);
-	--status-draft-fg: hsl(240 5% 58%);
-	--status-overdue-bg: hsl(0 28% 16%);
-	--status-overdue-fg: hsl(0 42% 62%);
-	--chart-unpaid: hsl(240 4% 26%);
-	--chart-grid: hsl(240 5% 18%);
-	--chart-tick: hsl(240 5% 50%);
+	--background: hsl(0 0% 0%);
+	--foreground: hsl(0 0% 98%);
+	--card: hsl(0 0% 11%);
+	--card-foreground: hsl(0 0% 98%);
+	--popover: hsl(0 0% 13%);
+	--popover-foreground: hsl(0 0% 98%);
+	--primary: hsl(0 0% 98%);
+	--primary-foreground: hsl(0 0% 0%);
+	--secondary: hsl(0 0% 18%);
+	--secondary-foreground: hsl(0 0% 98%);
+	--muted: hsl(0 0% 18%);
+	--muted-foreground: hsl(0 0% 63%);
+	--accent: hsl(0 0% 20%);
+	--accent-foreground: hsl(0 0% 98%);
+	--destructive: hsl(4 82% 57%);
+	--destructive-foreground: hsl(0 0% 100%);
+	--border: hsl(0 0% 20%);
+	--input: hsl(0 0% 27%);
+	--ring: hsl(0 0% 60%);
+	--status-paid: #30d158;
+	--status-sent: #0a84ff;
+	--status-draft: #98989d;
+	--status-overdue: #ff453a;
+	--status-ink: #fff;
+	--status-tint: 28%;
+	--chart-unpaid: hsl(0 0% 34%);
+	--chart-grid: hsl(0 0% 20%);
+	--chart-tick: hsl(0 0% 63%);
 }
 
 @theme inline {
@@ -135,100 +106,80 @@
 	--color-border: var(--border);
 	--color-input: var(--input);
 	--color-ring: var(--ring);
-	--color-brand: var(--brand);
-	--color-brand-foreground: var(--brand-foreground);
-	--color-surface-raised: var(--surface-raised);
-	--color-border-strong: var(--border-strong);
-	--color-chart-1: var(--chart-1);
-	--color-chart-2: var(--chart-2);
-	--color-chart-3: var(--chart-3);
-	--color-chart-4: var(--chart-4);
-	--color-chart-5: var(--chart-5);
 	--color-status-paid: var(--status-paid);
 	--color-status-sent: var(--status-sent);
 	--color-status-draft: var(--status-draft);
 	--color-status-overdue: var(--status-overdue);
-	--color-status-paid-bg: var(--status-paid-bg);
-	--color-status-paid-fg: var(--status-paid-fg);
-	--color-status-sent-bg: var(--status-sent-bg);
-	--color-status-sent-fg: var(--status-sent-fg);
-	--color-status-draft-bg: var(--status-draft-bg);
-	--color-status-draft-fg: var(--status-draft-fg);
-	--color-status-overdue-bg: var(--status-overdue-bg);
-	--color-status-overdue-fg: var(--status-overdue-fg);
-	--radius: 0.25rem;
-	--radius-lg: var(--radius);
-	--radius-md: calc(var(--radius) - 1px);
-	--radius-sm: calc(var(--radius) - 2px);
-	--color-sidebar: var(--sidebar-background);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-ring: var(--sidebar-ring);
+	--color-status-paid-bg: color-mix(in srgb, var(--status-paid) var(--status-tint), transparent);
+	--color-status-paid-fg: color-mix(in srgb, var(--status-paid) 50%, var(--status-ink));
+	--color-status-sent-bg: color-mix(in srgb, var(--status-sent) var(--status-tint), transparent);
+	--color-status-sent-fg: color-mix(in srgb, var(--status-sent) 50%, var(--status-ink));
+	--color-status-draft-bg: color-mix(in srgb, var(--status-draft) var(--status-tint), transparent);
+	--color-status-draft-fg: color-mix(in srgb, var(--status-draft) 50%, var(--status-ink));
+	--color-status-overdue-bg: color-mix(in srgb, var(--status-overdue) var(--status-tint), transparent);
+	--color-status-overdue-fg: color-mix(in srgb, var(--status-overdue) 50%, var(--status-ink));
+	--font-sans:
+		-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+		sans-serif;
+	--radius-sm: 0.5rem;
+	--radius-md: 0.625rem;
+	--radius-lg: 0.75rem;
+	--radius-xl: 0.875rem;
+	--radius-2xl: 1.125rem;
+	--radius-3xl: 1.75rem;
 }
 
 @layer base {
 	* {
 		border-color: var(--color-border);
 	}
+	/* Keeps focused fields clear of the sticky top bar. */
+	html {
+		scroll-padding-top: 5rem;
+	}
 	body {
 		background-color: var(--color-background);
 		color: var(--color-foreground);
-		font-family: "DM Sans", sans-serif;
-	}
-	h1,
-	h2,
-	h3,
-	h4,
-	h5,
-	h6 {
-		font-family: "Space Grotesk", sans-serif;
+		font-family: var(--font-sans);
+		-webkit-font-smoothing: antialiased;
 	}
 }
 
-.font-heading {
-	font-family: "Space Grotesk", sans-serif;
-}
-.font-instrument {
-	font-family: "Space Grotesk", sans-serif;
-	font-weight: 700;
-	letter-spacing: -0.035em;
-}
-.font-body,
-.font-dm {
-	font-family: "DM Sans", sans-serif;
-}
-.font-number {
-	font-family: "DM Mono", monospace;
+@utility font-number {
 	font-variant-numeric: tabular-nums;
 }
+
+@utility glass {
+	background-color: color-mix(in srgb, var(--popover) 88%, transparent);
+	backdrop-filter: blur(24px) saturate(1.8);
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
+		0 8px 32px rgb(0 0 0 / 0.14);
+}
+
+/* Teeth pointing up, like the edge of a receipt torn off the roll. */
+@utility torn-edge {
+	mask: conic-gradient(from 135deg at top, transparent, #000 1deg 89deg, transparent 90deg) 50% / 24px 100%;
+}
+
+/* Teeth pointing down, at the bottom of a sheet. */
+@utility torn-bottom {
+	mask: conic-gradient(from -45deg at bottom, transparent, #000 1deg 89deg, transparent 90deg) 50% / var(--tooth, 16px) 100%;
+}
+
+@utility checkerboard {
+	background: repeating-conic-gradient(#c8c8c8 0 25%, #e4e4e4 0 50%) 0 0 / 16px 16px;
+}
+
 .invoice-preview {
 	color: var(--invoice-fg);
 }
 .invoice-preview .invoice-text-muted {
 	color: var(--invoice-muted);
 }
-.text-brand {
-	color: var(--brand);
-}
-.bg-brand {
-	background-color: var(--brand);
-}
-.border-brand {
-	border-color: var(--brand);
-}
-.border-strong {
-	border-color: var(--border-strong);
-}
-.swiss-grid {
-	background-color: var(--background);
-	background-image:
-		linear-gradient(rgba(0, 0, 0, 0.03) 1px, transparent 1px),
-		linear-gradient(90deg, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
-	background-size: 60px 60px;
+/* The exported PDF sets numbers in DM Mono, so the preview does too. */
+.invoice-preview .font-number {
+	font-family: "DM Mono", monospace;
 }
 
 /* Clerk UI is portaled outside Radix sheets/dialogs (z-50). */
@@ -241,14 +192,15 @@
 	pointer-events: auto !important;
 }
 
-@keyframes loading-line {
-	0% {
-		transform: translateX(-100%);
+@media (prefers-reduced-motion: no-preference) {
+	.reveal-content {
+		animation: reveal-content 180ms ease-out;
 	}
-	50% {
-		transform: translateX(0%);
-	}
-	100% {
-		transform: translateX(100%);
+}
+
+@keyframes reveal-content {
+	from {
+		opacity: 0;
+		translate: 0 -0.375rem;
 	}
 }

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { format } from "date-fns";
 import type { Id } from "@/../convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -14,18 +14,19 @@ import {
 } from "@/components/line-item-selector";
 import {
 	Popover,
+	PopoverClose,
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import { tableShellClassName } from "@/components/ui/table";
+import { Section } from "@/components/page";
 import { Spinner } from "@/components/ui/spinner";
 import {
 	Plus,
 	Trash2,
 	CalendarIcon,
-	X,
 } from "lucide-react";
 import { ReceiptImagePicker } from "@/components/receipt-image-picker";
+import { isUploadingReceipt, type ReceiptUploads } from "@/lib/receipt-uploads";
 import { cn } from "@/lib/utils";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import {
@@ -38,37 +39,52 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import { MIN_QUANTITY, parseQuantity } from "@/lib/invoice-quantity";
 
 export { formatInvoiceCurrency };
-
-export const invoiceFormSectionLabelClass =
-	"text-xs font-medium tracking-wide uppercase text-muted-foreground";
 
 export const INVOICE_EDITOR_FORM_ID = "invoice-editor-form";
 
 export function InvoiceFormPage({
-	backLink,
 	title,
 	actions,
+	preview,
 	children,
 }: {
-	backLink: ReactNode;
 	title: string;
 	actions?: ReactNode;
+	preview: ReactNode;
 	children: ReactNode;
 }) {
+	const isMobile = useIsMobile();
+
 	return (
-		<div className="px-4 py-6 pb-28 sm:px-6 sm:py-8 sm:pb-8 lg:px-8">
-			<div className="-ml-2 mb-2">{backLink}</div>
+		<div className="mx-auto w-full max-w-6xl px-5 py-4 sm:px-8 sm:py-8">
 			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<h1 className="font-heading text-xl font-semibold leading-tight sm:text-2xl">
+				<h1 className="text-3xl font-bold tracking-tight">
 					{title}
 				</h1>
+				{isMobile ? (
+					<Sheet>
+						<SheetTrigger asChild>
+							<Button type="button" variant="outline" size="sm">
+								Preview
+							</Button>
+						</SheetTrigger>
+						<SheetContent
+							side="bottom"
+							className="max-h-[85vh] overflow-y-auto"
+							aria-describedby={undefined}
+						>
+							<SheetHeader>
+								<SheetTitle>Preview</SheetTitle>
+							</SheetHeader>
+							<div className="mt-4">{preview}</div>
+						</SheetContent>
+					</Sheet>
+				) : null}
 				{actions}
 			</div>
-			<p className="mt-1 text-sm text-muted-foreground">
-				Edit on the left — preview updates as you type.
-			</p>
 			{children}
 		</div>
 	);
@@ -84,7 +100,6 @@ export function InvoiceEditorLayout({
 	preview: ReactNode;
 }) {
 	const isMobile = useIsMobile();
-	const [previewOpen, setPreviewOpen] = useState(false);
 
 	return (
 		<form
@@ -92,48 +107,16 @@ export function InvoiceEditorLayout({
 			onSubmit={onSubmit}
 			className="relative mt-6"
 		>
-			{isMobile ? (
-				<div className="mb-4 flex justify-end">
-					<Sheet open={previewOpen} onOpenChange={setPreviewOpen}>
-						<SheetTrigger asChild>
-							<Button
-								type="button"
-								variant="outline"
-								size="sm"
-								className="rounded-none font-dm text-xs tracking-wide uppercase"
-							>
-								Preview invoice
-							</Button>
-						</SheetTrigger>
-						<SheetContent
-							side="bottom"
-							className="max-h-[85vh] overflow-y-auto rounded-none"
-						>
-							<SheetHeader>
-								<SheetTitle className="font-instrument text-left">
-									Preview
-								</SheetTitle>
-							</SheetHeader>
-							<div className="mt-4">{preview}</div>
-						</SheetContent>
-					</Sheet>
-				</div>
-			) : null}
-
 			<div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-6 xl:gap-8">
 				<div
-					className={cn(
-						"min-w-0 space-y-8",
-						isMobile && "pb-24",
-						!isMobile && "lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1",
-					)}
+					className="min-w-0 space-y-8"
 				>
 					{controls}
 				</div>
 				<div
 					className={cn(
 						"min-w-0",
-						isMobile ? "hidden" : "lg:sticky lg:top-6 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto",
+						isMobile ? "hidden" : "lg:-mx-3 lg:px-3 lg:pb-6 lg:sticky lg:top-22 lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto",
 					)}
 				>
 					{preview}
@@ -143,37 +126,10 @@ export function InvoiceEditorLayout({
 	);
 }
 
-export function InvoiceFormSection({
-	title,
-	description,
-	action,
-	children,
-}: {
-	title: string;
-	description?: string;
-	action?: ReactNode;
-	children: ReactNode;
-}) {
-	return (
-		<section className="space-y-4">
-			<div className="flex flex-wrap items-start justify-between gap-3">
-				<div>
-					<h2 className={invoiceFormSectionLabelClass}>{title}</h2>
-					{description ? (
-						<p className="mt-1 text-sm text-muted-foreground">{description}</p>
-					) : null}
-				</div>
-				{action}
-			</div>
-			{children}
-		</section>
-	);
-}
-
 export type InvoiceFormLineItem = {
 	id: string;
 	description: string;
-	quantity: number;
+	quantity: string;
 	rate: number;
 };
 
@@ -197,6 +153,7 @@ export function InvoiceDetailsFields({
 	onIssueDateChange,
 	dueDate,
 	onDueDateChange,
+	onDueDateReset,
 }: {
 	clients: Doc<"clients">[] | undefined;
 	selectedClientId: string;
@@ -209,13 +166,15 @@ export function InvoiceDetailsFields({
 	onIssueDateChange: (date: Date) => void;
 	dueDate: Date | undefined;
 	onDueDateChange: (date: Date | undefined) => void;
+	onDueDateReset?: () => void;
 }) {
 	return (
-		<InvoiceFormSection title="Invoice details">
-			<div className="space-y-4 rounded-none border border-border bg-card p-4 sm:p-5">
+		<Section title="Invoice details">
+			<div className="space-y-4 px-1">
 				<div className="space-y-2">
 					<Label htmlFor="client">Client *</Label>
 					<ClientSelector
+						id="client"
 						clients={clients}
 						selectedClientId={selectedClientId}
 						onClientSelect={onClientSelect}
@@ -241,13 +200,13 @@ export function InvoiceDetailsFields({
 							<PopoverTrigger asChild>
 								<Button
 									id="issueDate"
-									variant="outline"
+									variant="field"
 									className={cn(
-										"font-number w-full justify-start text-left font-normal",
+										"font-number w-full justify-start text-left",
 										!issueDate && "text-muted-foreground",
 									)}
 								>
-									<CalendarIcon className="mr-2 h-4 w-4" />
+									<CalendarIcon className="h-4 w-4" />
 									{issueDate ? (
 										format(issueDate, "MMM d, yyyy")
 									) : (
@@ -271,13 +230,13 @@ export function InvoiceDetailsFields({
 							<PopoverTrigger asChild>
 								<Button
 									id="dueDate"
-									variant="outline"
+									variant="field"
 									className={cn(
-										"font-number w-full justify-start text-left font-normal",
+										"font-number w-full justify-start text-left",
 										!dueDate && "text-muted-foreground",
 									)}
 								>
-									<CalendarIcon className="mr-2 h-4 w-4" />
+									<CalendarIcon className="h-4 w-4" />
 									{dueDate ? (
 										format(dueDate, "MMM d, yyyy")
 									) : (
@@ -285,19 +244,36 @@ export function InvoiceDetailsFields({
 									)}
 								</Button>
 							</PopoverTrigger>
-							<PopoverContent className="w-auto p-0" align="start">
+							<PopoverContent
+								className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto p-0"
+								align="start"
+							>
 								<Calendar
 									mode="single"
 									selected={dueDate}
 									onSelect={onDueDateChange}
 									initialFocus
 								/>
+								{onDueDateReset ? (
+									<div className="sticky bottom-0 border-t bg-popover p-2">
+										<PopoverClose asChild>
+											<Button
+												type="button"
+												variant="ghost"
+												className="w-full"
+												onClick={onDueDateReset}
+											>
+												Use automatic date
+											</Button>
+										</PopoverClose>
+									</div>
+								) : null}
 							</PopoverContent>
 						</Popover>
 					</div>
 				</div>
 			</div>
-		</InvoiceFormSection>
+		</Section>
 	);
 }
 
@@ -306,14 +282,26 @@ export function InvoiceFormActions({
 	cancelLabel = "Cancel",
 	submitLabel,
 	isSubmitting,
+	isUploading,
 	placement,
 }: {
 	onCancel: () => void;
 	cancelLabel?: string;
 	submitLabel: string;
 	isSubmitting: boolean;
+	isUploading: boolean;
 	placement: "header" | "mobile";
 }) {
+	const submitContent =
+		isSubmitting || isUploading ? (
+			<>
+				<Spinner className="h-4 w-4" />
+				{isUploading ? "Uploading" : submitLabel}…
+			</>
+		) : (
+			submitLabel
+		);
+
 	if (placement === "header") {
 		return (
 			<div className="hidden shrink-0 flex-wrap items-center gap-2 sm:gap-3 md:flex">
@@ -330,53 +318,55 @@ export function InvoiceFormActions({
 					type="submit"
 					size="sm"
 					form={INVOICE_EDITOR_FORM_ID}
-					disabled={isSubmitting}
+					disabled={isSubmitting || isUploading}
 				>
-					{isSubmitting ? (
-						<>
-							<Spinner className="h-4 w-4 mr-2" />
-							{submitLabel}…
-						</>
-					) : (
-						submitLabel
-					)}
+					{submitContent}
 				</Button>
 			</div>
 		);
 	}
 
 	return (
-		<div className="fixed inset-x-0 bottom-16 z-20 border-t border-border bg-card/95 px-4 py-3 backdrop-blur-sm md:hidden">
-			<div className="flex gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					onClick={onCancel}
-					disabled={isSubmitting}
-					className="h-11 flex-1 rounded-none"
-				>
-					{cancelLabel}
-				</Button>
-				<Button
-					type="submit"
-					disabled={isSubmitting}
-					className="h-11 flex-1 rounded-none"
-				>
-					{isSubmitting ? (
-						<>
-							<Spinner className="h-4 w-4 mr-2" />
-							{submitLabel}…
-						</>
-					) : (
-						submitLabel
-					)}
-				</Button>
-			</div>
+		<div className="flex gap-2 px-1 md:hidden">
+			<Button
+				type="button"
+				variant="outline"
+				onClick={onCancel}
+				disabled={isSubmitting}
+				className="flex-1"
+			>
+				{cancelLabel}
+			</Button>
+			<Button
+				type="submit"
+				disabled={isSubmitting || isUploading}
+				className="flex-1"
+			>
+				{submitContent}
+			</Button>
 		</div>
 	);
 }
 
 export type { LineItemSuggestion };
+
+// Only reveal newly appended rows. Existing items should stay still when
+// opening an invoice, editing amounts or removing a row.
+function useAddedRow(count: number) {
+	const lastRow = useRef<HTMLDivElement>(null);
+	const previousCount = useRef(count);
+	useLayoutEffect(() => {
+		const added = count > previousCount.current;
+		previousCount.current = count;
+		if (added && window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+			lastRow.current?.animate(
+				[{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }],
+				{ duration: 180, easing: "ease-out" },
+			);
+		}
+	}, [count]);
+	return lastRow;
+}
 
 export function InvoiceLineItemsEditor({
 	lineItems,
@@ -395,27 +385,29 @@ export function InvoiceLineItemsEditor({
 	lineItemSuggestions?: LineItemSuggestion[];
 	clientSelected: boolean;
 }) {
+	const lastRow = useAddedRow(lineItems.length);
 	return (
-		<InvoiceFormSection
+		<Section
 			title="Line items"
 			action={
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>
-					<Plus className="h-4 w-4 mr-2" />
+					<Plus className="h-4 w-4" />
 					Add item
 				</Button>
 			}
 		>
-			<div className={cn(tableShellClassName, "divide-y divide-border")}>
+			<div className="divide-y border-y px-1">
 				{lineItems.map((item, index) => (
 					<div
 						key={item.id}
-						className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_5rem_auto] sm:items-end sm:gap-3"
+						ref={index === lineItems.length - 1 ? lastRow : undefined}
+						className="grid grid-cols-3 gap-4 py-5"
 					>
-						<div className="space-y-2 sm:col-span-1">
+						<div className="col-span-3 space-y-2">
 							<Label htmlFor={`desc-${item.id}`}>
 								Description {index === 0 && "*"}
 							</Label>
-							<div className="flex items-center gap-2 sm:block">
+							<div className="flex items-center gap-2">
 								<LineItemSelector
 									id={`desc-${item.id}`}
 									value={item.description}
@@ -433,12 +425,12 @@ export function InvoiceLineItemsEditor({
 									type="button"
 									variant="ghost"
 									size="icon"
-									className="shrink-0 sm:hidden"
+									className="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
 									onClick={() => onRemove(item.id)}
 									disabled={lineItems.length === 1}
 									aria-label="Remove line item"
 								>
-									<Trash2 className="h-4 w-4 text-destructive" />
+									<Trash2 className="h-4 w-4" />
 								</Button>
 							</div>
 						</div>
@@ -447,16 +439,12 @@ export function InvoiceLineItemsEditor({
 							<Input
 								id={`qty-${item.id}`}
 								type="number"
-								min="0.01"
+								min={MIN_QUANTITY}
 								step="any"
 								className="font-number"
 								value={item.quantity}
 								onChange={(e) =>
-									onUpdate(
-										item.id,
-										"quantity",
-										parseFloat(e.target.value) || 1,
-									)
+									onUpdate(item.id, "quantity", e.target.value)
 								}
 								required
 							/>
@@ -480,39 +468,33 @@ export function InvoiceLineItemsEditor({
 						<div className="space-y-2">
 							<Label>Amount</Label>
 							<div className="font-number flex h-10 items-center font-medium tabular-nums">
-								{formatInvoiceCurrency(item.quantity * item.rate)}
+								{formatInvoiceCurrency(
+									parseQuantity(item.quantity) * item.rate,
+								)}
 							</div>
-						</div>
-						<div className="hidden sm:flex sm:justify-center">
-							<Button
-								type="button"
-								variant="ghost"
-								size="icon"
-								onClick={() => onRemove(item.id)}
-								disabled={lineItems.length === 1}
-								aria-label="Remove line item"
-							>
-								<Trash2 className="h-4 w-4 text-destructive" />
-							</Button>
 						</div>
 					</div>
 				))}
 			</div>
-		</InvoiceFormSection>
+		</Section>
 	);
 }
 
 export function InvoiceClaimsEditor({
 	claims,
-	uploadingClaimIds,
+	uploads,
+	disabled,
 	onAdd,
 	onRemove,
 	onUpdate,
 	onImageUpload,
+	onImageUploadCancel,
+	onImageUploadRetry,
 	onImageRemove,
 }: {
 	claims: InvoiceFormClaim[];
-	uploadingClaimIds: Set<string>;
+	uploads: ReceiptUploads;
+	disabled: boolean;
 	onAdd: () => void;
 	onRemove: (id: string) => void;
 	onUpdate: (
@@ -521,38 +503,46 @@ export function InvoiceClaimsEditor({
 		value: string | number | Date,
 	) => void;
 	onImageUpload: (claimId: string, file: File) => void;
+	onImageUploadCancel: (claimId: string) => void;
+	onImageUploadRetry: (claimId: string) => void;
 	onImageRemove: (claimId: string) => void;
 }) {
+	const lastRow = useAddedRow(claims.length);
 	return (
-		<InvoiceFormSection
-			title="Reimbursable expenses"
-			description="Add expenses that should be reimbursed (travel, materials, etc.)"
+		<Section
+			title="Expenses"
 			action={
 				<Button type="button" variant="outline" size="sm" onClick={onAdd}>
-					<Plus className="h-4 w-4 mr-2" />
+					<Plus className="h-4 w-4" />
 					Add expense
 				</Button>
 			}
 		>
+			<p role="status" className="sr-only">
+				{isUploadingReceipt(uploads)
+					? "Uploading receipt. You can save when it finishes."
+					: null}
+			</p>
 			{claims.length === 0 ? (
-				<p className="text-sm text-muted-foreground">
-					No reimbursable expenses added yet.
+				<p className="px-1 text-sm text-muted-foreground">
+					Costs your client pays you back for, such as travel or materials.
 				</p>
 			) : (
-				<div className="space-y-4">
-					{claims.map((claim) => (
+				<div className="divide-y border-y px-1">
+					{claims.map((claim, index) => (
 						<div
 							key={claim.id}
-							className="rounded-none border border-border bg-card p-4 sm:p-5 space-y-4"
+							ref={index === claims.length - 1 ? lastRow : undefined}
+							className="space-y-4 py-5"
 						>
-							<div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_6rem_5rem_auto] sm:items-end sm:gap-3">
-								<div className="space-y-2">
+							<div className="grid grid-cols-2 gap-4">
+								<div className="col-span-2 space-y-2">
 									<Label htmlFor={`claim-desc-${claim.id}`}>Description</Label>
-									<div className="flex items-center gap-2 sm:block">
+									<div className="flex items-center gap-2">
 										<Input
 											id={`claim-desc-${claim.id}`}
 											className="min-w-0 flex-1"
-											placeholder="Travel expenses, materials, etc."
+											placeholder="Travel or materials"
 											value={claim.description}
 											onChange={(e) =>
 												onUpdate(claim.id, "description", e.target.value)
@@ -562,11 +552,11 @@ export function InvoiceClaimsEditor({
 											type="button"
 											variant="ghost"
 											size="icon"
-											className="shrink-0 sm:hidden"
+											className="-mr-2 shrink-0 text-muted-foreground hover:text-destructive"
 											onClick={() => onRemove(claim.id)}
 											aria-label="Remove expense"
 										>
-											<Trash2 className="h-4 w-4 text-destructive" />
+											<Trash2 className="h-4 w-4" />
 										</Button>
 									</div>
 								</div>
@@ -575,17 +565,17 @@ export function InvoiceClaimsEditor({
 									<Popover>
 										<PopoverTrigger asChild>
 											<Button
-												variant="outline"
+												variant="field"
 												className={cn(
-													"font-number w-full justify-start text-left font-normal",
+													"font-number w-full justify-start text-left",
 													!claim.date && "text-muted-foreground",
 												)}
 											>
-												<CalendarIcon className="mr-2 h-4 w-4" />
+												<CalendarIcon className="h-4 w-4" />
 												{claim.date ? (
 													format(claim.date, "MMM d, yyyy")
 												) : (
-													<span>Pick date</span>
+													<span>Pick a date</span>
 												)}
 											</Button>
 										</PopoverTrigger>
@@ -620,33 +610,36 @@ export function InvoiceClaimsEditor({
 										}
 									/>
 								</div>
-								<div className="space-y-2">
-									<Label className="hidden sm:block">Total</Label>
-									<div className="font-number flex h-10 items-center font-medium tabular-nums">
-										{formatInvoiceCurrency(claim.amount)}
-									</div>
-								</div>
-								<div className="hidden sm:flex sm:justify-center">
-									<Button
-										type="button"
-										variant="ghost"
-										size="icon"
-										onClick={() => onRemove(claim.id)}
-										aria-label="Remove expense"
-									>
-										<Trash2 className="h-4 w-4 text-destructive" />
-									</Button>
-								</div>
 							</div>
 
-							<div className="border-t border-border pt-4">
+							<div>
 								<Label className="mb-2 block">Receipt</Label>
+								{uploads.get(claim.id)?.status === "failed" ? (
+									<div className="mb-2 flex items-center justify-between gap-3">
+										<p className="text-sm text-destructive">
+											{claim.imageStorageId
+												? "Couldn't upload the new receipt. Try again, or save with the current one."
+												: "Couldn't upload the receipt. Try again, or save without it."}
+										</p>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="shrink-0"
+											onClick={() => onImageUploadRetry(claim.id)}
+											disabled={disabled}
+										>
+											Try again
+										</Button>
+									</div>
+								) : null}
 								<ReceiptImagePicker
 									idPrefix={`claim-image-${claim.id}`}
 									compact
-									isUploading={uploadingClaimIds.has(claim.id)}
+									isUploading={uploads.get(claim.id)?.status === "uploading"}
+									onCancelUpload={() => onImageUploadCancel(claim.id)}
 									hasImage={Boolean(claim.imageStorageId)}
-									disabled={uploadingClaimIds.has(claim.id)}
+									disabled={disabled}
 									onFileSelect={(file) => onImageUpload(claim.id, file)}
 									onRemove={() => onImageRemove(claim.id)}
 								/>
@@ -655,7 +648,7 @@ export function InvoiceClaimsEditor({
 					))}
 				</div>
 			)}
-		</InvoiceFormSection>
+		</Section>
 	);
 }
 
@@ -667,17 +660,18 @@ export function InvoiceNotesSection({
 	onNotesChange: (value: string) => void;
 }) {
 	return (
-		<InvoiceFormSection title="Notes">
-			<div className="rounded-none border border-border bg-muted/30 px-5 py-1">
+		<Section title="Notes">
+			<div className="px-1">
 				<Textarea
 					id="notes"
-					placeholder="Additional notes or payment terms…"
+					aria-label="Notes"
+					placeholder="Anything else your client should know"
 					value={notes}
 					onChange={(e) => onNotesChange(e.target.value)}
 					rows={4}
-					className="min-h-[6rem] resize-y border-0 bg-transparent px-0 shadow-none focus-visible:ring-0"
+					className="min-h-[6rem] resize-y"
 				/>
 			</div>
-		</InvoiceFormSection>
+		</Section>
 	);
 }

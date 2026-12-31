@@ -17,11 +17,18 @@ export type InvoiceStatusOption = {
 };
 
 export const INVOICE_STATUS_OPTIONS: InvoiceStatusOption[] = [
-	{ value: "draft", label: "Draft", color: "bg-gray-500" },
-	{ value: "sent", label: "Sent", color: "bg-blue-500" },
-	{ value: "paid", label: "Paid", color: "bg-green-500" },
-	{ value: "overdue", label: "Overdue", color: "bg-red-500" },
+	{ value: "draft", label: "Draft", color: "bg-status-draft" },
+	{ value: "sent", label: "Sent", color: "bg-status-sent" },
+	{ value: "paid", label: "Paid", color: "bg-status-paid" },
+	{ value: "overdue", label: "Overdue", color: "bg-status-overdue" },
 ];
+
+const TRIGGER_TINTS: Record<InvoiceStatus, string> = {
+	draft: "bg-status-draft-bg text-status-draft-fg",
+	sent: "bg-status-sent-bg text-status-sent-fg",
+	paid: "bg-status-paid-bg text-status-paid-fg",
+	overdue: "bg-status-overdue-bg text-status-overdue-fg",
+};
 
 export function InvoiceStatusSelect({
 	value,
@@ -89,13 +96,20 @@ export function InvoiceStatusSelect({
 			onValueChange={(next) => handleValueChange(next as InvoiceStatus)}
 			disabled={disabled || isPending}
 		>
-			<SelectTrigger className={cn("h-8 w-[140px]", triggerClassName)}>
+			<SelectTrigger
+				aria-label="Invoice status"
+				className={cn(
+					"motion-safe:transition-[background-color,color,box-shadow] w-[132px] rounded-full border-transparent font-semibold data-[size=default]:h-9",
+					selectedValue && TRIGGER_TINTS[selectedValue],
+					triggerClassName,
+				)}
+			>
 				<SelectValue placeholder="Select status">
 					{selectedOption ? (
 						<span className="flex items-center gap-2">
 							<span
 								className={cn(
-									"h-2.5 w-2.5 shrink-0 rounded-full",
+									"h-2.5 w-2.5 shrink-0 rounded-full motion-safe:transition-colors",
 									selectedOption.color,
 								)}
 							/>

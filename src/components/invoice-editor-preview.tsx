@@ -2,6 +2,7 @@ import { format } from "date-fns";
 import type { Doc } from "@/../convex/_generated/dataModel";
 import { formatAddressParts } from "@/lib/utils";
 import { formatInvoiceCurrency } from "@/lib/invoice-format";
+import { parseQuantity } from "@/lib/invoice-quantity";
 import { applyInvoiceTotalRounding } from "@/lib/invoice-rounding";
 import type { InvoiceBranding } from "@/lib/invoice-branding";
 import {
@@ -11,7 +12,11 @@ import {
 	getInvoiceTextColors,
 	INVOICE_LOGO_MAX_WIDTH,
 } from "@/lib/invoice-branding";
-import { useInvoiceBrandingFont } from "@/hooks/use-invoice-branding-font";
+import {
+	useInvoiceBrandingFont,
+	useInvoiceNumberFont,
+} from "@/hooks/use-invoice-branding-font";
+import { ModernInvoicePreview } from "@/components/invoice-preview-modern";
 import { InvoiceLogoImage } from "@/components/invoice-logo-image";
 import type {
 	InvoiceFormClaim,
@@ -164,11 +169,12 @@ export function buildInvoiceEditorPreviewData({
 		client,
 		lineItems: lineItems.map((item) => {
 			const description = item.description.trim();
+			const quantity = parseQuantity(item.quantity);
 			return {
 				description: description || "Item description",
-				quantity: item.quantity,
+				quantity,
 				unitPrice: item.rate,
-				total: item.quantity * item.rate,
+				total: quantity * item.rate,
 				isPlaceholder: !description,
 			};
 		}),
@@ -259,6 +265,30 @@ export function InvoiceEditorPreview({
 	const branding = data.branding ?? buildInvoiceBranding();
 	useInvoiceBrandingFont(branding.fontKey);
 
+	return (
+		<div className="ph-no-capture flex h-full min-h-[28rem] flex-col lg:min-h-0">
+			{showLabel ? (
+				<p className="mb-3 hidden shrink-0 px-1 font-semibold text-muted-foreground md:block">
+					Preview
+				</p>
+			) : null}
+			{branding.design === "classic" ? (
+				<ClassicInvoicePreview data={data} branding={branding} />
+			) : (
+				<ModernInvoicePreview data={data} branding={branding} />
+			)}
+		</div>
+	);
+}
+
+function ClassicInvoicePreview({
+	data,
+	branding,
+}: {
+	data: InvoiceEditorPreviewData;
+	branding: InvoiceBranding;
+}) {
+	useInvoiceNumberFont();
 	const accentColor = branding.accentColor ?? DEFAULT_INVOICE_ACCENT_COLOR;
 	const secondaryColor =
 		branding.secondaryColor ?? DEFAULT_INVOICE_SECONDARY_COLOR;
@@ -281,107 +311,180 @@ export function InvoiceEditorPreview({
 		Math.abs(data.roundingAdjustment) >= 0.001;
 
 	return (
-		<div className="flex h-full min-h-[28rem] flex-col lg:min-h-0">
-			{showLabel ? (
-				<p className="mb-3 shrink-0 text-xs font-medium tracking-wide uppercase text-muted-foreground">
-					Live preview
-				</p>
-			) : null}
-			<div
-				className="invoice-preview flex-1 overflow-hidden rounded-sm border border-border shadow-md"
-				style={
-					{
-						fontFamily: branding.fontCssFamily,
-						backgroundColor: secondaryColor,
-						color: textColors.foreground,
-						"--invoice-fg": textColors.foreground,
-						"--invoice-muted": textColors.mutedForeground,
-						"--invoice-border": textColors.border,
-					} as React.CSSProperties
-				}
-				aria-live="polite"
-				aria-label="Invoice preview"
-			>
-				<div className="min-h-full p-6 text-sm leading-relaxed sm:p-8 lg:p-10">
-					<div className="relative mb-8">
-						{branding.logoUrl ? (
-							<InvoiceLogoImage
-								src={branding.logoUrl}
-								className="absolute top-0 right-0"
-							/>
-						) : null}
-						<div
-							style={{
-								paddingRight: branding.logoUrl
-									? INVOICE_LOGO_MAX_WIDTH + 16
-									: undefined,
-							}}
+		<div
+			className="invoice-preview @container flex-1 overflow-hidden rounded-md border border-black/10 shadow-[0_1px_2px_rgb(0_0_0/0.06),0_8px_24px_rgb(0_0_0/0.08)]"
+			style={
+				{
+					fontFamily: branding.fontCssFamily,
+					backgroundColor: secondaryColor,
+					color: textColors.foreground,
+					"--invoice-fg": textColors.foreground,
+					"--invoice-muted": textColors.mutedForeground,
+					"--invoice-border": textColors.border,
+				} as React.CSSProperties
+			}
+			aria-live="polite"
+			aria-label="Invoice preview"
+		>
+			<div className="min-h-full p-5 text-sm leading-relaxed @md:p-8 @2xl:p-10">
+				<div className="relative mb-8">
+					{branding.logoUrl ? (
+						<InvoiceLogoImage
+							src={branding.logoUrl}
+							className="absolute top-0 right-0"
+						/>
+					) : null}
+					<div
+						style={{
+							paddingRight: branding.logoUrl
+								? INVOICE_LOGO_MAX_WIDTH + 16
+								: undefined,
+						}}
+					>
+						<h2
+							className="mb-2 text-3xl font-bold leading-none @xl:text-4xl"
+							style={{ color: textColors.accent }}
 						>
-							<h2
-								className="mb-2 text-3xl font-bold leading-none sm:text-4xl"
-								style={{ color: textColors.accent }}
-							>
-								INVOICE
-							</h2>
-							<p className="font-number text-sm invoice-text-muted">
-								#{data.invoiceNumber}
-							</p>
+							INVOICE
+						</h2>
+						<p className="font-number text-sm invoice-text-muted">
+							#{data.invoiceNumber}
+						</p>
+					</div>
+				</div>
+
+				<div className="mb-6">
+					<PreviewLabelRow
+						label="Issue Date:"
+						value={
+							data.issueDate
+								? format(data.issueDate, "MMMM d, yyyy")
+								: "—"
+						}
+					/>
+					<PreviewLabelRow
+						label="Due Date:"
+						value={
+							data.dueDate ? format(data.dueDate, "MMMM d, yyyy") : "—"
+						}
+					/>
+				</div>
+
+				<div className="mb-6">
+					<p
+						className="mb-2 text-sm font-bold"
+						style={{ color: textColors.accent }}
+					>
+						Bill To:
+					</p>
+					{data.client ? (
+						<div>
+							<p className="mb-1 text-sm font-bold">{data.client.name}</p>
+							{data.client.contactPerson ? (
+								<p className="mb-1 text-sm">
+									Attn: {data.client.contactPerson}
+								</p>
+							) : null}
+							{data.client.email ? (
+								<p className="mb-1 text-sm">{data.client.email}</p>
+							) : null}
+							{clientAddress ? (
+								<p className="text-sm invoice-text-muted">{clientAddress}</p>
+							) : null}
 						</div>
-					</div>
+					) : (
+						<p className="text-sm italic invoice-text-muted">
+							Select a client to preview
+						</p>
+					)}
+				</div>
 
-					<div className="mb-6">
-						<PreviewLabelRow
-							label="Issue Date:"
-							value={
-								data.issueDate
-									? format(data.issueDate, "MMMM d, yyyy")
-									: "—"
-							}
-						/>
-						<PreviewLabelRow
-							label="Due Date:"
-							value={
-								data.dueDate ? format(data.dueDate, "MMMM d, yyyy") : "—"
-							}
-						/>
-					</div>
+				<div className="my-6 overflow-x-auto">
+					<table className="w-full min-w-0 table-fixed border-collapse">
+						<colgroup>
+							<col className="w-[40%] @xl:w-auto" />
+							<col className="w-9 @xl:w-14" />
+							<col className="w-[5rem] @xl:w-[7.5rem]" />
+							<col className="w-[5rem] @xl:w-[7.5rem]" />
+						</colgroup>
+						<thead>
+							<tr>
+								<PreviewTableHead
+									color={textColors.accent}
+									className="pr-2 break-words"
+								>
+									Description
+								</PreviewTableHead>
+								<PreviewTableHead
+									color={textColors.accent}
+									className="whitespace-nowrap text-right"
+								>
+									Qty
+								</PreviewTableHead>
+								<PreviewTableHead
+									color={textColors.accent}
+									className="pl-1 text-right @xl:pl-3"
+								>
+									Rate
+								</PreviewTableHead>
+								<PreviewTableHead
+									color={textColors.accent}
+									className="pl-1 text-right @xl:pl-3"
+								>
+									Amount
+								</PreviewTableHead>
+							</tr>
+						</thead>
+						<tbody>
+							{hasLineItems ? (
+								data.lineItems.map((item, index) => (
+									<tr key={index}>
+										<PreviewTableCell
+											className={cn(
+												"pr-2 break-words",
+												item.isPlaceholder && "italic invoice-text-muted",
+											)}
+										>
+											{item.description}
+										</PreviewTableCell>
+										<PreviewTableCell className="font-number whitespace-nowrap text-right">
+											{item.quantity}
+										</PreviewTableCell>
+										<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right @xl:pl-3">
+											{formatInvoiceCurrency(item.unitPrice)}
+										</PreviewTableCell>
+										<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right @xl:pl-3">
+											{formatInvoiceCurrency(item.total)}
+										</PreviewTableCell>
+									</tr>
+								))
+							) : (
+								<tr>
+									<PreviewTableCell
+										colSpan={4}
+										className="py-8 text-center italic invoice-text-muted"
+									>
+										Add line items to see them here
+									</PreviewTableCell>
+								</tr>
+							)}
+						</tbody>
+					</table>
+				</div>
 
-					<div className="mb-6">
+				{hasClaims ? (
+					<div className="my-6 overflow-x-auto">
 						<p
 							className="mb-2 text-sm font-bold"
 							style={{ color: textColors.accent }}
 						>
-							Bill To:
+							Reimbursable Expenses
 						</p>
-						{data.client ? (
-							<div>
-								<p className="mb-1 text-sm font-bold">{data.client.name}</p>
-								{data.client.contactPerson ? (
-									<p className="mb-1 text-sm">
-										Attn: {data.client.contactPerson}
-									</p>
-								) : null}
-								{data.client.email ? (
-									<p className="mb-1 text-sm">{data.client.email}</p>
-								) : null}
-								{clientAddress ? (
-									<p className="text-sm invoice-text-muted">{clientAddress}</p>
-								) : null}
-							</div>
-						) : (
-							<p className="text-sm italic invoice-text-muted">
-								Select a client to preview
-							</p>
-						)}
-					</div>
-
-					<div className="my-6 overflow-x-auto">
 						<table className="w-full min-w-0 table-fixed border-collapse">
 							<colgroup>
-								<col className="w-[40%] sm:w-auto" />
-								<col className="w-9 sm:w-14" />
-								<col className="w-[4.25rem] sm:w-[7.5rem]" />
-								<col className="w-[4.25rem] sm:w-[7.5rem]" />
+								<col className="w-[40%] @xl:w-auto" />
+								<col className="w-[5.5rem] @xl:w-[6.5rem]" />
+								<col className="w-[5rem] @xl:w-[7.5rem]" />
 							</colgroup>
 							<thead>
 								<tr>
@@ -393,237 +496,157 @@ export function InvoiceEditorPreview({
 									</PreviewTableHead>
 									<PreviewTableHead
 										color={textColors.accent}
-										className="whitespace-nowrap text-right"
+										className="whitespace-nowrap pl-1 @xl:pl-3"
 									>
-										Qty
+										Date
 									</PreviewTableHead>
 									<PreviewTableHead
 										color={textColors.accent}
-										className="pl-1 text-right sm:pl-3"
-									>
-										Rate
-									</PreviewTableHead>
-									<PreviewTableHead
-										color={textColors.accent}
-										className="pl-1 text-right sm:pl-3"
+										className="pl-1 text-right @xl:pl-3"
 									>
 										Amount
 									</PreviewTableHead>
 								</tr>
 							</thead>
 							<tbody>
-								{hasLineItems ? (
-									data.lineItems.map((item, index) => (
-										<tr key={index}>
-											<PreviewTableCell
-												className={cn(
-													"pr-2 break-words",
-													item.isPlaceholder && "italic invoice-text-muted",
-												)}
-											>
-												{item.description}
-											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap text-right">
-												{item.quantity}
-											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right sm:pl-3">
-												{formatInvoiceCurrency(item.unitPrice)}
-											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right sm:pl-3">
-												{formatInvoiceCurrency(item.total)}
-											</PreviewTableCell>
-										</tr>
-									))
-								) : (
-									<tr>
-										<PreviewTableCell
-											colSpan={4}
-											className="py-8 text-center italic invoice-text-muted"
-										>
-											Add line items to see them here
+								{data.claims.map((claim, index) => (
+									<tr key={index}>
+										<PreviewTableCell className="pr-2 break-words">
+											{claim.description}
+											{claim.hasReceipt ? (
+												<span className="mt-1 block text-xs invoice-text-muted">
+													Receipt attached
+												</span>
+											) : null}
+										</PreviewTableCell>
+										<PreviewTableCell className="font-number whitespace-nowrap pl-1 @xl:pl-3">
+											{format(claim.date, "MMM d, yyyy")}
+										</PreviewTableCell>
+										<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right @xl:pl-3">
+											{formatInvoiceCurrency(claim.amount)}
 										</PreviewTableCell>
 									</tr>
-								)}
+								))}
 							</tbody>
 						</table>
 					</div>
+				) : null}
 
-					{hasClaims ? (
-						<div className="my-6 overflow-x-auto">
+				<div
+					className={cn(
+						"mt-6 flex flex-col gap-6",
+						data.paymentInstructions
+							? "@xl:flex-row @xl:items-start @xl:justify-between"
+							: "@xl:justify-end",
+					)}
+				>
+					{data.paymentInstructions ? (
+						<div className="@xl:max-w-[45%] @xl:shrink-0 @xl:pr-5">
 							<p
 								className="mb-2 text-sm font-bold"
 								style={{ color: textColors.accent }}
 							>
-								Reimbursable Expenses
+								Payment Information
 							</p>
-							<table className="w-full min-w-0 table-fixed border-collapse">
-								<colgroup>
-									<col className="w-[40%] sm:w-auto" />
-									<col className="w-[5.5rem] sm:w-[6.5rem]" />
-									<col className="w-[4.25rem] sm:w-[7.5rem]" />
-								</colgroup>
-								<thead>
-									<tr>
-										<PreviewTableHead
-											color={textColors.accent}
-											className="pr-2 break-words"
-										>
-											Description
-										</PreviewTableHead>
-										<PreviewTableHead
-											color={textColors.accent}
-											className="whitespace-nowrap pl-1 sm:pl-3"
-										>
-											Date
-										</PreviewTableHead>
-										<PreviewTableHead
-											color={textColors.accent}
-											className="pl-1 text-right sm:pl-3"
-										>
-											Amount
-										</PreviewTableHead>
-									</tr>
-								</thead>
-								<tbody>
-									{data.claims.map((claim, index) => (
-										<tr key={index}>
-											<PreviewTableCell className="pr-2 break-words">
-												{claim.description}
-												{claim.hasReceipt ? (
-													<span className="mt-1 block text-xs invoice-text-muted">
-														Receipt attached
-													</span>
-												) : null}
-											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 sm:pl-3">
-												{format(claim.date, "MMM d, yyyy")}
-											</PreviewTableCell>
-											<PreviewTableCell className="font-number whitespace-nowrap pl-1 text-right sm:pl-3">
-												{formatInvoiceCurrency(claim.amount)}
-											</PreviewTableCell>
-										</tr>
-									))}
-								</tbody>
-							</table>
+							<p className="whitespace-pre-wrap text-sm leading-relaxed invoice-text-muted">
+								{data.paymentInstructions}
+							</p>
+							{data.notes ? (
+								<div className="mt-4">
+									<p
+										className="mb-2 text-sm font-bold"
+										style={{ color: textColors.accent }}
+									>
+										Notes
+									</p>
+									<p className="whitespace-pre-wrap text-sm leading-relaxed">
+										{data.notes}
+									</p>
+								</div>
+							) : null}
 						</div>
 					) : null}
 
 					<div
-						className={cn(
-							"mt-6 flex flex-col gap-6",
-							data.paymentInstructions
-								? "sm:flex-row sm:items-start sm:justify-between"
-								: "sm:justify-end",
-						)}
+						className="rounded p-3 @xl:ml-auto"
+						style={{ backgroundColor: secondaryColor }}
 					>
-						{data.paymentInstructions ? (
-							<div className="max-w-[45%] shrink-0 sm:pr-5">
-								<p
-									className="mb-2 text-sm font-bold"
-									style={{ color: textColors.accent }}
-								>
-									Payment Information
-								</p>
-								<p className="whitespace-pre-wrap text-sm leading-relaxed invoice-text-muted">
-									{data.paymentInstructions}
-								</p>
-								{data.notes ? (
-									<div className="mt-4">
-										<p
-											className="mb-2 text-sm font-bold"
-											style={{ color: textColors.accent }}
-										>
-											Notes
-										</p>
-										<p className="whitespace-pre-wrap text-sm leading-relaxed">
-											{data.notes}
-										</p>
-									</div>
-								) : null}
-							</div>
-						) : null}
-
-						<div
-							className="rounded p-3 sm:ml-auto"
-							style={{ backgroundColor: secondaryColor }}
-						>
-							<div className="mb-2 flex w-full min-w-[16rem] sm:w-[15rem]">
+						<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
+							<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
+								Subtotal:
+							</span>
+							<span className="font-number w-28 text-right text-sm">
+								{formatInvoiceCurrency(data.subtotal)}
+							</span>
+						</div>
+						{data.tax > 0 ? (
+							<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
 								<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
-									Subtotal:
+									Tax (
+									{data.subtotal > 0
+										? ((data.tax / data.subtotal) * 100).toFixed(1)
+										: "0.0"}
+									%):
 								</span>
 								<span className="font-number w-28 text-right text-sm">
-									{formatInvoiceCurrency(data.subtotal)}
+									{formatInvoiceCurrency(data.tax)}
 								</span>
 							</div>
-							{data.tax > 0 ? (
-								<div className="mb-2 flex w-full min-w-[16rem] sm:w-[15rem]">
-									<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
-										Tax (
-										{data.subtotal > 0
-											? ((data.tax / data.subtotal) * 100).toFixed(1)
-											: "0.0"}
-										%):
-									</span>
-									<span className="font-number w-28 text-right text-sm">
-										{formatInvoiceCurrency(data.tax)}
-									</span>
-								</div>
-							) : null}
-							{showRounding ? (
-								<div className="mb-2 flex w-full min-w-[16rem] sm:w-[15rem]">
-									<span className="mr-4 flex-1 whitespace-nowrap text-right text-sm invoice-text-muted">
-										Rounding:
-									</span>
-									<span className="font-number w-28 text-right text-sm">
-										{data.roundingAdjustment! > 0 ? "+" : ""}
-										{formatInvoiceCurrency(data.roundingAdjustment!)}
-									</span>
-								</div>
-							) : null}
-							<div
-								className="flex w-full min-w-[16rem] border-t pt-2 sm:w-[15rem]"
-								style={{ borderColor: textColors.accent }}
-							>
-								<span
-									className="mr-4 flex-1 text-right text-base font-bold"
-									style={{ color: textColors.accent }}
-								>
-									Total:
+						) : null}
+						{showRounding ? (
+							<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
+								<span className="mr-4 flex-1 whitespace-nowrap text-right text-sm invoice-text-muted">
+									Rounding:
 								</span>
-								<span
-									className="font-number w-28 text-right text-base font-medium"
-									style={{ color: textColors.accent }}
-								>
-									{formatInvoiceCurrency(data.total)}
+								<span className="font-number w-28 text-right text-sm">
+									{data.roundingAdjustment! > 0 ? "+" : ""}
+									{formatInvoiceCurrency(data.roundingAdjustment!)}
 								</span>
 							</div>
-						</div>
-					</div>
-
-					{data.notes && !data.paymentInstructions ? (
+						) : null}
 						<div
-							className="mt-4 rounded p-4"
-							style={{ backgroundColor: secondaryColor }}
+							className="flex w-full min-w-[16rem] items-baseline border-t-2 pt-3 @xl:w-[15rem]"
+							style={{ borderColor: textColors.accent }}
 						>
-							<p
-								className="mb-2 text-sm font-bold"
+							<span
+								className="mr-4 flex-1 text-right text-lg font-bold"
 								style={{ color: textColors.accent }}
 							>
-								Notes
-							</p>
-							<p className="whitespace-pre-wrap text-sm leading-relaxed">
-								{data.notes}
-							</p>
+								Total:
+							</span>
+							<span
+								className="font-number shrink-0 text-right text-lg font-bold"
+								style={{ color: textColors.accent }}
+							>
+								{formatInvoiceCurrency(data.total)}
+							</span>
 						</div>
-					) : null}
-
-					{data.dueDate ? (
-						<p className="mt-8 text-center text-xs invoice-text-muted sm:text-sm">
-							Thank you for your business! • Payment is due by{" "}
-							{format(data.dueDate, "MMMM d, yyyy")}
-						</p>
-					) : null}
+					</div>
 				</div>
+
+				{data.notes && !data.paymentInstructions ? (
+					<div
+						className="mt-4 rounded p-4"
+						style={{ backgroundColor: secondaryColor }}
+					>
+						<p
+							className="mb-2 text-sm font-bold"
+							style={{ color: textColors.accent }}
+						>
+							Notes
+						</p>
+						<p className="whitespace-pre-wrap text-sm leading-relaxed">
+							{data.notes}
+						</p>
+					</div>
+				) : null}
+
+				{data.dueDate ? (
+					<p className="mt-8 text-center text-xs invoice-text-muted @xl:text-sm">
+						Thank you for your business! • Payment is due by{" "}
+						{format(data.dueDate, "MMMM d, yyyy")}
+					</p>
+				) : null}
 			</div>
 		</div>
 	);

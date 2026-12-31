@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import { useMutation } from "convex/react";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 import { api } from "@/../convex/_generated/api";
 import type { Id } from "@/../convex/_generated/dataModel";
 import {
 	Sheet,
 	SheetContent,
-	SheetDescription,
 	SheetFooter,
 	SheetHeader,
 	SheetTitle,
@@ -29,11 +28,13 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
-import { useReceiptUpload } from "@/hooks/use-receipt-upload";
+import { useUnsavedUploads } from "@/hooks/use-unsaved-uploads";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { CalendarIcon, Upload } from "lucide-react";
 import { ReceiptImagePicker } from "@/components/receipt-image-picker";
+
+const RECEIPT = "receipt";
 
 type InvoiceOption = {
 	_id: Id<"invoices">;
@@ -58,7 +59,6 @@ export function QuickReceiptSheet({
 }: QuickReceiptSheetProps) {
 	const { toast } = useToast();
 	const posthog = usePostHog();
-	const { uploadReceipt, isUploading } = useReceiptUpload();
 	const addClaim = useMutation(api.invoices.addClaimToInvoice);
 
 	const [invoiceId, setInvoiceId] = useState<string>("");
@@ -67,6 +67,15 @@ export function QuickReceiptSheet({
 	const [date, setDate] = useState<Date>(new Date());
 	const [imageStorageId, setImageStorageId] = useState<Id<"_storage"> | undefined>();
 	const [isSaving, setIsSaving] = useState(false);
+	const receipt = useUnsavedUploads((_, storageId) =>
+		setImageStorageId(storageId),
+	);
+	const { isUploading, remove: removeUpload } = receipt;
+
+	const removeReceipt = useCallback(() => {
+		removeUpload(RECEIPT);
+		setImageStorageId(undefined);
+	}, [removeUpload]);
 
 	const sortedInvoices = useMemo(
 		() =>
@@ -80,7 +89,7 @@ export function QuickReceiptSheet({
 		setDescription("");
 		setAmount("");
 		setDate(new Date());
-		setImageStorageId(undefined);
+		removeReceipt();
 		if (!defaultInvoiceId) {
 			setInvoiceId("");
 		}
@@ -98,23 +107,10 @@ export function QuickReceiptSheet({
 		}
 	}, [open, defaultInvoiceId, sortedInvoices]);
 
-	const handleFileChange = async (file: File | undefined) => {
-		if (!file) return;
-		const storageId = await uploadReceipt(file);
-		if (storageId) {
-			setImageStorageId(storageId);
-			toast({
-				title: "Receipt uploaded",
-				description: "Image attached to this expense.",
-			});
-		}
-	};
-
 	const handleSubmit = async () => {
 		if (!invoiceId) {
 			toast({
 				title: "Select an invoice",
-				description: "Choose which invoice this receipt belongs to.",
 				variant: "destructive",
 			});
 			return;
@@ -123,8 +119,7 @@ export function QuickReceiptSheet({
 		const parsedAmount = parseFloat(amount);
 		if (!description.trim() || !parsedAmount || parsedAmount <= 0) {
 			toast({
-				title: "Missing details",
-				description: "Enter a description and amount greater than zero.",
+				title: "Enter a description and an amount",
 				variant: "destructive",
 			});
 			return;
@@ -139,14 +134,12 @@ export function QuickReceiptSheet({
 				date: date.getTime(),
 				imageStorageId,
 			});
+			receipt.markSaved([imageStorageId]);
 			posthog.capture("expense_added", {
-				invoice_id: invoiceId,
-				amount: parsedAmount,
 				has_receipt_image: Boolean(imageStorageId),
 			});
 			toast({
 				title: "Expense added",
-				description: "Receipt attached and invoice total updated.",
 			});
 			resetForm();
 			onOpenChange(false);
@@ -154,8 +147,10 @@ export function QuickReceiptSheet({
 		} catch (error) {
 			console.error(error);
 			toast({
-				title: "Unable to save",
-				description: "We couldn't add this expense. Please try again.",
+				title: "Couldn't add the expense",
+				description: (await receipt.restoreExpired())
+					? "The receipt had expired and is uploading again. Please try again when it finishes."
+					: "Please try again.",
 				variant: "destructive",
 			});
 		} finally {
@@ -169,19 +164,13 @@ export function QuickReceiptSheet({
 		<Sheet open={open} onOpenChange={onOpenChange}>
 			<SheetContent
 				side="bottom"
-				className="max-h-[92vh] overflow-y-auto rounded-none border-t border-strong px-4 pb-8 pt-6 sm:px-6"
+				aria-describedby={undefined}
+				className="max-h-[92vh] overflow-y-auto px-5 pb-8 pt-6 sm:px-6 md:mx-auto md:max-w-xl"
 			>
 				<SheetHeader className="text-left">
-					<p className="font-dm text-[11px] font-600 tracking-[0.2em] uppercase text-brand">
-						Quick capture
-					</p>
-					<SheetTitle className="font-instrument text-xl">
+					<SheetTitle>
 						Upload receipt
 					</SheetTitle>
-					<SheetDescription>
-						Attach a reimbursable expense to an existing invoice without
-						opening the full editor.
-					</SheetDescription>
 				</SheetHeader>
 
 				<div className="mt-6 space-y-5">
@@ -190,15 +179,15 @@ export function QuickReceiptSheet({
 						<Select value={invoiceId} onValueChange={setInvoiceId}>
 							<SelectTrigger
 								id="quick-receipt-invoice"
-								className="h-11 w-full rounded-none"
+								className="w-full"
 							>
-								<SelectValue placeholder="Select invoice" />
+								<SelectValue placeholder="Select an invoice" />
 							</SelectTrigger>
 							<SelectContent>
 								{sortedInvoices.map((invoice) => (
 									<SelectItem key={invoice._id} value={invoice._id}>
 										<span className="font-number">#{invoice.invoiceNumber}</span>
-										{" — "}
+										{" · "}
 										{invoice.clientName}
 									</SelectItem>
 								))}
@@ -213,8 +202,8 @@ export function QuickReceiptSheet({
 							isUploading={isUploading}
 							hasImage={Boolean(imageStorageId)}
 							disabled={busy}
-							onFileSelect={(file) => void handleFileChange(file)}
-							onRemove={() => setImageStorageId(undefined)}
+							onFileSelect={(file) => receipt.upload(RECEIPT, file)}
+							onRemove={removeReceipt}
 						/>
 						<p className="text-xs text-muted-foreground">
 							JPEG, PNG, or HEIC
@@ -225,10 +214,9 @@ export function QuickReceiptSheet({
 						<Label htmlFor="quick-receipt-description">Description</Label>
 						<Input
 							id="quick-receipt-description"
-							placeholder="Travel, materials, meals…"
+							placeholder="Travel or materials"
 							value={description}
 							onChange={(e) => setDescription(e.target.value)}
-							className="rounded-none"
 						/>
 					</div>
 
@@ -243,7 +231,7 @@ export function QuickReceiptSheet({
 								placeholder="0.00"
 								value={amount}
 								onChange={(e) => setAmount(e.target.value)}
-								className="font-number rounded-none"
+								className="font-number"
 							/>
 						</div>
 						<div className="space-y-2">
@@ -251,12 +239,12 @@ export function QuickReceiptSheet({
 							<Popover>
 								<PopoverTrigger asChild>
 									<Button
-										variant="outline"
+										variant="field"
 										className={cn(
-											"font-number h-10 w-full justify-start rounded-none text-left font-normal",
+											"font-number w-full justify-start text-left",
 										)}
 									>
-										<CalendarIcon className="mr-2 h-4 w-4" />
+										<CalendarIcon className="h-4 w-4" />
 										{format(date, "MMM d, yyyy")}
 									</Button>
 								</PopoverTrigger>
@@ -276,19 +264,18 @@ export function QuickReceiptSheet({
 				<SheetFooter className="mt-8 gap-2 sm:flex-col">
 					<Button
 						type="button"
-						variant="brand"
-						className="w-full rounded-none font-dm"
+						className="w-full"
 						onClick={() => void handleSubmit()}
 						disabled={busy}
 					>
 						{isSaving ? (
 							<>
-								<Spinner className="h-4 w-4 mr-2" />
+								<Spinner className="h-4 w-4" />
 								Saving…
 							</>
 						) : (
 							<>
-								<Upload className="h-4 w-4 mr-2" />
+								<Upload className="h-4 w-4" />
 								Save expense
 							</>
 						)}
@@ -296,7 +283,7 @@ export function QuickReceiptSheet({
 					<Button
 						type="button"
 						variant="outline"
-						className="w-full rounded-none"
+						className="w-full"
 						onClick={() => onOpenChange(false)}
 						disabled={busy}
 					>

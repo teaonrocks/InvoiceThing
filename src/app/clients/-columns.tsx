@@ -21,6 +21,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { formatInvoiceCurrency } from "@/lib/invoice-format";
 import { ColumnHeader } from "@/components/data-table/column-header";
 import { Loader2, MoreHorizontal, Trash2 } from "lucide-react";
 
@@ -28,15 +29,18 @@ export interface ClientRow {
 	_id: Id<"clients">;
 	name: string;
 	email?: string;
-	address?: string | null;
-	contactPerson?: string | null;
-	createdAt: number;
-	invoiceCount?: number;
+	contactPerson?: string;
+	owed: number;
+	overdue: number;
+	lastInvoiceDate?: number;
+	lastInvoiceNumber?: string;
 }
 
 interface ClientColumnMeta {
+	onEditClient?: (client: ClientRow) => void;
 	onDeleteClient?: (client: ClientRow) => void;
 	isDeleting?: boolean;
+	isSelecting?: boolean;
 }
 
 export const clientColumns: ColumnDef<ClientRow>[] = [
@@ -65,12 +69,23 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 	{
 		accessorKey: "name",
 		header: ({ column }) => <ColumnHeader title="Client" column={column} />,
-		cell: ({ row }) => (
-			<div className="flex flex-col">
-				<span className="font-medium">{row.original.name}</span>
+		cell: ({ row, table }) => (
+			<div className="flex flex-col max-md:whitespace-normal max-md:wrap-anywhere md:max-w-52">
+				{(table.options.meta as ClientColumnMeta | undefined)?.isSelecting ? (
+					<span className="font-medium">{row.original.name}</span>
+				) : (
+					<Link
+						to="/clients/$id"
+						params={{ id: row.original._id }}
+						title={row.original.name}
+						className="font-medium md:truncate"
+					>
+						{row.original.name}
+					</Link>
+				)}
 				{row.original.contactPerson ? (
-					<span className="text-xs text-muted-foreground">
-						Contact: {row.original.contactPerson}
+					<span className="text-xs md:truncate text-muted-foreground">
+						{row.original.contactPerson}
 					</span>
 				) : null}
 			</div>
@@ -81,27 +96,53 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 		header: ({ column }) => <ColumnHeader title="Email" column={column} />,
 		cell: ({ row }) => (
 			<span className="text-sm text-muted-foreground">
-				{row.original.email || "Not provided"}
+				{row.original.email || "—"}
 			</span>
 		),
 	},
 	{
-		accessorKey: "address",
-		header: () => <ColumnHeader title="Address" />,
-		cell: ({ row }) => (
-			<span className="max-w-[260px] truncate text-sm text-muted-foreground">
-				{row.original.address || "—"}
-			</span>
+		accessorKey: "owed",
+		header: ({ column }) => (
+			<ColumnHeader
+				title="Owes you"
+				column={column}
+				className="w-full justify-end"
+			/>
+		),
+		cell: ({ row: { original } }) => (
+			<div className="font-number text-right">
+				{original.owed > 0 ? (
+					<span className="font-semibold">
+						{formatInvoiceCurrency(original.owed)}
+					</span>
+				) : (
+					<span className="text-muted-foreground">Nothing</span>
+				)}
+				{original.overdue > 0 ? (
+					<span className="block text-xs font-semibold text-destructive">
+						{formatInvoiceCurrency(original.overdue)} overdue
+					</span>
+				) : null}
+			</div>
 		),
 	},
 	{
-		accessorKey: "createdAt",
-		header: ({ column }) => <ColumnHeader title="Added" column={column} />,
-		cell: ({ row }) => (
-			<span className="text-sm">
-				{format(row.original.createdAt, "MMM d, yyyy")}
-			</span>
+		accessorKey: "lastInvoiceDate",
+		sortUndefined: "last",
+		header: ({ column }) => (
+			<ColumnHeader title="Last invoice" column={column} />
 		),
+		cell: ({ row: { original } }) =>
+			original.lastInvoiceDate === undefined ? (
+				<span className="text-muted-foreground">None yet</span>
+			) : (
+				<div className="font-number">
+					{format(original.lastInvoiceDate, "MMM d, yyyy")}
+					<span className="block text-xs text-muted-foreground">
+						#{original.lastInvoiceNumber}
+					</span>
+				</div>
+			),
 	},
 	{
 		id: "actions",
@@ -119,27 +160,21 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 							<Button
 								variant="ghost"
 								size="icon"
-								className="h-8 w-8 p-0"
+								className="size-10 p-0 md:size-8"
 								data-no-row-click
 							>
-								<span className="sr-only">Open menu</span>
+								<span className="sr-only">
+									Actions for {row.original.name}
+								</span>
 								<MoreHorizontal className="h-4 w-4" />
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end" className="w-44">
-							<DropdownMenuItem asChild data-no-row-click>
-								<Link to="/clients/$id" params={{ id: row.original._id }}>
-									View details
-								</Link>
-							</DropdownMenuItem>
-							<DropdownMenuItem asChild data-no-row-click>
-								<Link
-									to="/clients/$id"
-									params={{ id: row.original._id }}
-									search={{ mode: "edit" }}
-								>
-									Edit client
-								</Link>
+							<DropdownMenuItem
+								onSelect={() => meta?.onEditClient?.(row.original)}
+								data-no-row-click
+							>
+								Edit client
 							</DropdownMenuItem>
 							<AlertDialog>
 								<AlertDialogTrigger asChild>
@@ -154,11 +189,11 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 								<AlertDialogContent>
 									<AlertDialogHeader>
 										<AlertDialogTitle>
-											Delete client {row.original.name}?
+											Delete {row.original.name}?
 										</AlertDialogTitle>
 										<AlertDialogDescription>
-											This action is permanent and will remove the client and
-											any related records.
+											Their invoices are kept, but will no longer show the
+											client's details. You can't undo this.
 										</AlertDialogDescription>
 									</AlertDialogHeader>
 									<AlertDialogFooter>
@@ -171,9 +206,9 @@ export const clientColumns: ColumnDef<ClientRow>[] = [
 											className="bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:ring-destructive"
 										>
 											{isDeleting ? (
-												<Loader2 className="mr-2 h-4 w-4 animate-spin" />
+												<Loader2 className="h-4 w-4 animate-spin" />
 											) : (
-												<Trash2 className="mr-2 h-4 w-4" />
+												<Trash2 className="h-4 w-4" />
 											)}
 											Delete
 										</AlertDialogAction>

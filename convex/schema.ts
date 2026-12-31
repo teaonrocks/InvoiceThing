@@ -5,11 +5,21 @@ export default defineSchema({
 	// Users table - linked with Clerk
 	users: defineTable({
 		clerkId: v.string(),
-		email: v.string(),
+		// No longer saved. Cleared the next time each person signs in.
+		email: v.optional(v.string()),
 		name: v.optional(v.string()),
 		imageUrl: v.optional(v.string()),
 		createdAt: v.number(),
 	}).index("by_clerk_id", ["clerkId"]),
+
+	// Owner of each uploaded receipt or logo. Older files have no record here.
+	files: defineTable({
+		userId: v.id("users"),
+		storageId: v.id("_storage"),
+		// When to delete the file if nothing has saved it. Not set once it is
+		// known to be saved, or on files uploaded before this was recorded.
+		keepUntil: v.optional(v.number()),
+	}).index("by_storage_id", ["storageId"]),
 
 	// Clients table
 	clients: defineTable({
@@ -43,27 +53,20 @@ export default defineSchema({
 		roundingAdjustment: v.optional(v.number()), // Amount added/subtracted due to rounding
 		total: v.number(),
 		notes: v.optional(v.string()),
+		// Summary of the invoice's claims. Not set on invoices last saved before
+		// this was stored, so read it through claimSummary.ts.
+		claimsCount: v.optional(v.number()),
+		claimsTotal: v.optional(v.number()),
+		claimsMissingReceipt: v.optional(v.number()),
+		// Goes up whenever something the edit form saves is changed, so not for the
+		// status. Not set until the first change.
+		revision: v.optional(v.number()),
 		createdAt: v.number(),
 		updatedAt: v.number(),
 	})
 		.index("by_user", ["userId"])
 		.index("by_client", ["clientId"])
 		.index("by_invoice_number", ["invoiceNumber"]),
-
-	// Reusable line item history per client
-	clientLineItemHistory: defineTable({
-		userId: v.id("users"),
-		clientId: v.id("clients"),
-		description: v.string(),
-		unitPrice: v.number(),
-		normalizedDescription: v.string(),
-		lastUsedAt: v.number(),
-		usageCount: v.number(),
-		createdAt: v.number(),
-		updatedAt: v.number(),
-	})
-		.index("by_client", ["clientId"])
-		.index("by_user_client", ["userId", "clientId"]),
 
 	// Invoice line items table
 	lineItems: defineTable({
@@ -83,7 +86,9 @@ export default defineSchema({
 		date: v.number(), // Timestamp of when the expense occurred
 		order: v.number(), // For ordering claims
 		imageStorageId: v.optional(v.id("_storage")), // Optional receipt image
-	}).index("by_invoice", ["invoiceId"]),
+	})
+		.index("by_invoice", ["invoiceId"])
+		.index("by_image", ["imageStorageId"]),
 
 	// User settings table
 	settings: defineTable({
@@ -99,7 +104,12 @@ export default defineSchema({
 		invoiceAccentColor: v.optional(v.string()),
 		invoiceSecondaryColor: v.optional(v.string()),
 		invoiceFontFamily: v.optional(v.string()),
+		invoiceDesign: v.optional(
+			v.union(v.literal("modern"), v.literal("classic")),
+		),
 		createdAt: v.number(),
 		updatedAt: v.number(),
-	}).index("by_user", ["userId"]),
+	})
+		.index("by_user", ["userId"])
+		.index("by_logo", ["logoStorageId"]),
 });

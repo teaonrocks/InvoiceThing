@@ -1,41 +1,43 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useUser } from "@clerk/clerk-react";
-import { useMutation } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
 import { api } from "@/../convex/_generated/api";
-import { usePostHog } from "@posthog/react";
+import { usePostHog } from "@/lib/posthog";
 
 /**
  * Hook to sync the current Clerk user with Convex
- * This will create or update the user in the Convex database
+ * This will create the user in the Convex database if they are new.
+ * It runs again whenever Convex authenticates again.
  */
 export function useStoreUser() {
 	const { user } = useUser();
+	const { isAuthenticated } = useConvexAuth();
 	const storeUser = useMutation(api.users.store);
 	const posthog = usePostHog();
+	const [hasFailed, setHasFailed] = useState(false);
 
 	useEffect(() => {
-		if (!user) return;
+		setHasFailed(false);
+		if (!user || !isAuthenticated) return;
+		let cancelled = false;
 
 		const syncUser = async () => {
 			try {
-				await storeUser({
-					clerkId: user.id,
-					email: user.emailAddresses[0]?.emailAddress ?? "",
-					name: user.fullName ?? undefined,
-					imageUrl: user.imageUrl ?? undefined,
-				});
-
-				posthog.identify(user.id, {
-					email: user.emailAddresses[0]?.emailAddress,
-					name: user.fullName ?? undefined,
-				});
+				await storeUser({ clerkId: user.id });
+				posthog.identify(user.id);
 			} catch (error) {
 				console.error("Error syncing user:", error);
+				if (!cancelled) setHasFailed(true);
 			}
 		};
 
 		syncUser();
-	}, [user, storeUser, posthog]);
+		return () => {
+			cancelled = true;
+		};
+	}, [user, isAuthenticated, storeUser, posthog]);
+
+	return { hasFailed };
 }

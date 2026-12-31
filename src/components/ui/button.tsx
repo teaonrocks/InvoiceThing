@@ -5,36 +5,35 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-sm text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-semibold transition-[color,background-color,scale] active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-primary/90",
-        brand:
-          "bg-brand text-brand-foreground hover:bg-brand/90",
+          "rounded-full bg-primary text-primary-foreground hover:bg-primary/90",
         destructive:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         danger:
           "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
+          "bg-foreground/6 text-foreground hover:bg-foreground/10",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        field:
+          "border border-input bg-background font-normal hover:bg-accent active:scale-100",
         ghost: "hover:bg-accent hover:text-accent-foreground",
-        plain:
-          "rounded-none bg-transparent font-dm hover:bg-transparent hover:text-brand",
         link: "text-primary underline-offset-4 hover:underline",
-        tableHeader:
-          "h-auto rounded-none px-0 text-xs font-medium tracking-wide uppercase hover:bg-transparent hover:text-foreground",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-10 px-8",
-        icon: "h-9 w-9",
+        default: "h-10 px-5",
+        sm: "h-9 px-4",
+        lg: "h-12 px-7 text-base",
+        icon: "size-10",
       },
     },
+    compoundVariants: [
+      { variant: "field", size: "default", className: "px-3.5" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

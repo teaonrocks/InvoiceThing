@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils"
 
 export type InvoiceStatus = "draft" | "sent" | "paid" | "overdue"
 
-const STATUS_LABELS: Record<InvoiceStatus, string> = {
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
   draft: "Draft",
   sent: "Sent",
   paid: "Paid",
@@ -29,7 +29,7 @@ export function InvoiceStatusBadge({
 }) {
   return (
     <Badge variant={STATUS_VARIANTS[status]} className={cn("capitalize", className)}>
-      {STATUS_LABELS[status]}
+      {INVOICE_STATUS_LABELS[status]}
     </Badge>
   )
 }
