@@ -58,7 +58,7 @@ await expect(page.getByText("Your invoices use Classic now")).toBeVisible();
 await expect(design("Classic")).toBeChecked();
 await page.getByText("Modern", { exact: true }).click();
 await page.getByRole("button", { name: "Back" }).click();
-await expect(news).toBeVisible();
+await expect(news).toBeFocused();
 await next.click();
 await expect(design("Modern")).toBeChecked();
 await shot("design");
@@ -71,7 +71,7 @@ await expect(design("Modern")).toBeChecked();
 JS
 ```
 
-- **New user.** The design starts on Modern. Payment instructions and a logo show in the preview as they are added, and going back keeps them. Continuing saves everything and opens a new invoice that shows them.
+- **New user.** The design starts on Modern. Payment instructions and a logo show in the preview as they are added, and going back keeps them. The logo can be chosen with the keyboard, `Continue` waits while it is opened, and a wide one does not cover the text on a phone in either design. Continuing saves everything and opens a new invoice that shows them.
 
 ```bash
 $V drive onboarding/new <<'JS'
@@ -91,15 +91,56 @@ await next.click();
 await expect(details).toBeFocused();
 await payment.fill("PayNow 9123 4567");
 await expect(preview).toContainText("PayNow 9123 4567");
-await page.locator('input[type="file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await page.locator("main svg").first().screenshot() });
+await page.keyboard.press("Tab");
+await expect(page.locator('input[type="file"]')).toBeFocused();
+// Open the image slowly, like an old phone
+await page.evaluate(() => {
+	const open = window.createImageBitmap;
+	window.createImageBitmap = async (...args) => {
+		window.createImageBitmap = open;
+		await new Promise((resolve) => (window.finishOpening = resolve));
+		return open(...args);
+	};
+});
+const mark = await page.locator("main svg").first().boundingBox();
+await page.locator('input[type="file"]').setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: await page.screenshot({ clip: { ...mark, width: 150 } }) });
+await expect(page.getByText("Opening logo…")).toBeVisible();
+await expect(next).toBeDisabled();
+await page.locator("form").evaluate((form) => form.requestSubmit());
+await expect(details).toBeVisible();
+await page.evaluate(() => window.finishOpening());
 await page.getByRole("button", { name: "Use logo" }).click();
 await expect(page.getByRole("img", { name: "Invoice logo" })).toBeVisible();
 await shot("details");
 await page.setViewportSize({ width: 390, height: 844 });
 await shot("details-phone");
-await page.setViewportSize({ width: 1440, height: 1000 });
+const checkPreview = async () => {
+	const box = (locator) => locator.boundingBox();
+	const [paper, logo, total] = await Promise.all([preview, preview.getByRole("img"), preview.getByText("$1,280.00").last()].map(box));
+	expect(logo.width).toBeGreaterThan(40);
+	expect(total.x + total.width).toBeLessThan(paper.x + paper.width);
+	const range = (locator) => locator.evaluate((element) => {
+		const text = document.createRange();
+		text.selectNodeContents(element);
+		return text.getBoundingClientRect().right;
+	});
+	expect(await range(preview.getByText(/^invoice$/i))).toBeLessThanOrEqual(logo.x);
+	expect(await range(preview.getByText("#INV-0001"))).toBeLessThanOrEqual(logo.x);
+};
+await page.setViewportSize({ width: 320, height: 568 });
+await checkPreview();
 await back.click();
-await expect(step).toBeVisible();
+await expect(step).toBeFocused();
+await page.getByText("Classic", { exact: true }).click();
+await next.click();
+await checkPreview();
+await preview.scrollIntoViewIfNeeded();
+await shot("classic-small-phone");
+await page.setViewportSize({ width: 1440, height: 1000 });
+await checkPreview();
+await shot("classic");
+await back.click();
+await page.getByText("Modern", { exact: true }).click();
 await next.click();
 await expect(payment).toHaveValue("PayNow 9123 4567");
 await expect(page.getByRole("img", { name: "Invoice logo" })).toBeVisible();

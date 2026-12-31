@@ -144,24 +144,27 @@ const restoreLogin = async () => {
 	await page.goto("about:blank");
 	await context.addCookies(login);
 };
-for (const [date, isShown] of [
-	[new Date(year, 11, 31, 23, 50), false],
-	[new Date(year + 1, 0, 15, 0, 5), false],
-	[new Date(year + 1, 0, 1, 0, 5), true],
-	[new Date(year + 1, 0, 14, 23, 50), true],
-]) {
+try {
+	for (const [date, isShown] of [
+		[new Date(year, 11, 31, 23, 50), false],
+		[new Date(year + 1, 0, 15, 0, 5), false],
+		[new Date(year + 1, 0, 1, 0, 5), true],
+		[new Date(year + 1, 0, 14, 23, 50), true],
+	]) {
+		await restoreLogin();
+		await page.clock.setFixedTime(date);
+		await goto("/dashboard", "Dashboard");
+		// The banner loads with the invoices, so wait for them first.
+		await expect(page.getByRole("main").getByRole("button", { name: /YEAR-|INV-/ }).first()).toBeVisible();
+		await expect(banner).toBeVisible({ visible: isShown });
+		await shot(`${date.getMonth() + 1}-${date.getDate()}`);
+	}
+	await banner.click();
+	await expect(page.getByRole("heading", { name: `${year} Wrapped`, level: 1 })).toBeVisible();
+	await expect(page.getByRole("progressbar")).toBeVisible();
+} finally {
 	await restoreLogin();
-	await page.clock.setFixedTime(date);
-	await goto("/dashboard", "Dashboard");
-	// The banner loads with the invoices, so wait for them first.
-	await expect(page.getByRole("main").getByRole("button", { name: /YEAR-|INV-/ }).first()).toBeVisible();
-	await expect(banner).toBeVisible({ visible: isShown });
-	await shot(`${date.getMonth() + 1}-${date.getDate()}`);
 }
-await banner.click();
-await expect(page.getByRole("heading", { name: `${year} Wrapped`, level: 1 })).toBeVisible();
-await expect(page.getByRole("progressbar")).toBeVisible();
-await restoreLogin();
 JS
 ```
 

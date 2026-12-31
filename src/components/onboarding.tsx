@@ -68,12 +68,14 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 	const [stepIndex, setStepIndex] = useState(0);
 	const step = steps[stepIndex];
 	const isLastStep = stepIndex === steps.length - 1;
+	const [hasMoved, setHasMoved] = useState(false);
 	// People from before designs existed have only seen Classic
 	const [design, setDesign] = useState<InvoiceDesign>(
 		account === "existing" ? "classic" : "modern",
 	);
 	const [paymentInstructions, setPaymentInstructions] = useState("");
 	const [logoStorageId, setLogoStorageId] = useState<Id<"_storage">>();
+	const [isReadingLogo, setIsReadingLogo] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [error, setError] = useState<string>();
 
@@ -105,13 +107,17 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 		);
 	}
 
+	const isBusy = isSaving || isReadingLogo || logoUpload.isUploading;
+
 	const goTo = (index: number) => {
 		setError(undefined);
+		setHasMoved(true);
 		setStepIndex(index);
 	};
 
 	const handleSubmit = async (event: FormEvent) => {
 		event.preventDefault();
+		if (isBusy) return;
 		if (!isLastStep) {
 			goTo(stepIndex + 1);
 			return;
@@ -168,7 +174,7 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 					type="submit"
 					size="lg"
 					className="flex-1 sm:flex-none"
-					disabled={isSaving || logoUpload.isUploading}
+					disabled={isBusy}
 				>
 					{isSaving ? <Spinner className="h-4 w-4" /> : null}
 					Continue
@@ -188,7 +194,10 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 			<form key={step} onSubmit={handleSubmit} className="mt-10">
 				{step === "news" ? (
 					<>
-						<StepHeading isFocused={false} title="InvoiceThing is now Pare Invoice">
+						<StepHeading
+							isFocused={hasMoved}
+							title="InvoiceThing is now Pare Invoice"
+						>
 							It has a new name and a new look. Your invoices, clients and settings
 							are all still here.
 						</StepHeading>
@@ -198,7 +207,7 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 				) : step === "design" ? (
 					<>
 						<StepHeading
-							isFocused={stepIndex > 0}
+							isFocused={hasMoved}
 							title="Choose how your invoices look"
 						>
 							{account === "existing"
@@ -221,7 +230,7 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 				) : (
 					<div className="grid items-start gap-10 lg:grid-cols-2">
 						<div>
-							<StepHeading isFocused title="Tell clients how to pay you">
+							<StepHeading isFocused={hasMoved} title="Tell clients how to pay you">
 								Your payment instructions and logo go on every invoice. Leave them
 								blank to add them later in Settings.
 							</StepHeading>
@@ -230,6 +239,7 @@ function OnboardingSteps({ account }: { account: keyof typeof STEPS }) {
 								onPaymentInstructionsChange={setPaymentInstructions}
 								logoUrl={uploadedLogoUrl ?? undefined}
 								isUploading={logoUpload.isUploading}
+								onLogoReadingChange={setIsReadingLogo}
 								onLogoSelect={(file) => logoUpload.upload(LOGO, file)}
 								onLogoRemove={() => {
 									logoUpload.remove(LOGO);
@@ -259,7 +269,7 @@ function StepHeading({
 	children,
 }: {
 	title: string;
-	/** Move focus here, because the button that led to this step is gone. */
+	/** Move focus here, because the button that led here is gone. */
 	isFocused: boolean;
 	children: ReactNode;
 }) {
@@ -324,6 +334,7 @@ function DetailsFields({
 	onPaymentInstructionsChange,
 	logoUrl,
 	isUploading,
+	onLogoReadingChange,
 	onLogoSelect,
 	onLogoRemove,
 	disabled,
@@ -332,6 +343,7 @@ function DetailsFields({
 	onPaymentInstructionsChange: (value: string) => void;
 	logoUrl?: string;
 	isUploading: boolean;
+	onLogoReadingChange: (isReading: boolean) => void;
 	onLogoSelect: (file: File) => void;
 	onLogoRemove: () => void;
 	disabled: boolean;
@@ -360,6 +372,7 @@ function DetailsFields({
 					logoUrl={logoUrl}
 					onFileSelect={onLogoSelect}
 					onRemove={onLogoRemove}
+					onReadingChange={onLogoReadingChange}
 					isUploading={isUploading}
 					disabled={disabled}
 				/>
