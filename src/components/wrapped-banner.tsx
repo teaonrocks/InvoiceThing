@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useAppData } from "@/context/app-data-provider";
-import { countLabel } from "@/lib/utils";
 import { buildWrapped, getWrappedYear, isWrappedSeason } from "@/lib/wrapped";
 import { getSheetPath } from "@/lib/wrapped-emblem";
 
@@ -18,7 +17,7 @@ export function WrappedBanner() {
 	);
 	if (!wrapped) return null;
 
-	const { year, invoiceCount, isFull } = wrapped;
+	const { year } = wrapped;
 	return (
 		<Link
 			to="/wrapped"
@@ -26,12 +25,10 @@ export function WrappedBanner() {
 		>
 			<span className="min-w-0">
 				<span className="block text-xl leading-tight font-bold tracking-tight text-balance sm:text-2xl">
-					{isFull ? "What kind of freelancer were you?" : `Your ${year} Wrapped`}
+					Your year, in invoices.
 				</span>
 				<span className="mt-1 flex items-center gap-1.5 text-sm font-medium sm:text-base">
-					{isFull
-						? `Open your ${year} Wrapped`
-						: `See what ${countLabel(invoiceCount, "invoice")} added up to`}
+					Unwrap your {year}
 					<ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
 				</span>
 			</span>
