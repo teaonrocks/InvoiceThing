@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
-import { requireFiles, requireUser } from "./access";
+import { requireFiles, requireUser, resolveUserId } from "./access";
 import { deleteUnusedFiles } from "./files";
 
 const invoiceDesign = v.union(v.literal("modern"), v.literal("classic"));
@@ -80,7 +80,8 @@ export const upsert = mutation({
 			invoiceAccentColor: args.invoiceAccentColor,
 			invoiceSecondaryColor: args.invoiceSecondaryColor,
 			invoiceFontFamily: args.invoiceFontFamily,
-			invoiceDesign: args.invoiceDesign,
+			// Tabs opened before designs existed leave this out
+			...(args.invoiceDesign && { invoiceDesign: args.invoiceDesign }),
 		};
 
 		if (args.logoStorageId !== undefined) {
@@ -131,7 +132,31 @@ export const upsert = mutation({
 	},
 });
 
-// Save the design and the colours and font that go with it. Keeps other settings.
+// Whether the caller has chosen an invoice design. If not, whether they used the
+// app before designs existed. Null if they have no user record yet. Leave out
+// userId to skip looking it up first.
+export const getDesignStatus = query({
+	args: { userId: v.optional(v.id("users")) },
+	handler: async (ctx, args) => {
+		const userId = await resolveUserId(ctx, args.userId);
+		if (!userId) return null;
+		const settings = await ctx.db
+			.query("settings")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.unique();
+		if (settings?.invoiceDesign) return "chosen";
+		if (settings) return "existing";
+		const invoice = await ctx.db
+			.query("invoices")
+			.withIndex("by_user", (q) => q.eq("userId", userId))
+			.first();
+		return invoice ? "existing" : "new";
+	},
+});
+
+// Save the first choice of design, with its colours and font. Keeps the other
+// settings. Does nothing once a design is chosen, so a slow or second tab cannot
+// undo it. Later changes go through upsert.
 export const chooseDesign = mutation({
 	args: {
 		userId: v.id("users"),
@@ -146,8 +171,9 @@ export const chooseDesign = mutation({
 			.query("settings")
 			.withIndex("by_user", (q) => q.eq("userId", userId))
 			.unique();
-		const updatedAt = Date.now();
+		if (existing?.invoiceDesign) return;
 
+		const updatedAt = Date.now();
 		if (existing) {
 			await ctx.db.patch(existing._id, { ...theme, updatedAt });
 			return;

@@ -1,7 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/../convex/_generated/api";
-import type { Id } from "@/../convex/_generated/dataModel";
 import { InvoiceDesignPicker } from "@/components/invoice-design-picker";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
@@ -10,51 +9,54 @@ import { useAppData } from "@/context/app-data-provider";
 import { useInvoiceBrandingFont } from "@/hooks/use-invoice-branding-font";
 import { useInvoiceSettingsBranding } from "@/hooks/use-invoice-settings-branding";
 import {
+	buildInvoiceBranding,
 	switchInvoiceTheme,
-	type InvoiceBranding,
 	type InvoiceDesign,
 } from "@/lib/invoice-branding";
 
 /**
- * Asks for an invoice design before showing the page, once per account. People
- * who used the app before designs existed have only seen Classic, so it starts
- * on that for them.
+ * Asks for an invoice design before showing the page, once per account. The page
+ * waits until this is known, so it never replaces one that is in use.
  */
 export function InvoiceDesignStep({ children }: { children: ReactNode }) {
-	const { currentUser, invoices } = useAppData();
-	const userId = currentUser?._id;
-	const settings = useQuery(api.settings.get, userId ? { userId } : "skip");
-	const needsDesign = settings !== undefined && !settings.invoiceDesign;
-	const branding = useInvoiceSettingsBranding(needsDesign ? userId : undefined);
+	const { designStatus } = useAppData();
+	// Unknown while the login is being restored, which must not change the page
+	const [lastStatus, setLastStatus] = useState(designStatus);
+	if (designStatus && designStatus !== lastStatus) setLastStatus(designStatus);
 
-	if (!userId || !needsDesign || !branding || !invoices) return children;
-
-	return (
-		<ChooseDesign
-			key={userId}
-			userId={userId}
-			branding={branding}
-			isExistingUser={"_id" in settings || invoices.length > 0}
-		/>
-	);
+	if (lastStatus !== "existing" && lastStatus !== "new") return children;
+	return <ChooseDesign isExistingUser={lastStatus === "existing"} />;
 }
 
-function ChooseDesign({
-	userId,
-	branding,
-	isExistingUser,
-}: {
-	userId: Id<"users">;
-	branding: InvoiceBranding;
-	isExistingUser: boolean;
-}) {
+function ChooseDesign({ isExistingUser }: { isExistingUser: boolean }) {
+	const { currentUser } = useAppData();
+	const userId = currentUser?._id;
+	const settings = useQuery(api.settings.get, userId ? { userId } : "skip");
+	const branding = useInvoiceSettingsBranding(userId);
 	const chooseDesign = useMutation(api.settings.chooseDesign);
+	// People from before designs existed have only seen Classic
 	const [design, setDesign] = useState<InvoiceDesign>(
-		isExistingUser ? "classic" : branding.design,
+		isExistingUser ? "classic" : "modern",
 	);
 	const [status, setStatus] = useState<"idle" | "saving" | "failed">("idle");
-	const theme = switchInvoiceTheme(branding, branding.design, design);
-	useInvoiceBrandingFont(theme.fontKey);
+
+	// Start from Classic, which the saved colours and font were chosen for. Going
+	// through Modern would drop any that match its defaults.
+	const classicTheme = buildInvoiceBranding({
+		...settings,
+		invoiceDesign: "classic",
+	});
+	const theme = switchInvoiceTheme(classicTheme, "classic", design);
+	useInvoiceBrandingFont(branding && theme.fontKey);
+
+	if (!userId || !branding) {
+		return (
+			<div role="status" className="flex min-h-screen items-center justify-center">
+				<Spinner className="size-5 text-muted-foreground" />
+				<span className="sr-only">Loading invoice designs</span>
+			</div>
+		);
+	}
 
 	const handleSubmit = async (event: FormEvent) => {
 		event.preventDefault();
@@ -89,8 +91,10 @@ function ChooseDesign({
 				<InvoiceDesignPicker
 					value={design}
 					onChange={setDesign}
-					theme={theme}
+					theme={classicTheme}
+					themeDesign="classic"
 					logoUrl={branding.logoUrl}
+					disabled={status === "saving"}
 				/>
 				{status === "failed" ? (
 					<p role="alert" className="text-sm text-destructive">

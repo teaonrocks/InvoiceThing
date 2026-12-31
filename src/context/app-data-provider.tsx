@@ -18,6 +18,8 @@ interface AppDataContextValue {
 		  })[]
 		| undefined;
 	clients: Doc<"clients">[] | undefined;
+	designStatus: FunctionReturnType<typeof api.settings.getDesignStatus> | undefined;
+	/** Whether pages can be shown. */
 	isReady: boolean;
 }
 
@@ -43,6 +45,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 	);
 	const clients = useQuery(api.clients.getByUser, canQuery ? {} : "skip");
 
+	const designStatus = useQuery(
+		api.settings.getDesignStatus,
+		canQuery ? {} : "skip"
+	);
+
 	const invoices = useMemo(
 		() => joinClients(listedInvoices, clients),
 		[clients, listedInvoices]
@@ -56,9 +63,10 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
 			// Hold these back until the user is confirmed after an account switch.
 			invoices: currentUser ? invoices : undefined,
 			clients: currentUser ? clients : undefined,
-			isReady: Boolean(currentUser?._id),
+			designStatus,
+			isReady: Boolean(currentUser?._id && designStatus),
 		}),
-		[clients, currentUser, invoices, isLoaded, user]
+		[clients, currentUser, designStatus, invoices, isLoaded, user]
 	);
 
 	return (

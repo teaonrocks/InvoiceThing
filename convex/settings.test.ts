@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import schema from "./schema";
 
@@ -11,6 +11,13 @@ const modern = {
 	invoiceAccentColor: "#0A0A0A",
 	invoiceSecondaryColor: "#F5F5F5",
 	invoiceFontFamily: "inter",
+};
+
+const oldSettings = {
+	invoicePrefix: "PARE",
+	invoiceNumberStart: 40,
+	dueDateDays: 7,
+	taxRate: 0.09,
 };
 
 async function setup() {
@@ -28,10 +35,7 @@ test("choosing a design keeps the other settings", async () => {
 	});
 	await as.mutation(api.settings.upsert, {
 		userId,
-		invoicePrefix: "PARE",
-		invoiceNumberStart: 40,
-		dueDateDays: 7,
-		taxRate: 0.09,
+		...oldSettings,
 		paymentInstructions: "Bank transfer",
 		enableRounding: true,
 		roundingIncrement: 1,
@@ -51,7 +55,7 @@ test("choosing a design keeps the other settings", async () => {
 	).not.toBeNull();
 });
 
-test("a new user who chooses a design gets the default settings", async () => {
+test("only the first choice counts, and a new user gets the default settings", async () => {
 	const { as, userId, read } = await setup();
 	const defaults = await read();
 	await as.mutation(api.settings.chooseDesign, { userId, ...modern });
@@ -59,11 +63,52 @@ test("a new user who chooses a design gets the default settings", async () => {
 		userId,
 		...modern,
 		invoiceDesign: "classic",
+		invoiceAccentColor: "#EB3D58",
 	});
 
+	expect(await read()).toMatchObject({ ...defaults, ...modern });
+});
+
+test("a tab from before designs existed keeps the design when it saves", async () => {
+	const { as, userId, read } = await setup();
+	await as.mutation(api.settings.chooseDesign, { userId, ...modern });
+	await as.mutation(api.settings.upsert, { userId, ...oldSettings });
+
 	expect(await read()).toMatchObject({
-		...defaults,
-		...modern,
-		invoiceDesign: "classic",
+		invoicePrefix: "PARE",
+		invoiceDesign: "modern",
+	});
+});
+
+describe("whether to ask for a design", () => {
+	test("a new account is new until it chooses", async () => {
+		const { as, userId } = await setup();
+		expect(await as.query(api.settings.getDesignStatus, {})).toBe("new");
+		await as.mutation(api.settings.chooseDesign, { userId, ...modern });
+		expect(await as.query(api.settings.getDesignStatus, {})).toBe("chosen");
+	});
+
+	test("saved settings make an account an existing one", async () => {
+		const { as, userId } = await setup();
+		await as.mutation(api.settings.upsert, { userId, ...oldSettings });
+		expect(await as.query(api.settings.getDesignStatus, {})).toBe("existing");
+	});
+
+	test("so does an invoice without saved settings", async () => {
+		const { as, userId } = await setup();
+		const clientId = await as.mutation(api.clients.create, {
+			userId,
+			name: "Client",
+		});
+		await as.mutation(api.invoices.create, {
+			userId,
+			clientId,
+			invoiceNumber: "INV-0001",
+			issueDate: 1,
+			dueDate: 2,
+			status: "draft",
+			lineItems: [],
+		});
+		expect(await as.query(api.settings.getDesignStatus, {})).toBe("existing");
 	});
 });

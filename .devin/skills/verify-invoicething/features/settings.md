@@ -96,7 +96,7 @@ expect((await db("settings"))[0].logoStorageId).toBe(saved);
 JS
 ```
 
-- **Choose a design once.** An account from before designs existed is asked on any page, starting on Classic. Choosing Modern keeps the other settings and opens the page that was asked for. A new account starts on Modern. Neither is asked again.
+- **Choose a design once.** An account from before designs existed is asked on any page, starting on Classic. Choosing Modern keeps the other settings and opens the page that was asked for. A new account starts on Modern. Neither is asked again. The page behind never shows first, because people could start typing in it.
 
 ```bash
 $V drive settings/design-step <<'JS'
@@ -104,10 +104,27 @@ const step = page.getByRole("heading", { name: "Choose how your invoices look", 
 const design = (name) => page.getByRole("radio", { name });
 const next = page.getByRole("button", { name: "Continue" });
 const settings = async () => (await db("settings"))[0];
+await goto("/dashboard", "Dashboard");
+const { origin } = new URL(page.url());
 await page.goto("about:blank");
 await makeOld();
 const before = await settings();
 expect(before.invoiceDesign).toBeUndefined();
+const probe = await context.newPage();
+try {
+	await probe.addInitScript(() => {
+		window.headings = new Set();
+		new MutationObserver(() => {
+			const heading = document.querySelector("h1");
+			if (heading) window.headings.add(heading.textContent);
+		}).observe(document, { childList: true, subtree: true });
+	});
+	await probe.goto(`${origin}/invoices/new`);
+	await expect(probe.getByRole("button", { name: "Continue" })).toBeVisible();
+	expect(await probe.evaluate(() => [...window.headings])).toEqual(["Choose how your invoices look"]);
+} finally {
+	await probe.close();
+}
 await goto("/invoices", "Choose how your invoices look");
 await expect(page.getByText("Your invoices use Classic now")).toBeVisible();
 await expect(design("Classic")).toBeChecked();

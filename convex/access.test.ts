@@ -116,6 +116,7 @@ function attacksOn({ owner, storageId }: Setup): Record<string, object> {
 			invoiceFontFamily: "inter",
 		},
 		"settings:get": { userId },
+		"settings:getDesignStatus": { userId },
 		"settings:getNextInvoiceNumber": { userId },
 		"settings:upsert": { userId, paymentInstructions: "Changed" },
 		"users:getCurrentUser": { clerkId },
