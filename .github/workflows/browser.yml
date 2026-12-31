@@ -28,8 +28,6 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Install mobile WebKit and its dependencies
-        run: npx --yes playwright@1.66.1 install --with-deps webkit
       - name: Install pdftotext for invoice PDF checks
         run: |
           sudo apt-get update
