@@ -90,18 +90,6 @@ export function InvoiceFormPage({
 	);
 }
 
-/** Browsers only scroll to the caret, which can leave the rest behind the bottom bar. */
-function revealField({ currentTarget, target }: React.SyntheticEvent) {
-	// Fields in popovers bubble here too, but are not part of the page
-	if (
-		target instanceof Element &&
-		currentTarget.contains(target) &&
-		target.matches("input, textarea")
-	) {
-		target.scrollIntoView({ block: "nearest" });
-	}
-}
-
 export function InvoiceEditorLayout({
 	onSubmit,
 	controls,
@@ -112,21 +100,11 @@ export function InvoiceEditorLayout({
 	preview: ReactNode;
 }) {
 	const isMobile = useIsMobile();
-	const isPressing = useRef(false);
 
 	return (
 		<form
 			id={INVOICE_EDITOR_FORM_ID}
 			onSubmit={onSubmit}
-			// Moving the page during a press would select text, so a press waits for its click
-			onMouseDown={() => {
-				isPressing.current = true;
-				setTimeout(() => (isPressing.current = false));
-			}}
-			onFocus={(e) => {
-				if (!isPressing.current) revealField(e);
-			}}
-			onClick={isMobile ? revealField : undefined}
 			className="relative mt-6"
 		>
 			<div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-6 xl:gap-8">
@@ -349,28 +327,23 @@ export function InvoiceFormActions({
 	}
 
 	return (
-		<div
-			data-invoice-form-bar
-			className="fixed inset-x-0 bottom-0 z-20 border-t bg-background px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden"
-		>
-			<div className="flex gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					onClick={onCancel}
-					disabled={isSubmitting}
-					className="flex-1"
-				>
-					{cancelLabel}
-				</Button>
-				<Button
-					type="submit"
-					disabled={isSubmitting || isUploading}
-					className="flex-1"
-				>
-					{submitContent}
-				</Button>
-			</div>
+		<div className="flex gap-2 px-1 md:hidden">
+			<Button
+				type="button"
+				variant="outline"
+				onClick={onCancel}
+				disabled={isSubmitting}
+				className="flex-1"
+			>
+				{cancelLabel}
+			</Button>
+			<Button
+				type="submit"
+				disabled={isSubmitting || isUploading}
+				className="flex-1"
+			>
+				{submitContent}
+			</Button>
 		</div>
 	);
 }
