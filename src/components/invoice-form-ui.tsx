@@ -113,11 +113,15 @@ export function InvoiceEditorLayout({
 }) {
 	const isMobile = useIsMobile();
 	const isPressing = useRef(false);
+	const isMouse = useRef(false);
 
 	return (
 		<form
 			id={INVOICE_EDITOR_FORM_ID}
 			onSubmit={onSubmit}
+			onPointerDown={(e) => {
+				isMouse.current = e.pointerType === "mouse";
+			}}
 			// Moving the page during a press would select text, so a press waits for its click
 			onMouseDown={() => {
 				isPressing.current = true;
@@ -126,7 +130,10 @@ export function InvoiceEditorLayout({
 			onFocus={(e) => {
 				if (!isPressing.current) revealField(e);
 			}}
-			onClick={isMobile ? revealField : undefined}
+			// After a touch, Safari moves the field above the keyboard, unless we scroll too
+			onClick={(e) => {
+				if (isMobile && isMouse.current) revealField(e);
+			}}
 			className="relative mt-6"
 		>
 			<div className="grid grid-cols-1 gap-8 lg:grid-cols-2 lg:items-start lg:gap-6 xl:gap-8">

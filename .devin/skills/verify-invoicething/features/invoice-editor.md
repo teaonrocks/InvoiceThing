@@ -524,7 +524,7 @@ await checkFocus("edit");
 JS
 ```
 
-- **Focus fields in mobile WebKit.** On a new and a saved invoice, in portrait, with a short viewport, and in landscape, reach the fields with Tab, Shift+Tab, `focus()`, and a tap on a field that the bar half covers. Every focused field ends up clear of both bars. Notes stay clear while typing, and the page does not move while the mouse is held down.
+- **Focus fields in mobile WebKit.** On a new and a saved invoice, in portrait, with a short viewport, and in landscape, reach the fields with Tab, Shift+Tab, `focus()`, and a click on Notes while the bar half covers them. Every focused field ends up clear of both bars. Notes stay clear while typing, and the page does not move while the mouse is held down. The form also does not scroll after a tap, because that stops Safari from moving the field above the keyboard. There is no keyboard here, so check that part on an iPhone or in the iOS Simulator.
 
 ```bash
 $V drive --webkit invoice-editor/webkit-focus <<'JS'
@@ -587,9 +587,14 @@ const check = async (label, submit) => {
 	}
 	await shot(`${label}-notes`);
 	for (const field of fields) {
-		await page.touchscreen.tap(...(await halfCover(field)));
+		const point = await halfCover(field);
+		const before = await page.evaluate(() => scrollY);
+		await page.touchscreen.tap(...point);
 		await expect(field).toBeFocused();
-		await record("tap");
+		expect(await page.evaluate(async () => {
+			for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+			return scrollY;
+		})).toBe(before);
 	}
 	await page.mouse.move(...(await halfCover(notes)));
 	const before = await page.evaluate(() => scrollY);
