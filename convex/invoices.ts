@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -64,6 +64,11 @@ function calculateInvoiceTotals(
 	}
 
 	return { subtotal, tax, roundingAdjustment, total };
+}
+
+/** Identifies what the edit form loads. Save the next one whenever that changes. */
+function getRevision(invoice: Doc<"invoices">) {
+	return invoice.revision ?? 0;
 }
 
 async function patchInvoiceTotals(
@@ -328,6 +333,7 @@ export const get = query({
 
 		return {
 			...invoice,
+			revision: getRevision(invoice),
 			client,
 			lineItems,
 			claims,
@@ -408,10 +414,20 @@ export const update = mutation({
 			)
 		),
 		taxRate: v.optional(v.number()),
+		/** The revision the form loaded. Tabs opened before this existed omit it. */
+		expectedRevision: v.optional(v.number()),
 	},
 	handler: async (ctx, args) => {
 		await requireUser(ctx, args.userId);
 		const invoice = await requireInvoice(ctx, args.invoiceId);
+		// Check this first, because the form may still use a receipt that has since
+		// been deleted.
+		if (
+			args.expectedRevision !== undefined &&
+			args.expectedRevision !== getRevision(invoice)
+		) {
+			throw new ConvexError("Invoice changed");
+		}
 		// Keep invoices editable after their client is deleted.
 		const isDeletedClient =
 			args.clientId === invoice.clientId &&
@@ -454,6 +470,7 @@ export const update = mutation({
 			...totals,
 			...summarizeClaims(claims),
 			notes: args.notes,
+			revision: getRevision(invoice) + 1,
 			updatedAt: Date.now(),
 		});
 
@@ -594,6 +611,7 @@ export const addClaimToInvoice = mutation({
 		});
 
 		await patchInvoiceTotals(ctx, args.invoiceId, invoice.userId);
+		await ctx.db.patch(args.invoiceId, { revision: getRevision(invoice) + 1 });
 
 		return claimId;
 	},
