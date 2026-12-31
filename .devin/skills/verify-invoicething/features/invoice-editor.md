@@ -12,8 +12,9 @@ The invoice form lets a user bill a client for line items and expenses, with a p
 - `invoice-due-date` follows the issue date until the user chooses a due date, and again once they return to the automatic date.
 - `invoice-quantity` accepts a blank or decimal quantity while typing, and refuses to save it blank or zero.
 - `invoice-edit` changes a saved invoice and its total.
+- `invoice-conflict` refuses to save over a change made elsewhere, and offers the latest version.
 - `invoice-leave` asks before leaving with unsaved changes, and only then.
-- `invoice-phone-focus` keeps the focused field above the bottom bar on a phone, in Chrome and in mobile WebKit.
+- `invoice-phone-focus` keeps the focused field in view on a phone, with the form's buttons after the last field.
 
 ## How to get to it (user POV)
 
@@ -352,6 +353,112 @@ expect((await db("invoices")).find((i) => i.invoiceNumber === "INV-1007").total)
 JS
 ```
 
+- **Save after the invoice changed elsewhere.** Edit `INV-1007` and attach a receipt, then add another receipt from a phone. Saving is refused and nothing is lost. `Back to my changes` has the focus, and returns it to `Save changes`. While the page has not heard about the change, `Load latest version` waits, then says that it failed, and keeps the form. Once it has, it replaces the form and deletes only its unsaved receipt. Marking the invoice as paid then does not block saving.
+
+```bash
+$V drive invoice-editor/conflict <<'JS'
+// Hold back query results, in order, until the journey lets them through
+const held = [];
+let holding = false;
+await page.routeWebSocket(/\/sync/, (socket) => {
+	const server = socket.connectToServer();
+	server.onMessage((message) => {
+		const isResult = JSON.parse(String(message)).type.startsWith("Transition");
+		if (holding && isResult) held.push(() => socket.send(message));
+		else socket.send(message);
+	});
+});
+// Headless Chrome cannot always capture a page behind another tab, so close it
+const onPhone = async (use) => {
+	const phone = await context.newPage();
+	try {
+		await phone.setViewportSize({ width: 390, height: 844 });
+		await phone.goto(new URL(`/invoices/${invoice._id}`, page.url()).href);
+		await use(phone);
+	} finally {
+		await phone.close();
+	}
+};
+const notes = page.getByRole("textbox", { name: "Notes" });
+const submit = page.getByRole("button", { name: "Save changes" });
+const conflict = page.getByRole("alertdialog", { name: "This invoice has a newer version" });
+const back = conflict.getByRole("button", { name: "Back to my changes" });
+const load = conflict.getByRole("button", { name: "Load latest version" });
+const expense = page.getByPlaceholder("Travel or materials");
+const photo = { name: "receipt.png", mimeType: "image/png", buffer: await page.screenshot() };
+const files = async () => (await db("files")).map((f) => f.storageId);
+const invoice = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1007");
+await goto(`/invoices/${invoice._id}/edit`, "Edit invoice");
+await notes.fill("From the laptop");
+await page.getByRole("button", { name: "Add expense" }).click();
+await expense.fill("Parking");
+await page.getByRole("spinbutton", { name: "Amount" }).fill("45");
+await page.locator('input[id^="claim-image-"]').setInputFiles(photo);
+await expect(page.getByText("Receipt attached", { exact: true })).toBeVisible();
+const [unsaved] = await files();
+holding = true;
+await onPhone(async (phone) => {
+	await phone.getByRole("button", { name: "Add receipt" }).click();
+	const sheet = phone.getByRole("dialog", { name: "Upload receipt" });
+	await sheet.locator("#quick-receipt-gallery").setInputFiles(photo);
+	await expect(sheet.getByText("Receipt attached")).toBeVisible();
+	await sheet.getByLabel("Description").fill("Crew meal");
+	await sheet.getByLabel("Amount").fill("20");
+	await sheet.getByRole("button", { name: "Save expense" }).click();
+	await expect(sheet).toBeHidden();
+});
+const [added] = await db("claims");
+const keepsForm = async () => {
+	await expect(notes).toHaveValue("From the laptop");
+	await expect(expense).toHaveValue("Parking");
+	expect(await db("claims")).toEqual([added]);
+	expect((await files()).sort()).toEqual([unsaved, added.imageStorageId].sort());
+};
+await submit.click();
+await expect(conflict).toHaveCSS("opacity", "1");
+await expect(back).toBeFocused();
+await shot("refused");
+await page.keyboard.press("Tab");
+await expect(load).toBeFocused();
+await page.keyboard.press("Enter");
+await expect(conflict.getByRole("button", { name: "Loading…" })).toBeFocused();
+await expect(conflict.getByRole("alert")).toContainText("Couldn't load the latest version");
+await shot("not-loaded");
+await page.keyboard.press("Escape");
+await expect(conflict).toBeHidden();
+await expect(submit).toBeFocused();
+await keepsForm();
+await page.setViewportSize({ width: 390, height: 844 });
+await submit.click();
+await expect(conflict).toHaveCSS("opacity", "1");
+await shot("refused-phone");
+await load.click();
+await expect(conflict.getByRole("button", { name: "Loading…" })).toBeVisible();
+await back.click();
+expect(held.length).toBeGreaterThan(0);
+holding = false;
+held.splice(0).forEach((send) => send());
+await keepsForm();
+await submit.click();
+await load.click();
+await expect(expense).toHaveValue("Crew meal");
+await expect(notes).toHaveValue("");
+await expect.poll(files).toEqual([added.imageStorageId]);
+await shot("latest");
+await notes.fill("Thanks");
+await onPhone(async (phone) => {
+	await phone.getByRole("combobox", { name: "Invoice status" }).click();
+	await phone.getByRole("option", { name: "Paid" }).click();
+	await expect.poll(async () => (await db("invoices")).find((i) => i._id === invoice._id).status).toBe("paid");
+});
+await submit.click();
+await expect(page.getByRole("heading", { name: "Northwind Design Co.", level: 1 })).toBeVisible();
+expect((await db("invoices")).find((i) => i._id === invoice._id)).toMatchObject({ status: "paid", notes: "Thanks", total: 520 });
+expect(await db("claims")).toMatchObject([{ description: "Crew meal", imageStorageId: added.imageStorageId }]);
+expect(await files()).toEqual([added.imageStorageId]);
+JS
+```
+
 - **Type a decimal quantity.** On a new invoice, then on `INV-1007`, clear `Qty` with the keyboard and type `0.5`. A blank quantity counts as nothing and cannot be saved.
 
 ```bash
@@ -417,7 +524,7 @@ expect(edited.items).toMatchObject([{ quantity: 0.5, total: 125 }]);
 JS
 ```
 
-- **Type a quantity one character at a time.** On a computer, then on a phone, type `.5` and `1.05` on a new invoice and on `INV-1007`. The field keeps each character, the amount follows, and saving stores the quantity and totals. On a phone, save from the bottom bar.
+- **Type a quantity one character at a time.** On a computer, then on a phone, type `.5` and `1.05` on a new invoice and on `INV-1007`. The field keeps each character, the amount follows, and saving stores the quantity and totals. On a phone, save from the end of the form.
 
 ```bash
 $V drive invoice-editor/quantity-typing <<'JS'
@@ -432,7 +539,6 @@ const sizes = {
 const money = (amount) => `$${amount.toFixed(2)}`;
 const qty = page.getByLabel("Qty");
 const amount = page.locator("form").getByText("Amount", { exact: true }).locator("xpath=following-sibling::*");
-const bar = page.locator("[data-invoice-form-bar]");
 const typeAndSave = async (button, number, { typed, steps, quantity }, total, size) => {
 	await qty.click();
 	await page.keyboard.press("Control+a");
@@ -445,9 +551,7 @@ const typeAndSave = async (button, number, { typed, steps, quantity }, total, si
 	await expect(amount).toHaveText(money(total));
 	await expect(page.getByLabel("Invoice preview")).toContainText(money(total));
 	await shot(`${size}-${button.split(" ")[0]}-${quantity}`);
-	if (size === "phone") await expect(bar).toBeInViewport({ ratio: 1 });
-	else await expect(bar).toBeHidden();
-	await (size === "phone" ? bar : page).getByRole("button", { name: button }).click();
+	await page.getByRole("button", { name: button }).click();
 	await expect(page.getByRole("link", { name: "Edit" })).toBeVisible();
 	await expect(page.getByRole("main")).toContainText(money(total));
 	const invoices = (await db("invoices")).filter((i) => i.invoiceNumber === number);
@@ -482,139 +586,50 @@ for (const [size, viewport] of Object.entries(sizes)) {
 JS
 ```
 
-- **Tab through the form on a phone.** From the top of the page, tab from the first field to the bottom bar, on a new and a saved invoice. Every focused field stays clear of the top bar and the bottom bar.
+- **Tab through the form on a phone.** The buttons are not on screen at the top of the page. Tab from the first field to the end, on a new and a saved invoice. Every focused field is in view and clear of the top bar, and `Cancel` and the save button come right after Notes.
 
 ```bash
 $V drive invoice-editor/phone-focus <<'JS'
 const checkFocus = async (submit) => {
+	const cancel = page.getByRole("button", { name: "Cancel" });
+	const save = page.getByRole("button", { name: submit });
 	await page.getByRole("button", { name: "Add expense" }).click();
 	await page.getByRole("combobox").first().focus();
 	await page.evaluate(() => scrollTo(0, 0));
-	const covered = [];
-	let reachedQty = false;
-	for (let i = 0; i < 40; i++) {
+	await expect(cancel).not.toBeInViewport();
+	await expect(save).not.toBeInViewport();
+	const hidden = [];
+	const visited = [];
+	for (let i = 0; i < 40 && visited.at(-1) !== "notes"; i++) {
 		await page.keyboard.press("Tab");
 		const focus = await page.evaluate(() => {
 			const element = document.activeElement;
-			const bar = document.querySelector("[data-invoice-form-bar]");
 			const { top, bottom } = element.getBoundingClientRect();
+			// Chrome scrolls a tall field only as far as its first line
+			const end = Math.min(bottom, top + 40);
 			return {
 				name: element.id || element.getAttribute("aria-label") || element.textContent.trim(),
-				inBar: bar.contains(element),
-				clear: top >= document.querySelector("header").getBoundingClientRect().bottom && bottom <= bar.getBoundingClientRect().top,
+				inView: top >= document.querySelector("header").getBoundingClientRect().bottom && end <= innerHeight,
 			};
 		});
-		if (focus.inBar) break;
-		if (!focus.clear) covered.push(focus.name);
-		if (!reachedQty && focus.name.startsWith("qty-")) {
-			reachedQty = true;
-			await shot(`qty-${submit}`);
-		}
+		visited.push(focus.name);
+		if (!focus.inView) hidden.push(focus.name);
 	}
-	expect(reachedQty).toBe(true);
-	await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
-	expect(covered).toEqual([]);
+	expect(visited.at(-1)).toBe("notes");
+	expect(hidden).toEqual([]);
+	await page.keyboard.press("Tab");
+	await expect(cancel).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(save).toBeFocused();
+	await expect(save).toBeInViewport({ ratio: 1 });
+	await shot(`end-${submit}`);
 };
 await page.setViewportSize({ width: 390, height: 800 });
 await goto("/invoices/new", "New invoice");
-await checkFocus("create");
+await checkFocus("Create invoice");
 const invoice = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1002");
 await goto(`/invoices/${invoice._id}/edit`, "Edit invoice");
-await checkFocus("edit");
-JS
-```
-
-- **Focus fields in mobile WebKit.** On a new and a saved invoice, in portrait, with a short viewport, and in landscape, reach the fields with Tab, Shift+Tab, `focus()`, and a tap on a field that the bar half covers. Every focused field ends up clear of both bars. Notes stay clear while typing, and the page does not move while the mouse is held down.
-
-```bash
-$V drive --webkit invoice-editor/webkit-focus <<'JS'
-const invoice = (await db("invoices")).find((i) => i.invoiceNumber === "INV-1002");
-const notes = page.getByRole("textbox", { name: "Notes" });
-// WebKit scrolls a few frames after focus, so wait until the field stops moving
-const settle = () => page.evaluate(async () => {
-	const element = document.activeElement;
-	const bar = document.querySelector("[data-invoice-form-bar]");
-	const start = performance.now();
-	let last, clear, still = 0;
-	while (still < 10 || (!clear && performance.now() - start < 1000)) {
-		await new Promise(requestAnimationFrame);
-		const { top, bottom } = element.getBoundingClientRect();
-		still = top === last ? still + 1 : 0;
-		last = top;
-		clear = top >= document.querySelector("header").getBoundingClientRect().bottom && bottom <= bar.getBoundingClientRect().top;
-	}
-	return { name: element.id || element.getAttribute("aria-label") || element.textContent.trim(), inBar: bar.contains(element), clear };
-});
-const halfCover = async (field) => {
-	// Saved line items open over the next fields
-	await page.keyboard.press("Escape");
-	await expect(page.locator("[data-radix-popper-content-wrapper]")).toHaveCount(0);
-	await field.evaluate((element) => {
-		element.blur();
-		scrollBy(0, element.getBoundingClientRect().top + 20 - document.querySelector("[data-invoice-form-bar]").getBoundingClientRect().top);
-	});
-	const { x, y } = await field.boundingBox();
-	return [x + 30, y + 8];
-};
-const check = async (label, submit) => {
-	const covered = [];
-	const record = async (how) => {
-		const focus = await settle();
-		if (!focus.inBar && !focus.clear) covered.push(`${how} ${focus.name}`);
-		return focus;
-	};
-	const client = page.getByRole("combobox").first();
-	const fields = await page.locator("form input:visible, form textarea").all();
-	expect(fields.length).toBeGreaterThanOrEqual(7);
-	await client.focus();
-	await page.evaluate(() => scrollTo(0, 0));
-	const visited = { Tab: [], "Shift+Tab": [] };
-	for (const key of ["Tab", "Shift+Tab"]) {
-		for (let i = 0; i < 40; i++) {
-			await page.keyboard.press(key);
-			const { name, inBar } = await record(key);
-			if (key === "Tab" ? inBar : name === "client") break;
-			visited[key].push(name);
-		}
-	}
-	expect(visited.Tab).toContain("notes");
-	expect(visited["Shift+Tab"]).toEqual(visited.Tab.toReversed());
-	await page.evaluate(() => scrollTo(0, 0));
-	for (const field of fields) {
-		await field.evaluate((element) => element.focus());
-		await expect(field).toBeFocused();
-		await record("focus()");
-	}
-	await shot(`${label}-notes`);
-	for (const field of fields) {
-		await page.touchscreen.tap(...(await halfCover(field)));
-		await expect(field).toBeFocused();
-		await record("tap");
-	}
-	await page.mouse.move(...(await halfCover(notes)));
-	const before = await page.evaluate(() => scrollY);
-	await page.mouse.down();
-	await expect(notes).toBeFocused();
-	await settle();
-	expect(await page.evaluate(() => scrollY)).toBe(before);
-	await page.mouse.up();
-	await record("click");
-	await page.keyboard.type("one\ntwo\nthree\nfour\nfive");
-	await record("typing");
-	log(label, submit, "covered:", covered);
-	return covered.map((each) => `${label} ${each}`);
-};
-const covered = [];
-for (const [label, width, height] of [["portrait", 393, 659], ["short", 393, 400], ["landscape", 734, 343], ["small-landscape", 568, 320]]) {
-	await page.setViewportSize({ width, height });
-	for (const [route, heading, submit] of [["/invoices/new", "New invoice", "Create invoice"], [`/invoices/${invoice._id}/edit`, "Edit invoice", "Save changes"]]) {
-		await goto(route, heading);
-		await expect(page.getByRole("button", { name: submit })).toBeVisible();
-		await page.getByRole("button", { name: "Add expense" }).click();
-		covered.push(...(await check(`${label}-${route.split("/").pop()}`, submit)));
-	}
-}
-expect(covered).toEqual([]);
+await checkFocus("Save changes");
 JS
 ```
 

@@ -58,6 +58,9 @@ export default defineSchema({
 		claimsCount: v.optional(v.number()),
 		claimsTotal: v.optional(v.number()),
 		claimsMissingReceipt: v.optional(v.number()),
+		// Goes up whenever something the edit form saves is changed, so not for the
+		// status. Not set until the first change.
+		revision: v.optional(v.number()),
 		createdAt: v.number(),
 		updatedAt: v.number(),
 	})
