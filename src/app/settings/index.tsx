@@ -121,6 +121,7 @@ function SettingsPage() {
 		defaultTheme.fontKey,
 	);
 	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [isReadingLogo, setIsReadingLogo] = useState(false);
 	const [isLoaded, setIsLoaded] = useState(false);
 	const [, startTransition] = useTransition();
 
@@ -186,7 +187,7 @@ function SettingsPage() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		if (logoUpload.isUploading) return;
+		if (logoUpload.isUploading || isReadingLogo) return;
 
 		if (!currentUser) {
 			toast({
@@ -401,6 +402,7 @@ function SettingsPage() {
 									logoUrl={clearLogo ? undefined : (logoUrl ?? undefined)}
 									onFileSelect={(file) => logoUpload.upload(LOGO, file)}
 									onRemove={handleRemoveLogo}
+									onReadingChange={setIsReadingLogo}
 									isUploading={logoUpload.isUploading}
 								/>
 							</div>
@@ -590,7 +592,7 @@ function SettingsPage() {
 					<div className="pointer-events-none sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-20 flex justify-end *:pointer-events-auto md:bottom-6">
 						<Button
 							type="submit"
-							disabled={isSubmitting || logoUpload.isUploading}
+							disabled={isSubmitting || logoUpload.isUploading || isReadingLogo}
 							className="shadow-xl disabled:opacity-100"
 						>
 							{isSubmitting ? (

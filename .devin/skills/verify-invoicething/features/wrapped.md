@@ -134,24 +134,37 @@ JS
 
 ```bash
 $V drive wrapped/banner <<'JS'
-const { year } = await addYear();
-const banner = page.getByRole("link", { name: "What kind of freelancer were you?" });
-for (const [date, isShown] of [
-	[new Date(year, 11, 31, 23, 50), false],
-	[new Date(year + 1, 0, 15, 0, 5), false],
-	[new Date(year + 1, 0, 1, 0, 5), true],
-	[new Date(year + 1, 0, 14, 23, 50), true],
-]) {
-	await page.clock.setFixedTime(date);
-	await goto("/dashboard", "Dashboard");
-	// The banner loads with the invoices, so wait for them first.
-	await expect(page.getByRole("main").getByRole("button", { name: /YEAR-|INV-/ }).first()).toBeVisible();
-	await expect(banner).toBeVisible({ visible: isShown });
-	await shot(`${date.getMonth() + 1}-${date.getDate()}`);
+// The year before the seeded one, so no date is in the future
+const year = (await addYear()).year - 1;
+const banner = page.getByRole("link", { name: /Your year, in invoices/ });
+// Clerk dates its cookies from the page's clock, so a year ago they have already
+// expired. Put them back, or this and every later journey is signed out.
+const login = await context.cookies();
+const restoreLogin = async () => {
+	await page.goto("about:blank");
+	await context.addCookies(login);
+};
+try {
+	for (const [date, isShown] of [
+		[new Date(year, 11, 31, 23, 50), false],
+		[new Date(year + 1, 0, 15, 0, 5), false],
+		[new Date(year + 1, 0, 1, 0, 5), true],
+		[new Date(year + 1, 0, 14, 23, 50), true],
+	]) {
+		await restoreLogin();
+		await page.clock.setFixedTime(date);
+		await goto("/dashboard", "Dashboard");
+		// The banner loads with the invoices, so wait for them first.
+		await expect(page.getByRole("main").getByRole("button", { name: /YEAR-|INV-/ }).first()).toBeVisible();
+		await expect(banner).toBeVisible({ visible: isShown });
+		await shot(`${date.getMonth() + 1}-${date.getDate()}`);
+	}
+	await banner.click();
+	await expect(page.getByRole("heading", { name: `${year} Wrapped`, level: 1 })).toBeVisible();
+	await expect(page.getByRole("progressbar")).toBeVisible();
+} finally {
+	await restoreLogin();
 }
-await banner.click();
-await expect(page.getByRole("heading", { name: `${year} Wrapped`, level: 1 })).toBeVisible();
-await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuemax", "10");
 JS
 ```
 

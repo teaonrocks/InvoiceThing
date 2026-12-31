@@ -17,7 +17,7 @@ const DESIGNS: { value: InvoiceDesign; label: string }[] = [
 	{ value: "classic", label: "Classic" },
 ];
 
-const SAMPLE_INVOICE: InvoiceEditorPreviewData = {
+export const SAMPLE_INVOICE: InvoiceEditorPreviewData = {
 	invoiceNumber: "INV-0001",
 	issueDate: new Date(2026, 5, 14),
 	dueDate: new Date(2026, 5, 28),

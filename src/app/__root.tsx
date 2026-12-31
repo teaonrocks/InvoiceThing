@@ -10,7 +10,7 @@ import appCss from "./globals.css?url";
 import "./globals.css";
 import { AppNav } from "@/components/app-nav";
 import { AuthGate } from "@/components/auth-gate";
-import { InvoiceDesignStep } from "@/components/invoice-design-step";
+import { Onboarding } from "@/components/onboarding";
 import { Providers } from "@/components/providers";
 import { Toaster } from "@/components/ui/toaster";
 import { Button } from "@/components/ui/button";
@@ -155,11 +155,11 @@ function AppShell() {
 	return (
 		<AuthGate isProtected={isProtected}>
 			{hasAppNav ? (
-				<InvoiceDesignStep>
+				<Onboarding>
 					<AppNav>
 						<Outlet />
 					</AppNav>
-				</InvoiceDesignStep>
+				</Onboarding>
 			) : (
 				<Outlet />
 			)}

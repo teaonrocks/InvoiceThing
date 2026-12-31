@@ -10,7 +10,6 @@ import {
 	DEFAULT_INVOICE_ACCENT_COLOR,
 	DEFAULT_INVOICE_SECONDARY_COLOR,
 	getInvoiceTextColors,
-	INVOICE_LOGO_MAX_WIDTH,
 } from "@/lib/invoice-branding";
 import {
 	useInvoiceBrandingFont,
@@ -331,15 +330,11 @@ function ClassicInvoicePreview({
 					{branding.logoUrl ? (
 						<InvoiceLogoImage
 							src={branding.logoUrl}
-							className="absolute top-0 right-0"
+							className="absolute top-0 right-0 @max-md:max-w-[40%] @max-md:*:max-w-full! @max-md:*:object-right-top"
 						/>
 					) : null}
 					<div
-						style={{
-							paddingRight: branding.logoUrl
-								? INVOICE_LOGO_MAX_WIDTH + 16
-								: undefined,
-						}}
+						className={cn(branding.logoUrl && "pr-[42%] @md:pr-64")}
 					>
 						<h2
 							className="mb-2 text-3xl font-bold leading-none @xl:text-4xl"
@@ -571,7 +566,7 @@ function ClassicInvoicePreview({
 						className="rounded p-3 @xl:ml-auto"
 						style={{ backgroundColor: secondaryColor }}
 					>
-						<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
+						<div className="mb-2 flex w-full @xl:w-64">
 							<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
 								Subtotal:
 							</span>
@@ -580,7 +575,7 @@ function ClassicInvoicePreview({
 							</span>
 						</div>
 						{data.tax > 0 ? (
-							<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
+							<div className="mb-2 flex w-full @xl:w-64">
 								<span className="mr-4 flex-1 text-right text-sm invoice-text-muted">
 									Tax (
 									{data.subtotal > 0
@@ -594,7 +589,7 @@ function ClassicInvoicePreview({
 							</div>
 						) : null}
 						{showRounding ? (
-							<div className="mb-2 flex w-full min-w-[16rem] @xl:w-[15rem]">
+							<div className="mb-2 flex w-full @xl:w-64">
 								<span className="mr-4 flex-1 whitespace-nowrap text-right text-sm invoice-text-muted">
 									Rounding:
 								</span>
@@ -605,7 +600,7 @@ function ClassicInvoicePreview({
 							</div>
 						) : null}
 						<div
-							className="flex w-full min-w-[16rem] items-baseline border-t-2 pt-3 @xl:w-[15rem]"
+							className="flex w-full items-baseline border-t-2 pt-3 @xl:w-64"
 							style={{ borderColor: textColors.accent }}
 						>
 							<span

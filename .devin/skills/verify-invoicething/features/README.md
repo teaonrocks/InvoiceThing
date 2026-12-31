@@ -48,6 +48,7 @@ Sweep in this order:
 - [Create and edit an invoice](./invoice-editor.md) covers the invoice form, inline client creation, saved line items, and validation.
 - [Manage invoices](./invoice-management.md) covers the list, status changes, PDFs, and deletion.
 - [Receipts and expenses](./receipts.md) covers the mobile receipt form and receipt uploads.
+- [Onboarding](./onboarding.md) covers what new and existing users see before their first page.
 - [Settings](./settings.md) covers invoice defaults and how they reach new invoices.
 - [Wrapped](./wrapped.md) covers the year in review, hiding amounts, and the image to share.
 - [Analytics](./analytics.md) covers page views and errors sent to PostHog.

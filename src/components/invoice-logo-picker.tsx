@@ -8,17 +8,21 @@ import {
 import { findBackground, readPixels } from "@/lib/logo-background";
 import { InvoiceLogoImage } from "@/components/invoice-logo-image";
 import { Upload, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/svg+xml"];
 const ACCEPT = ALLOWED_MIME_TYPES.join(",");
+const FOCUS_RING =
+	"has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background";
 
 type InvoiceLogoPickerProps = {
 	idPrefix: string;
 	logoUrl?: string;
 	onFileSelect: (file: File) => void;
 	onRemove?: () => void;
+	/** Whether a chosen file is still being read, before `onFileSelect`. */
+	onReadingChange?: (isReading: boolean) => void;
 	disabled?: boolean;
 	isUploading?: boolean;
 };
@@ -28,6 +32,7 @@ export function InvoiceLogoPicker({
 	logoUrl,
 	onFileSelect,
 	onRemove,
+	onReadingChange,
 	disabled,
 	isUploading,
 }: InvoiceLogoPickerProps) {
@@ -37,13 +42,28 @@ export function InvoiceLogoPicker({
 		null,
 	);
 
+	const [isReading, setIsReading] = useState(false);
+	const isMounted = useRef(true);
+	useEffect(() => {
+		isMounted.current = true;
+		return () => {
+			isMounted.current = false;
+		};
+	}, []);
+	useEffect(() => {
+		onReadingChange?.(isReading);
+		return () => onReadingChange?.(false);
+	}, [isReading, onReadingChange]);
+
 	const selectFile = async (file: File) => {
 		if (file.type === "image/svg+xml") {
 			onFileSelect(file);
 			return;
 		}
+		setIsReading(true);
 		try {
 			const pixels = await readPixels(file);
+			if (!isMounted.current) return;
 			const background = findBackground(pixels);
 			if (typeof background !== "string") {
 				setPendingLogo({ file, pixels, background });
@@ -58,6 +78,8 @@ export function InvoiceLogoPicker({
 		} catch (cause) {
 			console.error("Failed to read logo:", cause);
 			setError("Couldn't read that image. Try another file.");
+		} finally {
+			setIsReading(false);
 		}
 	};
 
@@ -112,11 +134,13 @@ export function InvoiceLogoPicker({
 		</>
 	);
 
-	if (isUploading) {
+	if (isUploading || isReading) {
 		return (
 			<div className="flex items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-8">
 				<Spinner className="h-5 w-5" />
-				<span className="text-sm text-muted-foreground">Uploading logo…</span>
+				<span className="text-sm text-muted-foreground">
+					{isUploading ? "Uploading" : "Opening"} logo…
+				</span>
 			</div>
 		);
 	}
@@ -131,7 +155,11 @@ export function InvoiceLogoPicker({
 				<div className="flex flex-wrap gap-2">
 					<label
 						htmlFor={`${idPrefix}-replace`}
-						className={cn(disabled && "pointer-events-none opacity-50")}
+						className={cn(
+							"relative rounded-full",
+							FOCUS_RING,
+							disabled && "pointer-events-none opacity-50",
+						)}
 					>
 						<span className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-full bg-secondary px-4 text-sm font-semibold hover:bg-foreground/15">
 							<Upload className="h-4 w-4" />
@@ -141,7 +169,7 @@ export function InvoiceLogoPicker({
 							id={`${idPrefix}-replace`}
 							type="file"
 							accept={ACCEPT}
-							className="hidden"
+							className="sr-only"
 							disabled={disabled}
 							onChange={handleChange}
 						/>
@@ -170,7 +198,8 @@ export function InvoiceLogoPicker({
 			<label
 				htmlFor={`${idPrefix}-file`}
 				className={cn(
-					"flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-8 transition-colors hover:border-foreground hover:bg-muted/40",
+					"relative flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ring bg-background px-4 py-8 transition-colors hover:border-foreground hover:bg-muted/40",
+					FOCUS_RING,
 					disabled && "pointer-events-none opacity-50",
 				)}
 			>
@@ -181,7 +210,7 @@ export function InvoiceLogoPicker({
 					id={`${idPrefix}-file`}
 					type="file"
 					accept={ACCEPT}
-					className="hidden"
+					className="sr-only"
 					disabled={disabled}
 					onChange={handleChange}
 				/>
