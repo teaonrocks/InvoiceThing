@@ -64,7 +64,8 @@ JS
 
 ```bash
 $V drive wrapped/full <<'JS'
-const { year } = await addYear();
+// Early in the year the dashboard invoices also fall in the year under test.
+const { year } = await addYear({ replaceInvoices: true });
 await goto(`/wrapped?year=${year}`, `${year} Wrapped`);
 const progress = page.getByRole("progressbar");
 await expect(progress).toHaveAttribute("aria-valuemax", "10");

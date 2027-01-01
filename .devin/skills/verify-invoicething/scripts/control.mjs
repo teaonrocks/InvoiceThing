@@ -593,7 +593,14 @@ async function drive(args) {
 		}
 	};
 	const db = (table) => readTable(table);
-	const addYear = () => seedYear(state);
+	const addYear = ({ replaceInvoices = false } = {}) => {
+		if (replaceInvoices) {
+			for (const table of ["claims", "lineItems", "invoices"]) {
+				replaceTable(table, []);
+			}
+		}
+		return seedYear(state);
+	};
 	const makeNew = async () => emptyTables();
 	const makeOld = async () => removeDesign();
 	const save = async (download) => {
