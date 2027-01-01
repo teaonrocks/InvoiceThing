@@ -1,3 +1,5 @@
+import { useQuery } from "convex/react";
+import { api } from "@/../convex/_generated/api";
 import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useAuth, useReverification, useUser } from "@clerk/clerk-react";
@@ -8,11 +10,12 @@ import {
 	addWeeks,
 	format,
 	isValid,
+	isToday,
 	parseISO,
 	startOfWeek,
 } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { PageHeader, Section } from "@/components/page";
+import { PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -300,7 +303,11 @@ function EventList({
 	events: CalendarEvent[];
 	week: string;
 }) {
-	const { clients, clerkUser } = useAppData();
+	const { clients, clerkUser, currentUser } = useAppData();
+	const settings = useQuery(
+		api.settings.get,
+		currentUser ? { userId: currentUser._id } : "skip",
+	);
 	const posthog = usePostHog();
 
 	const days = groupEventsByDay(events, parseISO(week));
@@ -317,56 +324,73 @@ function EventList({
 		);
 	}
 
+	if (!settings) return <Skeleton className="h-20 rounded-2xl" />;
+
 	return (
-		<div className="ph-no-capture space-y-8">
-			{days.map(([day, dayEvents]) => (
-				<Section key={day} title={format(parseISO(day), "EEEE, MMM d")}>
-					<ul className="divide-y rounded-3xl bg-card px-5">
-						{dayEvents.map((event) => {
-							const client = findEventClient(event, clients ?? []);
-							return (
-								<li
-									key={event.id}
-									className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-								>
-									<div className="min-w-0 space-y-1">
-										<p className="break-words font-semibold">{event.title}</p>
-										<p className="text-sm text-muted-foreground">
-											<span className="font-number">
-												{formatEventTime(event)}
-											</span>
-											{client ? ` · ${client.name}` : null}
-										</p>
-									</div>
-									<Button
-										variant="outline"
-										size="sm"
-										className="shrink-0 self-start sm:self-auto"
-										asChild
+		<div className="ph-no-capture space-y-6">
+			{days.map(([day, dayEvents]) => {
+				const date = parseISO(day);
+				const today = isToday(date);
+				return (
+					<section key={day} className="space-y-2">
+						<div className="flex items-center justify-between gap-2 px-1 text-sm text-muted-foreground">
+							<h2 className="flex flex-wrap items-center gap-2">
+								<span className={today ? "font-semibold text-base text-foreground" : "font-semibold text-base"}>
+									{today && <span className="mr-2 inline-block size-2 rounded-full bg-foreground align-middle" />}
+									{format(date, "EEEE")}
+								</span>
+								{format(date, "d MMM")}{today && " · Today"}
+							</h2>
+							<span className="shrink-0">{dayEvents.length} {dayEvents.length === 1 ? "event" : "events"}</span>
+						</div>
+						<ul>
+							{dayEvents.map((event) => {
+								const client = findEventClient(event, clients ?? []);
+								const [start, end] = formatEventTime(event);
+								return (
+									<li
+										key={event.id}
+										className="-mx-2 grid grid-cols-[4.75rem_minmax(0,1fr)] items-center gap-3 rounded-2xl px-3 py-3 hover:bg-card focus-within:bg-card sm:grid-cols-[6rem_minmax(0,1fr)_auto] sm:gap-4"
 									>
-										<Link
-											to="/invoices/new"
-											state={{
-												calendarInvoice: buildInvoicePrefill(
-													event,
-													clerkUser.id,
-													client?._id,
-												),
-											}}
-											aria-label={`Create invoice from ${event.title}`}
-											onClick={() =>
-												posthog.capture("calendar_event_selected")
-											}
+										<div className="font-number text-sm">
+											{start}
+											{end && <span className="mt-1 block text-muted-foreground">{end}</span>}
+										</div>
+										<div className={`space-y-1 break-words border-l-4 pl-3 sm:pl-4 ${today ? "border-foreground" : "border-border"}`}>
+											<p className="font-semibold">{event.title}</p>
+											{client && <p className="text-sm text-muted-foreground">{client.name}</p>}
+										</div>
+										<Button
+											variant="outline"
+											size="sm"
+											className="col-start-2 justify-self-start sm:col-start-3"
+											asChild
 										>
-											Create invoice
-										</Link>
-									</Button>
-								</li>
-							);
-						})}
-					</ul>
-				</Section>
-			))}
+											<Link
+												to="/invoices/new"
+												state={{
+													calendarInvoice: buildInvoicePrefill(
+														event,
+														clerkUser.id,
+														client?._id,
+														settings.calendarBillingUnit,
+													),
+												}}
+												aria-label={`Create invoice from ${event.title}`}
+												onClick={() =>
+													posthog.capture("calendar_event_selected")
+												}
+											>
+												Create invoice
+											</Link>
+										</Button>
+									</li>
+								);
+							})}
+						</ul>
+					</section>
+				);
+			})}
 		</div>
 	);
 }

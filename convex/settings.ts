@@ -35,6 +35,7 @@ export const get = query({
 				invoiceAccentColor: undefined,
 				invoiceSecondaryColor: undefined,
 				invoiceFontFamily: undefined,
+				calendarBillingUnit: undefined,
 				invoiceDesign: undefined,
 			};
 		}
@@ -49,6 +50,7 @@ export const upsert = mutation({
 		userId: v.id("users"),
 		invoicePrefix: v.optional(v.string()),
 		invoiceNumberStart: v.optional(v.number()),
+		calendarBillingUnit: v.optional(v.union(v.literal("hours"), v.literal("days"))),
 		dueDateDays: v.optional(v.number()),
 		taxRate: v.optional(v.number()),
 		paymentInstructions: v.optional(v.string()),
@@ -80,7 +82,8 @@ export const upsert = mutation({
 			invoiceAccentColor: args.invoiceAccentColor,
 			invoiceSecondaryColor: args.invoiceSecondaryColor,
 			invoiceFontFamily: args.invoiceFontFamily,
-			// Tabs opened before designs existed leave this out
+			// Older tabs may omit these preferences.
+			...(args.calendarBillingUnit && { calendarBillingUnit: args.calendarBillingUnit }),
 			...(args.invoiceDesign && { invoiceDesign: args.invoiceDesign }),
 		};
 
@@ -114,6 +117,7 @@ export const upsert = mutation({
 			invoicePrefix: args.invoicePrefix ?? DEFAULT_SETTINGS.invoicePrefix,
 			invoiceNumberStart:
 				args.invoiceNumberStart ?? DEFAULT_SETTINGS.invoiceNumberStart,
+			calendarBillingUnit: args.calendarBillingUnit,
 			dueDateDays: args.dueDateDays ?? DEFAULT_SETTINGS.dueDateDays,
 			taxRate: args.taxRate ?? DEFAULT_SETTINGS.taxRate,
 			paymentInstructions: args.paymentInstructions,

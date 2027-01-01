@@ -138,3 +138,15 @@ describe("whether to ask for a design", () => {
 		expect(await as.query(api.settings.getDesignStatus, {})).toBe("existing");
 	});
 });
+
+test("calendar billing survives older settings forms and can be changed", async () => {
+	const { as, userId, read } = await setup();
+	const save = (calendarBillingUnit?: "days" | "hours") =>
+		as.mutation(api.settings.upsert, { userId, ...oldSettings, calendarBillingUnit });
+
+	await save("days");
+	await save();
+	expect((await read()).calendarBillingUnit).toBe("days");
+	await save("hours");
+	expect((await read()).calendarBillingUnit).toBe("hours");
+});
