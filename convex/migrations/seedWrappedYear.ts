@@ -5,7 +5,7 @@ import { summarizeClaims } from "../claimSummary";
 const CLIENTS = ["Cedar Hall", "Birch Dance", "Maple Audio"] as const;
 
 /** Month, day, client, and total. The year before ends in the same months. */
-const LAST_YEAR = [
+const WRAPPED_YEAR = [
 	[1, 12, 1, 600],
 	[3, 3, 0, 800],
 	[3, 10, 1, 700],
@@ -38,7 +38,8 @@ export const seedWrappedYear = internalMutation({
 		if (!user) throw new Error(`No Convex user found for "${clerkId}".`);
 
 		const now = Date.now();
-		const year = new Date(now).getUTCFullYear() - 1;
+		// Dashboard samples go back 45 days and can spill into last year.
+		const year = new Date(now).getUTCFullYear() - 2;
 		const clientIds = await Promise.all(
 			CLIENTS.map((name) =>
 				ctx.db.insert("clients", {
@@ -52,7 +53,7 @@ export const seedWrappedYear = internalMutation({
 
 		const invoices = [
 			...YEAR_BEFORE.map((invoice) => [year - 1, ...invoice] as const),
-			...LAST_YEAR.map((invoice) => [year, ...invoice] as const),
+			...WRAPPED_YEAR.map((invoice) => [year, ...invoice] as const),
 		];
 		for (const [i, [issued, month, day, client, total]] of invoices.entries()) {
 			const issueDate = Date.UTC(issued, month - 1, day, 12);

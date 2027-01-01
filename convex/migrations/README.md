@@ -79,4 +79,4 @@ Issue dates are spread across the last ~7 weeks so the revenue chart populates.
 
 ## Seed a full year for Wrapped
 
-`migrations/seedWrappedYear:seedWrappedYear` takes the same `clerkId`. It adds 14 invoices to last year and 3 to the year before, so every Wrapped slide has something to show. It adds them again each time it runs.
+`migrations/seedWrappedYear:seedWrappedYear` takes the same `clerkId`. It adds 14 invoices two years ago and 3 the year before that. This keeps both years clear of dashboard samples, even in January. It adds them again each time it runs.

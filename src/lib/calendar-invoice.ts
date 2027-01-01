@@ -59,13 +59,16 @@ export function buildInvoicePrefill(
 	event: CalendarEvent,
 	clerkUserId: string,
 	clientId?: Id<"clients">,
+	billingUnit: "hours" | "days" = "hours",
 ): CalendarInvoicePrefill {
 	const start = parseISO(event.start);
 	const end = parseISO(event.end);
-	const duration = event.allDay
-		? differenceInCalendarDays(end, start)
+	const unit = event.allDay ? "days" : billingUnit;
+	const hasDuration = end > start;
+	// Calendar end times are exclusive, including midnight on the next date.
+	const duration = unit === "days"
+		? differenceInCalendarDays(new Date(end.getTime() - 1), start) + 1
 		: (end.getTime() - start.getTime()) / 3_600_000;
-	const hasDuration = duration > 0;
 
 	return {
 		clerkUserId,
@@ -74,7 +77,7 @@ export function buildInvoicePrefill(
 		quantity: hasDuration
 			? Math.max(0.01, Math.round(duration * 100) / 100)
 			: 1,
-		unit: hasDuration ? (event.allDay ? "days" : "hours") : undefined,
+		unit: hasDuration ? unit : undefined,
 	};
 }
 
@@ -104,11 +107,11 @@ export function formatEventTime(event: CalendarEvent) {
 
 	if (event.allDay) {
 		const lastDay = addDays(end, -1);
-		return lastDay > start
+		return [lastDay > start
 			? `${format(start, "MMM d")} – ${format(lastDay, "MMM d")}, all day`
-			: "All day";
+			: "All day"];
 	}
 
 	const pattern = isSameDay(start, end) ? "h:mm a" : "MMM d, h:mm a";
-	return `${format(start, pattern)} – ${format(end, pattern)}`;
+	return [format(start, pattern), format(end, pattern)];
 }

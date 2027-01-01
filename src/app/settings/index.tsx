@@ -104,6 +104,7 @@ function SettingsPage() {
 
 	const [invoicePrefix, setInvoicePrefix] = useState("INV");
 	const [invoiceNumberStart, setInvoiceNumberStart] = useState(1);
+	const [calendarBillingUnit, setCalendarBillingUnit] = useState<"hours" | "days">("hours");
 	const [dueDateDays, setDueDateDays] = useState(14);
 	const [taxRate, setTaxRate] = useState(0);
 	const [paymentInstructions, setPaymentInstructions] = useState("");
@@ -149,6 +150,7 @@ function SettingsPage() {
 		if (settings && !isLoaded) {
 			setInvoicePrefix(settings.invoicePrefix);
 			setInvoiceNumberStart(settings.invoiceNumberStart);
+			setCalendarBillingUnit(settings.calendarBillingUnit ?? "hours");
 			setDueDateDays(settings.dueDateDays);
 			setTaxRate(settings.taxRate * 100); // Convert to percentage
 			setPaymentInstructions(settings.paymentInstructions || "");
@@ -218,6 +220,7 @@ function SettingsPage() {
 					invoicePrefix,
 					invoiceNumberStart,
 					dueDateDays,
+					calendarBillingUnit,
 					taxRate: taxRate / 100, // Convert percentage to decimal
 					paymentInstructions: paymentInstructions.trim() || undefined,
 					enableRounding,
@@ -329,6 +332,29 @@ function SettingsPage() {
 										}
 									/>
 								</div>
+							</div>
+
+							<div className="space-y-2">
+								<Label htmlFor="calendarBillingUnit">Calendar billing</Label>
+								<Select
+									value={calendarBillingUnit}
+									onValueChange={(value) => {
+										if (value === "hours" || value === "days") setCalendarBillingUnit(value);
+									}}
+								>
+									<SelectTrigger id="calendarBillingUnit" aria-describedby="billingHelp">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="hours">Per hour</SelectItem>
+										<SelectItem value="days">Per day</SelectItem>
+									</SelectContent>
+								</Select>
+								<p id="billingHelp" className="text-sm text-muted-foreground">
+									{calendarBillingUnit === "days"
+										? "Calendar invoices count each date the event covers as one day, even for part of a day."
+										: "Calendar invoices use the event duration in hours. All-day events use days."}
+								</p>
 							</div>
 
 							{/* Rounding Settings */}

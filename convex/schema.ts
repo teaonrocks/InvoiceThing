@@ -95,6 +95,7 @@ export default defineSchema({
 		userId: v.id("users"),
 		invoicePrefix: v.string(), // e.g., "INV"
 		invoiceNumberStart: v.number(), // Starting number for auto-generation
+		calendarBillingUnit: v.optional(v.union(v.literal("hours"), v.literal("days"))),
 		dueDateDays: v.number(), // Default days from issue date to due date
 		taxRate: v.number(), // Default tax rate (e.g., 0.1 for 10%)
 		paymentInstructions: v.optional(v.string()), // Payment details to show on invoice

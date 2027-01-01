@@ -328,9 +328,14 @@ async function start(args) {
 		// create it with an empty folder and link the checkout's functions after.
 		const functions = path.join(project, "convex");
 		fs.mkdirSync(functions);
+		// Configure the empty deployment before loading auth.config.ts. Setting
+		// the issuer during the first real push can miss Convex's retry watcher.
+		fs.writeFileSync(path.join(project, "clerk-issuer"), clerk.issuer);
 		convex(
 			"dev",
 			"--once",
+			"--run-sh",
+			"node node_modules/convex/bin/main.js env set CLERK_JWT_ISSUER_DOMAIN < clerk-issuer",
 			"--typecheck",
 			"disable",
 			"--local",
@@ -358,11 +363,6 @@ async function start(args) {
 			],
 			{ cwd: project, env: convexEnv() },
 		);
-		// The first push fails until this variable exists, then retries by itself.
-		await waitFor("the local Convex backend", 120, async () => {
-			convex("env", "set", "CLERK_JWT_ISSUER_DOMAIN", clerk.issuer);
-			return true;
-		});
 		await waitFor("Convex functions to be pushed", 60, async () =>
 			convex("function-spec").includes("seedMockDashboardData"),
 		);
