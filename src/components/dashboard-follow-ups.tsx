@@ -90,15 +90,15 @@ export function DashboardFollowUps({
 				) : null
 			}
 		>
-			<div ref={listRef} tabIndex={-1} className="px-1 outline-none">
+			<div ref={listRef} tabIndex={-1} className="rounded-3xl bg-card outline-none">
 				{!followUps ? (
-					<Skeleton className="h-32 w-full" />
+					<Skeleton className="h-24 w-full rounded-3xl" />
 				) : followUps.length === 0 ? (
-					<p className="border-y py-4 text-sm text-muted-foreground">
+					<p className="p-5 text-sm text-muted-foreground sm:p-6">
 						No unpaid invoices are past due.
 					</p>
 				) : (
-					<ul className="divide-y border-y">
+					<ul className="divide-y px-5 sm:px-6">
 						{(expanded ? followUps : followUps.slice(0, LIMIT)).map((invoice, index) => (
 							<li
 								key={invoice._id}
@@ -110,31 +110,36 @@ export function DashboardFollowUps({
 								<button
 									type="button"
 									onClick={() => setPreviewId(invoice._id)}
-									className="group flex min-w-0 flex-1 items-start justify-between gap-3 rounded-lg py-3.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+									className="group flex min-w-0 flex-1 flex-col gap-1 rounded-lg py-5 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 								>
 									<span className="min-w-0 space-y-1">
 										<span className="block wrap-anywhere font-semibold underline-offset-4 group-hover:underline">
 											{invoice.client?.name ?? "Unknown client"}
 										</span>
-										<span className="font-number block text-sm text-muted-foreground">
-											<span className="font-semibold text-destructive">
+										<span className="font-number block wrap-anywhere text-sm text-muted-foreground">
+											<span className="font-semibold text-foreground">
 												{describeDueDate(invoice)}
 											</span>
 											{` · #${invoice.invoiceNumber}`}
 											<span className="max-sm:hidden">
 												{` · Due ${format(invoice.dueDate, "MMM d, yyyy")}`}
 											</span>
-											{invoice.status === "sent" ? " · Marked sent" : null}
+											{invoice.status === "sent" && (
+												<span className="max-sm:block">
+													<span className="max-sm:hidden"> · </span>
+													Marked sent
+												</span>
+											)}
 										</span>
 									</span>
-									<span className="font-number shrink-0 font-semibold">
+									<span className="font-number wrap-anywhere text-lg font-semibold tracking-tight sm:shrink-0 sm:text-xl">
 										{formatInvoiceCurrency(invoice.total)}
 									</span>
 								</button>
 								<Button
-									variant="field"
+									variant="outline"
 									size="sm"
-									className="max-sm:size-10 max-sm:px-0"
+									className="rounded-full max-sm:size-10 max-sm:px-0"
 									disabled={savingId !== null}
 									onClick={() => void markPaid(invoice)}
 								>
